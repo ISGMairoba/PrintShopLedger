@@ -3,7 +3,7 @@
 import { jobWorkflow } from './business-options.mjs';
 import { jobBalanceFast } from './balances.mjs';
 import { stagePlan, stageStartedAt, stageTarget } from './stage-time.mjs';
-import { assignedTo, personName, teamPeople } from './team.mjs';
+import { assignedTo, assignedVendor, personName, teamPeople } from './team.mjs';
 import { minutesLabel } from './workflow-steps.mjs';
 import { SHEET_SORTS } from './job-sheet-settings.mjs';
 
@@ -105,6 +105,7 @@ export function sheetRows(ledger, job, stageHours = {}) {
           ].filter(Boolean)
         : [],
       assigned: assignedTo(ledger, job, stage),
+      vendor: assignedVendor(ledger, job, stage)?.name ?? '',
       qty: state === 'done' ? (job.quantity ?? '') : state === 'now' ? (job.progress?.done ?? '') : '',
     };
     if (record?.doneAt) previousEnd = record.doneAt;
@@ -158,7 +159,7 @@ export function sheetSections(
     }))
     .filter((s) => s.jobs.length || mode !== 'each');
   if (unassigned && mode === 'each') {
-    const rest = jobs.map((job) => pick(job, (r) => !r.assigned.length)).filter(Boolean);
+    const rest = jobs.map((job) => pick(job, (r) => !r.assigned.length && !r.vendor)).filter(Boolean);
     if (rest.length) sections.push({ title: 'Not assigned', jobs: rest });
   }
   return sections;
@@ -236,8 +237,10 @@ export function sheetModel(ledger, sections, options = {}) {
             finished: sheetTime(r.finishedAt),
             qty: r.qty === '' ? '' : String(r.qty),
             doneBy: r.doneBy.join(', '),
-            assigned: r.assigned
-              .map((id) => personName(ledger, id))
+            assigned: [
+              ...r.assigned.map((id) => personName(ledger, id)),
+              ...(r.vendor ? [`outsourced: ${r.vendor}`] : []),
+            ]
               .filter(Boolean)
               .join(', '),
           })),

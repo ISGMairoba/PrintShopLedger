@@ -9,7 +9,7 @@ import { materialConfirmDue } from './material-choice.mjs';
 import type { ProgressMode } from './JobActions';
 import { useWords } from './Words';
 import { useTeam } from './TeamContext';
-import { assignedTo, stagesFinished } from './team.mjs';
+import { assignedTo, assignedVendor, stagesFinished } from './team.mjs';
 import DoneByFields, { draftWork, vendorPayee, workDraft, type WorkDraft } from './DoneByFields';
 import { usePaidFromOptions } from './paid-from';
 export default function JobProgressDialog({
@@ -32,7 +32,10 @@ export default function JobProgressDialog({
   onSave: (
     target: string,
     usages: { line: string; materialId: string; quantity: number }[] | null,
-    /** Team work: the "Done by" step's work record (team.mjs workEvents), when asked. */
+    /**
+     * Team work: the "Done by" step's work record (team.mjs workEvents), when asked; recorded stage
+     * by stage, { byStage: { stage: work } }.
+     */
     work?: Record<string, any> | null,
   ) => Promise<void>;
 }) {
@@ -50,15 +53,21 @@ export default function JobProgressDialog({
   const finishing = stagesFinished(job, target).filter((s: string) => s !== 'Added');
   const askDoneBy = !!team && team.settings.askDoneBy && finishing.length > 0;
   const paidFrom = usePaidFromOptions(team?.ledger.moneyAccounts ?? []);
-  const [done, setDone] = useState<WorkDraft>(() =>
+  // Who is assigned to a stage, and its outside vendor, to start "Done by" with.
+  const draftFor = (s?: string) =>
     workDraft(
       team
-        ? assignedTo(team.ledger, job).filter(
+        ? assignedTo(team.ledger, job, s).filter(
             (id: string) => team.settings.othersRank <= team.actor.level || id === team.actor.id,
           )
         : [],
-    ),
-  );
+      team ? assignedVendor(team.ledger, job, s) : null,
+    );
+  const [done, setDone] = useState<WorkDraft>(() => draftFor());
+  // A move over several stages: the same Done by for all, or each stage separately (owner, 28 Nov).
+  const [separate, setSeparate] = useState(false);
+  const [byStage, setByStage] = useState<Record<string, WorkDraft>>({});
+  const stageDraft = (s: string) => byStage[s] ?? draftFor(s);
   return (
     <Modal
       title={mode === 'set' ? w('Set job stage') : w(`Move job to ${stage(target)}?`)}
@@ -81,18 +90,29 @@ export default function JobProgressDialog({
           try {
             let work: Record<string, any> | null = null;
             if (askDoneBy && team) {
-              const checked = draftWork(done, job, job.createdAt, team.settings.doneAtDays);
-              if (checked.problem) throw Error(checked.problem);
-              work = checked.work ?? null;
-              // An outside vendor's cost: an expense for this job (paid now, or owed to the vendor).
-              if (work?.vendor && work.vendor.cost > 0 && team.canExpense)
-                work = {
-                  ...work,
-                  vendorExpense: {
-                    payeeId: vendorPayee(team.ledger, work.vendor.name)?.id ?? null,
-                    paidFrom: paidFrom.find((o) => o.key === done.vendorPaidFrom) ?? null,
-                  },
-                };
+              const checkedWork = (draft: WorkDraft, label: string) => {
+                const checked = draftWork(draft, job, job.createdAt, team.settings.doneAtDays);
+                if (checked.problem) throw Error(label ? `${label}: ${checked.problem}` : checked.problem);
+                const one = checked.work ?? null;
+                // An outside vendor's cost: an expense for this job (paid now, or owed to the vendor).
+                return one?.vendor && one.vendor.cost > 0 && team.canExpense
+                  ? {
+                      ...one,
+                      vendorExpense: {
+                        payeeId: vendorPayee(team.ledger, one.vendor.name)?.id ?? null,
+                        paidFrom: paidFrom.find((o) => o.key === draft.vendorPaidFrom) ?? null,
+                      },
+                    }
+                  : one;
+              };
+              work =
+                separate && finishing.length > 1
+                  ? {
+                      byStage: Object.fromEntries(
+                        finishing.map((s: string) => [s, checkedWork(stageDraft(s), stage(s))]),
+                      ),
+                    }
+                  : checkedWork(done, '');
             }
             await onSave(target, confirming ? checkUsagesFrom(draft) : null, work);
           } catch (cause) {
@@ -121,15 +141,40 @@ export default function JobProgressDialog({
             confirms={confirms}
           />
         )}
-        {askDoneBy && (
-          <DoneByFields
-            job={job}
-            stage={finishing.map(stage).join(', ')}
-            value={done}
-            onChange={setDone}
-            expense={!!team?.canExpense}
-          />
+        {askDoneBy && finishing.length > 1 && (
+          <fieldset className="choice-row">
+            <legend>This finishes {finishing.length} stages</legend>
+            <label className="check-label">
+              <input type="radio" name="done-by-mode" checked={!separate} onChange={() => setSeparate(false)} />
+              Same Done by for all of them
+            </label>
+            <label className="check-label">
+              <input type="radio" name="done-by-mode" checked={separate} onChange={() => setSeparate(true)} />
+              Each stage separately (different people or vendors)
+            </label>
+          </fieldset>
         )}
+        {askDoneBy &&
+          (separate && finishing.length > 1 ? (
+            finishing.map((s: string) => (
+              <DoneByFields
+                key={s}
+                job={job}
+                stage={stage(s)}
+                value={stageDraft(s)}
+                onChange={(next) => setByStage((all) => ({ ...all, [s]: next }))}
+                expense={!!team?.canExpense}
+              />
+            ))
+          ) : (
+            <DoneByFields
+              job={job}
+              stage={finishing.map(stage).join(', ')}
+              value={done}
+              onChange={setDone}
+              expense={!!team?.canExpense}
+            />
+          ))}
         <p>Proceed in order: {path.map(stage).join(' → ')}</p>
         <p className="muted">
           Each stage is recorded separately.{' '}

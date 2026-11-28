@@ -1032,12 +1032,20 @@ export interface TeamPerson {
   archived?: boolean;
   version?: number;
 }
+export interface AssignedVendor {
+  name: string;
+  payeeId?: string;
+  cost?: number;
+  share?: number;
+}
 export interface JobAssignment {
   id: string;
   jobId: string;
   /** '' for the whole job. */
   stage: string;
   personIds: string[];
+  /** Outsourced: the vendor, its payee, expected cost (kobo) and share (%, empty: all of it). */
+  vendor?: AssignedVendor;
   version: number;
   modifiedBy?: string;
   modifiedByLabel?: string;

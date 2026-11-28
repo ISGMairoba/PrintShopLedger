@@ -247,9 +247,10 @@ import {
   usualAssignEvents,
   assignEvent,
   withTrialMember,
+  stageWorkEvents,
   workEvents,
 } from './team.mjs';
-import { assignDraft, type AssignDraft } from './TeamAssign';
+import { assignDraft, type AssignDraft, type AssignVendors } from './TeamAssign';
 import { setAmountsHidden, useAmountsHidden } from './screen-money';
 
 const DashboardPage = lazy(() => import('./DashboardPage'));
@@ -1067,18 +1068,23 @@ export default function App() {
     };
     // "Assign to" chosen at checkout ('' the whole job, or a stage): assigned after the sale, not kept
     // on the job itself.
-    type Picked = { assignTo?: AssignDraft | string[] };
+    type Picked = { assignTo?: AssignDraft | string[]; assignVendors?: AssignVendors };
     const assignTo = new Map(
       operation.data.jobs
         .map((j) => [j.id, assignDraft((j as Picked).assignTo)] as const)
         .filter(([, draft]) => Object.values(draft).some((ids) => ids.length)),
+    );
+    const assignVendors = new Map(
+      operation.data.jobs
+        .map((j) => [j.id, (j as Picked).assignVendors ?? {}] as const)
+        .filter(([, vendors]) => Object.keys(vendors).length),
     );
     operation = {
       ...operation,
       data: {
         ...operation.data,
         jobs: operation.data.jobs.map(
-          ({ assignTo: _a, ...j }: (typeof operation.data.jobs)[number] & Picked) => j,
+          ({ assignTo: _a, assignVendors: _v, ...j }: (typeof operation.data.jobs)[number] & Picked) => j,
         ),
       },
     };
@@ -1092,11 +1098,15 @@ export default function App() {
         const ids = new Set(operation.data.jobs.map((j) => j.id));
         const sold = next.ledger.jobs.filter((j) => ids.has(j.id));
         // Who was chosen at checkout replaces the usual people for that stage.
-        const chosen = sold.flatMap((j) =>
-          Object.entries(assignTo.get(j.id) ?? {})
-            .filter(([, ids]) => ids.length)
-            .map(([stage, ids]) => assignEvent(next.ledger, j, stage, ids, teamWork.actor)),
-        );
+        const chosen = sold.flatMap((j) => {
+          const people = assignTo.get(j.id) ?? {};
+          const vendors = assignVendors.get(j.id) ?? {};
+          return [...new Set([...Object.keys(people), ...Object.keys(vendors)])]
+            .filter((stage) => people[stage]?.length || vendors[stage])
+            .map((stage) =>
+              assignEvent(next.ledger, j, stage, people[stage] ?? [], teamWork.actor, undefined, vendors[stage] ?? null),
+            );
+        });
         const taken = new Set(chosen.map((e) => e.data.id));
         const assign = [
           ...usualAssignEvents(next.ledger, sold, branding.settings, teamWork.actor).filter(
@@ -4329,19 +4339,42 @@ export default function App() {
                               const job = jobToAdvance.job;
                               // An outside vendor's cost: an expense for this job, with the vendor
                               // added to Payees when new (saved before the work that names them).
-                              const vendorEvents = work
-                                ? vendorExpenseEvents(state.ledger, job, targetStage, work, teamWork.actor)
-                                : null;
-                              const teamEvents: TeamEvent[] = !teamWork.on
-                                ? []
-                                : work
+                              const extra: Parameters<typeof saveEvents>[1] = [];
+                              let teamEvents: TeamEvent[] = [];
+                              if (teamWork.on && work?.byStage) {
+                                // Each stage on its own: its people, vendor and cost (one payee per new vendor).
+                                const payees = new Map<string, string>();
+                                for (const [stage, one] of Object.entries(work.byStage as Record<string, any>)) {
+                                  const known = one.vendor && payees.get(one.vendor.name.trim().toLowerCase());
+                                  const stageWork =
+                                    known && one.vendorExpense && !one.vendorExpense.payeeId
+                                      ? { ...one, vendorExpense: { ...one.vendorExpense, payeeId: known } }
+                                      : one;
+                                  const v = vendorExpenseEvents(
+                                    state.ledger,
+                                    job,
+                                    targetStage,
+                                    stageWork,
+                                    teamWork.actor,
+                                    undefined,
+                                    [stage],
+                                  );
+                                  for (const e of v.events)
+                                    if (e.kind === 'payee.created')
+                                      payees.set(String(e.data.name).trim().toLowerCase(), String(e.data.id));
+                                  extra.push(...v.events);
+                                  teamEvents.push(...stageWorkEvents(job, [stage], v.work, teamWork.actor));
+                                }
+                              } else if (teamWork.on) {
+                                const vendorEvents = work
+                                  ? vendorExpenseEvents(state.ledger, job, targetStage, work, teamWork.actor)
+                                  : null;
+                                extra.push(...(vendorEvents?.events ?? []));
+                                teamEvents = work
                                   ? workEvents(job, targetStage, vendorEvents?.work ?? work, teamWork.actor)
                                   : autoWorkEvents(state.ledger, job, targetStage, teamWork.actor);
-                              const next = await saveEvents(
-                                targetScope,
-                                [...events, ...(vendorEvents?.events ?? []), ...teamEvents],
-                                !demo,
-                              );
+                              }
+                              const next = await saveEvents(targetScope, [...events, ...extra, ...teamEvents], !demo);
                               if (activeScope.current === targetScope) {
                                 setState(next);
                                 channel.current?.postMessage('changed');

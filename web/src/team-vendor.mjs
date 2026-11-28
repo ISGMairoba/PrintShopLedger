@@ -11,7 +11,16 @@ import { saleDay } from './my-sales.mjs';
  * null when there is no vendor cost to record (work.vendorExpense is set by the move dialog only for
  * people who can record expenses).
  */
-export function vendorExpenseEvents(ledger, job, target, work, actor, now = new Date().toISOString()) {
+export function vendorExpenseEvents(
+  ledger,
+  job,
+  target,
+  work,
+  actor,
+  now = new Date().toISOString(),
+  /** The stages the expense is for (a stage recorded on its own); default: all the move finishes. */
+  only = undefined,
+) {
   const { vendorExpense, ...rest } = work;
   if (!rest.vendor || !vendorExpense || !(rest.vendor.cost > 0)) return { events: [], work: rest };
   const events = [];
@@ -28,7 +37,7 @@ export function vendorExpenseEvents(ledger, job, target, work, actor, now = new 
     );
   }
   const expenseId = crypto.randomUUID();
-  const stages = stagesFinished(job, target).filter((s) => s !== 'Added');
+  const stages = only ?? stagesFinished(job, target).filter((s) => s !== 'Added');
   const pf = vendorExpense.paidFrom;
   events.push(
     makeExpenseEvent(

@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTeam } from './TeamContext';
 import { equalShares, sharesProblem, teamPeople } from './team.mjs';
 import { usePaidFromOptions } from './paid-from';
@@ -5,7 +6,7 @@ import { usePaidFromOptions } from './paid-from';
 /** The payee a vendor name means (same name, ignoring case). */
 export const vendorPayee = (ledger: Ledger, name: string) =>
   (ledger.payees ?? []).find((p) => !p.archived && p.name.trim().toLowerCase() === name.trim().toLowerCase());
-import type { Job, Ledger, WorkRecord, WorkShare } from './types';
+import type { AssignedVendor, Job, Ledger, WorkRecord, WorkShare } from './types';
 
 /** What the "Done by" step records for a stage move (team.mjs workEvents). */
 export interface WorkDraft {
@@ -28,7 +29,7 @@ export interface WorkDraft {
   /** A corrected record keeps its vendor's payee and expense. */
   vendorLink?: { payeeId?: string; expenseId?: string };
 }
-export const workDraft = (personIds: string[]): WorkDraft => ({
+export const workDraft = (personIds: string[], vendor?: AssignedVendor | null): WorkDraft => ({
   personIds,
   unit: 'percent',
   shares: {},
@@ -36,10 +37,11 @@ export const workDraft = (personIds: string[]): WorkDraft => ({
   redo: false,
   redoBy: '',
   redoNote: '',
-  vendor: false,
-  vendorName: '',
-  vendorCost: '',
-  vendorShare: '',
+  // Assigned to an outside vendor: its name, expected cost and share to start with.
+  vendor: !!vendor,
+  vendorName: vendor?.name ?? '',
+  vendorCost: vendor?.cost !== undefined ? String(vendor.cost / 100) : '',
+  vendorShare: vendor?.share !== undefined && personIds.length ? String(vendor.share) : '',
   vendorPaidFrom: '',
 });
 /** A draft holding a work record's Done by, to correct it. */
@@ -164,6 +166,8 @@ export default function DoneByFields({
 }) {
   const team = useTeam();
   const paidFrom = usePaidFromOptions(team?.ledger.moneyAccounts ?? []);
+  // One list per Done by (a move can show one per stage).
+  const listId = useId();
   if (!team) return null;
   const people = teamPeople(team.ledger);
   const level = team.actor.level;
@@ -202,13 +206,13 @@ export default function DoneByFields({
             Vendor
             <input
               aria-label="Vendor"
-              list={`vendors-${job.id}`}
+              list={listId}
               maxLength={120}
               placeholder="Choose from Payees, or type a new name"
               value={value.vendorName}
               onChange={(e) => set({ vendorName: e.target.value })}
             />
-            <datalist id={`vendors-${job.id}`}>
+            <datalist id={listId}>
               {payees.map((p) => (
                 <option key={p.id} value={p.name} />
               ))}
