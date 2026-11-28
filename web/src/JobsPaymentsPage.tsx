@@ -263,12 +263,12 @@ export default function JobsPaymentsPage({
               page === 'Jobs'
                 ? [
                     ...jobViewItems({
-                    audit: audit,
-                    onAudit: () => setAudit((value) => !value),
-                    grouped: grouped,
-                    selecting: selecting,
-                    onGroup: () => setGrouped((value) => !value),
-                    onSelect: () => setSelecting((value) => !value),
+                      audit: audit,
+                      onAudit: () => setAudit((value) => !value),
+                      grouped: grouped,
+                      selecting: selecting,
+                      onGroup: () => setGrouped((value) => !value),
+                      onSelect: () => setSelecting((value) => !value),
                     }),
                     ...(jobSheet
                       ? [

@@ -33,9 +33,17 @@ const endOfDay = (now) => {
  * @param {any[]} jobs
  * @param {{ stage?: string, due?: string, sort?: string, now?: number }} [options]
  */
-export function sheetJobs(ledger, jobs, { stage = '', due = 'any', sort = 'timeLeft', now = Date.now() } = {}) {
+export function sheetJobs(
+  ledger,
+  jobs,
+  { stage = '', due = 'any', sort = 'timeLeft', now = Date.now() } = {},
+) {
   const limit =
-    due === 'today' ? endOfDay(now) : due === '3' || due === '7' ? endOfDay(now + Number(due) * 24 * HOUR) : null;
+    due === 'today'
+      ? endOfDay(now)
+      : due === '3' || due === '7'
+        ? endOfDay(now + Number(due) * 24 * HOUR)
+        : null;
   const list = jobs.filter((job) => {
     if ((job.productionStatus ?? 'Added') === 'Cancelled') return false;
     if (stage && (job.productionStatus ?? 'Added') !== stage) return false;
@@ -47,14 +55,16 @@ export function sheetJobs(ledger, jobs, { stage = '', due = 'any', sort = 'timeL
   const names = new Map((ledger.customers ?? []).map((c) => [c.id, (c.name ?? '').toLowerCase()]));
   const stageIndex = (job) => jobWorkflow(job).indexOf(job.productionStatus ?? 'Added');
   const byDue = (a, b) => (dueTime(a) ?? Infinity) - (dueTime(b) ?? Infinity);
-  const compare = {
-    timeLeft: byDue,
-    added: (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
-    stage: (a, b) => stageIndex(a) - stageIndex(b) || byDue(a, b),
-    customer: (a, b) => (names.get(a.customerId) ?? '').localeCompare(names.get(b.customerId) ?? '') || byDue(a, b),
-    quantity: (a, b) => (b.quantity ?? 1) - (a.quantity ?? 1) || byDue(a, b),
-    number: (a, b) => a.id.localeCompare(b.id),
-  }[sort] ?? byDue;
+  const compare =
+    {
+      timeLeft: byDue,
+      added: (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+      stage: (a, b) => stageIndex(a) - stageIndex(b) || byDue(a, b),
+      customer: (a, b) =>
+        (names.get(a.customerId) ?? '').localeCompare(names.get(b.customerId) ?? '') || byDue(a, b),
+      quantity: (a, b) => (b.quantity ?? 1) - (a.quantity ?? 1) || byDue(a, b),
+      number: (a, b) => a.id.localeCompare(b.id),
+    }[sort] ?? byDue;
   return [...list].sort((a, b) => compare(a, b) || a.id.localeCompare(b.id));
 }
 
@@ -79,7 +89,8 @@ export function sheetRows(ledger, job, stageHours = {}) {
   return stages.map((stage) => {
     const index = flow.indexOf(stage);
     const state = DONE.includes(current) || index < at ? 'done' : index === at ? 'now' : 'next';
-    const hours = stageTarget(job, stage) ?? (plan?.allowances?.[stage] ? plan.allowances[stage] / HOUR : null);
+    const hours =
+      stageTarget(job, stage) ?? (plan?.allowances?.[stage] ? plan.allowances[stage] / HOUR : null);
     const record = state === 'done' ? recordOf(ledger, job.id, stage) : null;
     const row = {
       stage,
@@ -115,9 +126,14 @@ export function timeLeftWords(job, now = Date.now()) {
  * last part lists the stages no one is assigned to.
  * @returns {{ title: string, personId?: string, jobs: { job: any, rows: any[], before: string }[] }[]}
  */
-export function sheetSections(ledger, jobs, { mode = 'all', unassigned = true, stageHours = {}, stage = (s) => s } = {}) {
+export function sheetSections(
+  ledger,
+  jobs,
+  { mode = 'all', unassigned = true, stageHours = {}, stage = (s) => s } = {},
+) {
   const rowsOf = new Map(jobs.map((job) => [job.id, sheetRows(ledger, job, stageHours)]));
-  if (mode === 'all') return [{ title: 'All jobs', jobs: jobs.map((job) => ({ job, rows: rowsOf.get(job.id), before: '' })) }];
+  if (mode === 'all')
+    return [{ title: 'All jobs', jobs: jobs.map((job) => ({ job, rows: rowsOf.get(job.id), before: '' })) }];
   const pick = (job, keep) => {
     const rows = rowsOf.get(job.id);
     const mine = rows.filter((r) => r.state !== 'done' && keep(r));
@@ -167,7 +183,14 @@ const naira = (kobo) =>
  *   stage?: (s: string) => string, now?: number }} [options]
  */
 export function sheetModel(ledger, sections, options = {}) {
-  const { business = '', printedBy = '', prices = false, phone = false, sort = 'timeLeft', now = Date.now() } = options;
+  const {
+    business = '',
+    printedBy = '',
+    prices = false,
+    phone = false,
+    sort = 'timeLeft',
+    now = Date.now(),
+  } = options;
   const stage = options.stage ?? ((s) => s);
   const customers = new Map((ledger.customers ?? []).map((c) => [c.id, c]));
   const printedAt = new Date(now).toISOString();
@@ -176,13 +199,18 @@ export function sheetModel(ledger, sections, options = {}) {
     printedAt,
     printedBy,
     /** Matches the paper to the app later (Enter from sheet). */
-    number: `JS-${Math.floor(now / 60000).toString(36).toUpperCase()}`,
+    number: `JS-${Math.floor(now / 60000)
+      .toString(36)
+      .toUpperCase()}`,
     sortLabel: (SHEET_SORTS.find(([k]) => k === sort) ?? SHEET_SORTS[0])[1],
     sections: sections.map((section) => ({
       title: section.title,
       jobs: section.jobs.map(({ job, rows, before }) => {
         const customer = customers.get(job.customerId);
-        const size = job.width && job.height ? `${job.width} × ${job.height}${job.measurementUnit ? ` ${job.measurementUnit}` : ''}` : '';
+        const size =
+          job.width && job.height
+            ? `${job.width} × ${job.height}${job.measurementUnit ? ` ${job.measurementUnit}` : ''}`
+            : '';
         const owed = prices ? jobBalanceFast(ledger, job).outstanding : 0;
         return {
           id: job.id,
@@ -192,7 +220,9 @@ export function sheetModel(ledger, sections, options = {}) {
           size,
           customer: customer?.name ?? '',
           phone: phone ? (customer?.phone ?? '') : '',
-          stage: job.hold ? `${stage(job.productionStatus ?? 'Added')} (on hold: ${job.hold.reason})` : stage(job.productionStatus ?? 'Added'),
+          stage: job.hold
+            ? `${stage(job.productionStatus ?? 'Added')} (on hold: ${job.hold.reason})`
+            : stage(job.productionStatus ?? 'Added'),
           due: sheetTime(job.dueAt),
           timeLeft: timeLeftWords(job, now),
           late: dueTime(job) !== null && dueTime(job) < now && pendingJob(job),
@@ -206,7 +236,10 @@ export function sheetModel(ledger, sections, options = {}) {
             finished: sheetTime(r.finishedAt),
             qty: r.qty === '' ? '' : String(r.qty),
             doneBy: r.doneBy.join(', '),
-            assigned: r.assigned.map((id) => personName(ledger, id)).filter(Boolean).join(', '),
+            assigned: r.assigned
+              .map((id) => personName(ledger, id))
+              .filter(Boolean)
+              .join(', '),
           })),
         };
       }),

@@ -89,7 +89,8 @@ export function validProductionSettings(value) {
   if (
     (value !== undefined && (typeof value !== 'object' || value === null || Array.isArray(value))) ||
     Object.keys(value ?? {}).some(
-      (k) => !['extraMaterialsRank', 'confirmMaterialsRank', 'materialsAt', 'stockCount', 'jobSheets'].includes(k),
+      (k) =>
+        !['extraMaterialsRank', 'confirmMaterialsRank', 'materialsAt', 'stockCount', 'jobSheets'].includes(k),
     ) ||
     ![1, 2, 3].includes(rank) ||
     ![1, 2, 3].includes(confirm) ||

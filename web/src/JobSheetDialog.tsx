@@ -100,7 +100,11 @@ export default function JobSheetDialog({
       <div className="form-grid">
         <label>
           {w('Jobs')}
-          <select aria-label="Which jobs" value={which} onChange={(e) => setWhich(e.target.value as typeof which)}>
+          <select
+            aria-label="Which jobs"
+            value={which}
+            onChange={(e) => setWhich(e.target.value as typeof which)}
+          >
             {picked.length > 0 && <option value="picked">{w(`The ${picked.length} selected`)}</option>}
             <option value="pending">{w(`All pending (${pending.length})`)}</option>
           </select>

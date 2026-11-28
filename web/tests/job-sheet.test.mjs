@@ -57,23 +57,31 @@ const ledger = {
   jobs: [],
 };
 const a = job('aaaaaaaa-1');
-const b = job('bbbbbbbb-2', { customerId: 'c2', productionStatus: 'Design', dueAt: hours(-2), createdAt: hours(-10), quantity: 5 });
+const b = job('bbbbbbbb-2', {
+  customerId: 'c2',
+  productionStatus: 'Design',
+  dueAt: hours(-2),
+  createdAt: hours(-10),
+  quantity: 5,
+});
 const c = job('cccccccc-3', { productionStatus: 'Completed', dueAt: hours(5) });
 const d = job('dddddddd-4', { productionStatus: 'Cancelled' });
 const e = job('eeeeeeee-5', { dueAt: undefined, createdAt: hours(-100) });
 ledger.jobs = [a, b, c, d, e];
+/** First letters of the job ids, in order: 'bae'. */
+const ids = (list) => list.map((j) => j.id[0]).join('');
 
 test('Job list: pending jobs, filtered and sorted, late first', () => {
   const pending = ledger.jobs.filter(pendingJob);
-  assert.deepEqual(pending.map((j) => j.id[0]), ['a', 'b', 'e']);
-  assert.deepEqual(sheetJobs(ledger, pending, { now }).map((j) => j.id[0]), ['b', 'a', 'e']);
-  assert.deepEqual(sheetJobs(ledger, pending, { sort: 'added', now }).map((j) => j.id[0]), ['e', 'a', 'b']);
-  assert.deepEqual(sheetJobs(ledger, pending, { sort: 'stage', now }).map((j) => j.id[0]), ['b', 'a', 'e']);
-  assert.deepEqual(sheetJobs(ledger, pending, { sort: 'customer', now }).map((j) => j.id[0]), ['b', 'a', 'e']);
-  assert.deepEqual(sheetJobs(ledger, pending, { due: 'late', now }).map((j) => j.id[0]), ['b']);
-  assert.deepEqual(sheetJobs(ledger, pending, { stage: 'Printing', now }).map((j) => j.id[0]), ['a', 'e']);
+  assert.equal(ids(pending), 'abe');
+  assert.equal(ids(sheetJobs(ledger, pending, { now })), 'bae');
+  assert.equal(ids(sheetJobs(ledger, pending, { sort: 'added', now })), 'eab');
+  assert.equal(ids(sheetJobs(ledger, pending, { sort: 'stage', now })), 'bae');
+  assert.equal(ids(sheetJobs(ledger, pending, { sort: 'customer', now })), 'bae');
+  assert.equal(ids(sheetJobs(ledger, pending, { due: 'late', now })), 'b');
+  assert.equal(ids(sheetJobs(ledger, pending, { stage: 'Printing', now })), 'ae');
   // Picked jobs may include a completed one, never a cancelled one.
-  assert.deepEqual(sheetJobs(ledger, [c, d], { now }).map((j) => j.id[0]), ['c']);
+  assert.equal(ids(sheetJobs(ledger, [c, d], { now })), 'c');
   assert.equal(timeLeftWords(a, now), '30 hours left');
   assert.equal(timeLeftWords(b, now), 'late by 2 hours');
   assert.equal(timeLeftWords(e, now), '');
@@ -81,7 +89,7 @@ test('Job list: pending jobs, filtered and sorted, late first', () => {
 
 test('Job list: each stage, done ones filled in from the app', () => {
   const rows = sheetRows(ledger, a);
-  assert.deepEqual(rows.map((r) => [r.stage, r.state]), [['Design', 'done'], ['Printing', 'now'], ['Binding', 'next']]);
+  assert.equal(rows.map((r) => `${r.stage}:${r.state}`).join(' '), 'Design:done Printing:now Binding:next');
   assert.deepEqual(rows[0].doneBy, ['Tunde']);
   assert.equal(rows[0].finishedAt, hours(-3));
   assert.equal(rows[1].startedAt, hours(-3));
@@ -94,16 +102,14 @@ test('Job list: each stage, done ones filled in from the app', () => {
 test('Job list per person: their stages only, with what comes before', () => {
   const jobs = sheetJobs(ledger, ledger.jobs.filter(pendingJob), { now });
   const each = sheetSections(ledger, jobs, { mode: 'each' });
-  assert.deepEqual(each.map((s) => s.title), ['Ada', 'Tunde', 'Not assigned']);
+  assert.equal(each.map((s) => s.title).join(', '), 'Ada, Tunde, Not assigned');
   const ada = each[0];
-  assert.deepEqual(ada.jobs.map((x) => [x.job.id[0], x.rows.map((r) => r.stage)]), [
-    ['b', ['Design', 'Printing', 'Binding']],
-    ['a', ['Printing']],
-  ]);
+  const stagesOf = (x) => `${x.job.id[0]}: ${x.rows.map((r) => r.stage).join(', ')}`;
+  assert.equal(ada.jobs.map(stagesOf).join(' / '), 'b: Design, Printing, Binding / a: Printing');
   assert.equal(ada.jobs[1].before, 'After Design by Tunde');
   assert.equal(each[1].jobs[0].before, 'Waits for Printing by Ada');
-  assert.deepEqual(each[2].jobs.map((x) => x.job.id[0]), ['e']);
-  assert.deepEqual(sheetSections(ledger, jobs, { mode: 'p-tunde' }).map((s) => s.jobs.length), [1]);
+  assert.equal(ids(each[2].jobs.map((x) => x.job)), 'e');
+  assert.equal(sheetSections(ledger, jobs, { mode: 'p-tunde' })[0].jobs.length, 1);
   assert.equal(sheetSections(ledger, jobs, { mode: 'each', unassigned: false }).length, 2);
 });
 

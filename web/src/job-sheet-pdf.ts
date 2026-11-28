@@ -79,7 +79,12 @@ function drawPage(make: MakeDoc, m: SheetModel, a5: boolean) {
   const footer = () => {
     font(7);
     doc.setTextColor(110);
-    text(`${m.business ? `${m.business} · ` : ''}Job list ${m.number} · page ${page}`, W / 2, H - 6, 'center');
+ ·  text(
+ ·    `${m.business ? `${m.business}   ` : ''}Job list ${m.number}   page ${page}`,
+      W / 2,
+      H - 6,
+      'center',
+    );
     doc.setTextColor(0);
   };
   const header = (title: string, more: boolean) => {
@@ -91,7 +96,11 @@ function drawPage(make: MakeDoc, m: SheetModel, a5: boolean) {
     y += 5 * k;
     font(7.5);
     doc.setTextColor(90);
-    text(`Printed ${printed(m)}${m.printedBy ? ` by ${m.printedBy}` : ''} · ${m.sortLabel} · ${m.number}`, L, y);
+ ·  text(
+ ·    `Printed ${printed(m)}${m.printedBy ? ` by ${m.printedBy}` : ''}   ${m.sortLabel}   ${m.number}`,
+      L,
+      y,
+    );
     doc.setTextColor(0);
     y += 3 * k;
     doc.setDrawColor(0);
@@ -128,7 +137,11 @@ function drawPage(make: MakeDoc, m: SheetModel, a5: boolean) {
       font(10, 'bold');
       const due = job.due ? `Due ${job.due}${job.timeLeft ? ` · ${job.timeLeft}` : ''}` : 'No due date';
       const dueW = doc.getTextWidth(due) + 4;
-      text(fit(`${job.item} × ${job.quantity}${job.size ? ` · ${job.size}` : ''}`, R - L - refW - dueW), L + refW, y);
+ ·    text(
+        fit(`${job.item} × ${job.quantity}${job.size ? `   ${job.size}` : ''}`, R - L - refW - dueW),
+        L + refW,
+        y,
+      );
       if (job.late) doc.setTextColor(180, 0, 0);
       text(due, R, y, 'right');
       doc.setTextColor(0);
@@ -248,7 +261,11 @@ function drawRoll(doc: Doc, m: SheetModel) {
     for (const job of section.jobs) {
       y += 1.5;
       lines(`${job.ref}  ${job.item} × ${job.quantity}${job.size ? ` · ${job.size}` : ''}`, 9.5, 'bold');
-      lines(job.due ? `Due ${job.due}${job.timeLeft ? ` · ${job.timeLeft}` : ''}` : 'No due date', 8, job.late ? 'bold' : 'normal');
+ ·    lines(
+        job.due ? `Due ${job.due}${job.timeLeft ? `   ${job.timeLeft}` : ''}` : 'No due date',
+        8,
+        job.late ? 'bold' : 'normal',
+      );
       lines([job.customer, job.phone, `Now: ${job.stage}`, job.price].filter(Boolean).join(' · '), 7.5);
       if (job.before) lines(job.before, 7.5, 'italic');
       y += 1;
@@ -257,7 +274,11 @@ function drawRoll(doc: Doc, m: SheetModel) {
           lines(`Done: ${row.stage} · ${row.finished}${row.doneBy ? ` · ${row.doneBy}` : ''}`, 7.5);
           continue;
         }
-        lines(`${row.stage}${row.state === 'now' ? ' (now)' : ''}${row.target ? ` · target ${row.target}` : ''}`, 8.5, 'bold');
+ ·      lines(
+          `${row.stage}${row.state === 'now' ? ' (now)' : ''}${row.target ? `   target ${row.target}` : ''}`,
+          8.5,
+          'bold',
+        );
         y += 3;
         blank(row.started ? `Started ${row.started}` : 'Started', L, 40);
         blank('Finished', 42, R);
@@ -296,6 +317,9 @@ export async function createJobSheetImage(m: SheetModel, size: DocSize = 'a4') {
     last = new CanvasDoc(format, new Map());
     return last as unknown as jsPDF;
   });
-  return canvasPng((last as unknown as InstanceType<typeof CanvasDoc>).render(10), `${fileName(m, size)}.png`);
+  return canvasPng(
+    (last as unknown as InstanceType<typeof CanvasDoc>).render(10),
+    `${fileName(m, size)}.png`,
+  );
 }
 export const jobSheetFileName = fileName;
