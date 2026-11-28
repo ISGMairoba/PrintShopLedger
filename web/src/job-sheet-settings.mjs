@@ -45,4 +45,3 @@ export function validJobSheetSettings(value) {
     sort: v.sort,
   };
 }
-
