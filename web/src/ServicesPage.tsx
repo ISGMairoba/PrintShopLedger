@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { baseService } from './branches.mjs';
 import { itemMaterialEvents } from './item-material.mjs';
 import DialogActions from './DialogActions';
@@ -19,7 +20,7 @@ import { shortLabel } from './material-display.mjs';
 import { SortHeader, useTableSort } from './TableSort';
 import { emptyLedger, money } from './domain.mjs';
 import { materialCode } from './material-display.mjs';
-import { serviceCode, serviceMatches, servicePrice } from './services.mjs';
+import { serviceCode, serviceMatches } from './services.mjs';
 import { canonical, consumptionUnit, costRate, hasCost, suggestCostKey } from './pricing-templates.mjs';
 import type { FieldEvent, Material, MaterialEvent, Service, ServiceEvent, Step } from './types';
 import { ItemSteps } from './StepBuilder';
@@ -509,7 +510,7 @@ export default function ServicesPage({
                               In templates as <code>{service.costing.key}</code>
                               {hasCost(service.costing) ? (
                                 <>
-                                  : cost {servicePrice(service.costing.amount!)} for {service.costing.per}{' '}
+                                  : cost {currency(service.costing.amount!)} for {service.costing.per}{' '}
                                   {consumptionUnit(service, materials)} (₦
                                   {canonical(costRate(service.costing))} each)
                                 </>
@@ -537,11 +538,11 @@ export default function ServicesPage({
                           </small>
                         </td>
                         <td className="cell-fit">
-                          {servicePrice(service.price)}
+                          {currency(service.price)}
                           {service.base && (
                             <small>
                               {branchPrice?.branchName ?? 'Branch'} price · business{' '}
-                              {servicePrice(service.base.price)}
+                              {currency(service.base.price)}
                             </small>
                           )}
                         </td>
@@ -735,8 +736,8 @@ export default function ServicesPage({
       {priceHere && branchPrice && (
         <Modal title={`Price at ${branchPrice.branchName}`} busy={busy} onClose={() => setPriceHere(null)}>
           <p>
-            {priceHere.description}: business price {servicePrice(priceHere.base?.price ?? priceHere.price)}.
-            A price here is used only in {branchPrice.branchName}
+            {priceHere.description}: business price {currency(priceHere.base?.price ?? priceHere.price)}. A
+            price here is used only in {branchPrice.branchName}
             {priceHere.base?.packPrices?.length ||
             priceHere.base?.priceTiers?.length ||
             priceHere.packPrices?.length ||

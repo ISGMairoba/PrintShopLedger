@@ -1,10 +1,10 @@
+import { currency } from './screen-money';
 import { useMemo, useState } from 'react';
 import Modal from './Modal';
 import Icon from './Icon';
 import ResponsiveTable from './ResponsiveTable';
 import type { Ledger, Service, ServiceEvent } from './types';
 import { costImportEvents, reviewCostImport } from './cost-transfer.mjs';
-import { currency } from './receipts.mjs';
 
 export type ImportedCosts = {
   description: string;

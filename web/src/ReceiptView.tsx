@@ -1,16 +1,11 @@
+import { currency, documentCurrency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import { AdjustmentHistory } from './SaleAdjustmentsPage';
 import { useFeedbackMessage, FeedbackBanner } from './Feedback';
 import { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
 import Icon from './Icon';
-import {
-  receiptHtml,
-  receiptIntegrityError,
-  correctedReceipt,
-  receiptLayout,
-  currency,
-} from './receipts.mjs';
+import { receiptHtml, receiptIntegrityError, correctedReceipt, receiptLayout } from './receipts.mjs';
 import { loadPrintSettings } from './print-settings.mjs';
 import { printReceipt } from './printing';
 import type { CheckoutRecord } from './types';
@@ -94,10 +89,10 @@ export default function ReceiptView({
               'receipt',
               {
                 receipt: record.id.slice(0, 8).toUpperCase(),
-                paid: currency(record.cashReceived ?? 0),
+                paid: documentCurrency(record.cashReceived ?? 0),
                 balance:
                   (record.outstandingAfter ?? 0) > 0
-                    ? `Balance on your account: ${currency(record.outstandingAfter ?? 0)}.`
+                    ? `Balance on your account: ${documentCurrency(record.outstandingAfter ?? 0)}.`
                     : 'Thank you for your payment.',
                 business: name,
               },

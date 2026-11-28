@@ -1,3 +1,4 @@
+import { amountsHidden } from './screen-money';
 import { useEffect, useRef, useState } from 'react';
 import { autoGrouping, groupTrend } from './trend-buckets.mjs';
 import { useMobileLayout } from './ResponsiveTable';
@@ -245,7 +246,11 @@ export function InteractiveRanking({
               <XAxis
                 type="number"
                 tickFormatter={(value) =>
-                  currency ? `₦${compact(Number(value) / 100)}` : compact(Number(value))
+                  currency
+                    ? amountsHidden()
+                      ? '₦ •'
+                      : `₦${compact(Number(value) / 100)}`
+                    : compact(Number(value))
                 }
                 tick={{ fill: 'var(--subtle)', fontSize: 11 }}
               />
@@ -425,7 +430,7 @@ export function InteractiveTrend({
                   allowDecimals={false}
                   // At least ₦1,000 tall, so a quiet period never shows ₦0 on every line.
                   domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(max, 100000)]}
-                  tickFormatter={(value) => `₦${compact(Number(value) / 100)}`}
+                  tickFormatter={(value) => (amountsHidden() ? '₦ •' : `₦${compact(Number(value) / 100)}`)}
                   tick={{ fill: 'var(--subtle)', fontSize: 11 }}
                 />
                 <ReferenceLine y={0} stroke="var(--subtle)" />

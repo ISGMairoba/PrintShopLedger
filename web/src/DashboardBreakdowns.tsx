@@ -1,11 +1,11 @@
+import { currency as screenCurrency } from './screen-money';
 import { useState } from 'react';
 import { rankDashboardRows } from './dashboard.mjs';
 import { InteractivePie, InteractiveRanking } from './InteractiveCharts';
 import { useWords } from './Words';
 type Row = { id: string; name: string; sales: number; quantity: number; jobs: number };
 type Metric = 'sales' | 'quantity' | 'jobs';
-const money = (n: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(n / 100);
+const money = (n: number) => screenCurrency(n);
 const count = (n: number) => new Intl.NumberFormat('en-NG', { maximumFractionDigits: 3 }).format(n);
 const format = (metric: Metric) => (n: number) => (metric === 'sales' ? money(n) : count(n));
 function MetricSelect({

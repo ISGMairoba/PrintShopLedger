@@ -1,9 +1,9 @@
+import { currency } from './screen-money';
 import { useEffect, useId, useState } from 'react';
 import Icon from './Icon';
 import Modal from './Modal';
 import JobCorrectionPicker from './JobCorrectionPicker';
 import { useFeedbackMessage } from './Feedback';
-import { currency } from './receipts.mjs';
 import { AdjustmentHistory } from './SaleAdjustmentsPage';
 import { adjustmentLabels, applySaleAdjustment } from './sale-adjustments.mjs';
 import {

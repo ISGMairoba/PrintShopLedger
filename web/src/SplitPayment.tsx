@@ -1,8 +1,8 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import Icon from './Icon';
 import SearchSelect from './SearchSelect';
 import CurrencyInput from './CurrencyInput';
-import { currency } from './receipts.mjs';
-import { money } from './domain.mjs';
 import { MAX_SPLITS } from './checkout.mjs';
 import { defaultMoneyAccount } from './operations.mjs';
 import type { Ledger } from './types';

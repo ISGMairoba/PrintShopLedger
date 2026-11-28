@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { AssignButton, TeamChips } from './TeamAssign';
 import { jobBalanceFast, lastPaymentFast } from './balances.mjs';
 import DeadlineProgress from './DeadlineProgress';
@@ -11,7 +12,6 @@ import ResponsiveTable from './ResponsiveTable';
 import { useShowMore } from './ShowMore';
 import { SortHeader, useTableSort } from './TableSort';
 import JobActions, { type HoldChange, type ProgressMode } from './JobActions';
-import { currency } from './receipts.mjs';
 import { deadlineState } from './job-deadlines.mjs';
 import type { Ledger, Job } from './types';
 import { useWords } from './Words';

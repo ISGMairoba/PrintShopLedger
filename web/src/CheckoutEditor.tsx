@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { partnerItem, partnerSplit } from './partners.mjs';
 import { useTeam } from './TeamContext';
 import { AssignDraftButton, assignDraft, type AssignDraft } from './TeamAssign';
@@ -36,8 +37,7 @@ import {
   offlineCustomerClash,
 } from './checkout.mjs';
 import { applyCustomerEvent } from './customers.mjs';
-import { money, jobBalance, customerBalance } from './domain.mjs';
-import { currency } from './receipts.mjs';
+import { jobBalance, customerBalance, money } from './domain.mjs';
 import type { Ledger, CustomerEvent, CheckoutEvent, CheckoutRecord, Step } from './types';
 import { defaultDueAt, durationLabel, fromLocalInput, toLocalInput } from './job-deadlines.mjs';
 import { jobSettingsDefaults } from './business-branding.mjs';

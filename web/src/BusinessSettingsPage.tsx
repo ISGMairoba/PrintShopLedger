@@ -1,3 +1,4 @@
+import { hiddenAtStart, setHiddenAtStart } from './screen-money';
 import TeamWorkSettings from './TeamWorkSettings';
 import SearchSelect from './SearchSelect';
 import { SHEET_SORTS, defaultJobSheets } from './job-sheet-settings.mjs';
@@ -115,6 +116,8 @@ export default function BusinessSettingsPage({
   loadStaff?: () => Promise<BranchStaff[]>;
 }) {
   const { w } = useWords();
+  // Hide amounts at start: a choice for this device (screen-money.ts), saved at once.
+  const [startHidden, setStartHidden] = useState(hiddenAtStart);
   // The payment methods sales offer (accounts' methods), for their order and defaults.
   const salesMethods = useBusinessOptions().paymentMethods;
   // "Settings for": the whole business ('') or one branch's own settings.
@@ -1689,6 +1692,25 @@ export default function BusinessSettingsPage({
                   )}
                 </p>
                 {sectionSave('Correction settings', ['corrections'])}
+              </fieldset>
+              <fieldset hidden={tab !== 'Security'}>
+                <legend>Hide amounts on this device</legend>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={startHidden}
+                    onChange={(event) => {
+                      setHiddenAtStart(event.target.checked);
+                      setStartHidden(event.target.checked);
+                    }}
+                  />
+                  <span>Start with amounts hidden each time the app opens on this device</span>
+                </label>
+                <p className="muted">
+                  For a device clients can see, like a front-desk tablet. Staff tap the eye at the top to see
+                  amounts. This is saved on this device only, at once; receipts and shared files always show
+                  amounts.
+                </p>
               </fieldset>
               <fieldset hidden={tab !== 'Security'} disabled={busy || !ready}>
                 <legend>Auto-lock and sync</legend>

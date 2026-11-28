@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { quoteServiceChange, serviceChangeEvent, isTemplate } from './service-change.mjs';
 import { editableInputs } from './pricing-templates.mjs';
 import { TemplateInputs } from './TemplateFields';
@@ -20,8 +21,7 @@ import {
 } from './sale-adjustments.mjs';
 import { paymentCorrectionToken, quoteCorrectedJob } from './full-corrections.mjs';
 import { choiceUsed, hasMaterialChoice, serviceMaterial } from './material-choice.mjs';
-import { money, customerBalance } from './domain.mjs';
-import { currency } from './receipts.mjs';
+import { customerBalance, money } from './domain.mjs';
 import { saleDay, drawerSnapshot } from './my-sales.mjs';
 import type { Ledger, Job, SupervisedEvent, SaleAdjustment } from './types';
 import { useWords } from './Words';

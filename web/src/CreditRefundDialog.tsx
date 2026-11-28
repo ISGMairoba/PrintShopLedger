@@ -1,3 +1,5 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import SearchSelect from './SearchSelect';
 import { useId, useState } from 'react';
 import DialogActions from './DialogActions';
@@ -6,8 +8,6 @@ import CurrencyInput from './CurrencyInput';
 import { useFeedbackMessage } from './Feedback';
 import { useBusinessOptions } from './BusinessOptionsContext';
 import { walletBalance } from './checkout.mjs';
-import { money } from './domain.mjs';
-import { currency } from './receipts.mjs';
 import { applySaleAdjustment, creditRefundEvent } from './sale-adjustments.mjs';
 import type { Ledger, SupervisedEvent } from './types';
 

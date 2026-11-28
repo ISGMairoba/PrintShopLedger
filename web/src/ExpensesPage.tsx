@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import SearchSelect from './SearchSelect';
 import { useFeedbackMessage } from './Feedback';
 import { paymentName } from './business-options.mjs';
@@ -35,8 +36,6 @@ import type {
 import { useWords } from './Words';
 import { renameActive as wt } from './Words';
 import { repeatExpenseId } from './repeating-expenses.mjs';
-const currency = (value: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value / 100);
 const timestamp = (value: string) => new Date(value).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
 const dayFormat = new Intl.DateTimeFormat('en-NG', {
   day: 'numeric',

@@ -1,3 +1,4 @@
+import { MASK, amountsHidden } from '../amounts.mjs';
 /** Types and small formatting helpers shared by the app shell and its pages. */
 export type Shop = {
   id: string;
@@ -40,7 +41,8 @@ export type Page =
   | 'Conflict Inbox';
 // Formatters are made once: making one for every amount or date shown is slow on long lists.
 const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
-export const currency = (amount: number) => naira.format(amount / 100);
+/** An amount on screen; ₦ •••• while amounts are hidden (amounts.mjs). */
+export const currency = (amount: number) => (amountsHidden() ? MASK : naira.format(amount / 100));
 export const shortId = (id: string) => id.slice(0, 8).toUpperCase();
 const shortDate = new Intl.DateTimeFormat('en-NG', {
   day: 'numeric',

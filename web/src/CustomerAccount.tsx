@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { customerBalanceFast, jobBalanceFast } from './balances.mjs';
 import { allBranchesLedger } from './branches.mjs';
 import { paymentName } from './business-options.mjs';
@@ -5,7 +6,6 @@ import Modal from './Modal';
 import ResponsiveTable from './ResponsiveTable';
 import { SortHeader, useTableSort } from './TableSort';
 import { walletBalance } from './checkout.mjs';
-import { currency } from './receipts.mjs';
 import type { Customer, Ledger, Job, Payment } from './types';
 import { useWords } from './Words';
 export default function CustomerAccount({

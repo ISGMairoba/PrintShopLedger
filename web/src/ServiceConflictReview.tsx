@@ -1,7 +1,8 @@
+import { currency } from './screen-money';
 import Icon from './Icon';
 import { useState } from 'react';
 import Modal from './Modal';
-import { serviceCode, servicePrice } from './services.mjs';
+import { serviceCode } from './services.mjs';
 import { materialCode } from './material-display.mjs';
 import type { ServiceSyncConflict } from './cloud';
 import { renameActive as wt } from './Words';
@@ -52,8 +53,8 @@ export default function ServiceConflictReview({ conflict, busy, onResolve, onClo
             </tr>
             <tr>
               <td>Price</td>
-              <td>{servicePrice(local.price)}</td>
-              <td>{remote ? servicePrice(remote.price) : '-'}</td>
+              <td>{currency(local.price)}</td>
+              <td>{remote ? currency(remote.price) : '-'}</td>
             </tr>
             <tr>
               <td>Status</td>

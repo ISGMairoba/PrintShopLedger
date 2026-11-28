@@ -1,3 +1,4 @@
+import { currency, documentCurrency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import {
   createContext,
@@ -28,7 +29,6 @@ import {
   reportFileName,
   naira,
 } from './reports.mjs';
-import { currency } from './receipts.mjs';
 import { accountStatement, accountStatementSections, STATEMENT_TYPES } from './account-statement.mjs';
 import { downloadCsv, type ReportSection } from './export-csv';
 import type { Branding } from './useBusinessBranding';
@@ -640,7 +640,7 @@ function AccountStatementTab({ ledger, freshness, busy, error, pdf, csv }: TabPr
       ? [
           account.name,
           `Period: ${range.from} to ${range.to}`,
-          `Opening ${currency(statement.opening)} · Closing ${currency(statement.closing)}`,
+          `Opening ${documentCurrency(statement.opening)} · Closing ${documentCurrency(statement.closing)}`,
         ]
       : [];
   const file = account
@@ -688,7 +688,7 @@ function AccountStatementTab({ ledger, freshness, busy, error, pdf, csv }: TabPr
               busy={busy}
               onCsv={() => csv(file, title, subtitle, accountStatementSections(statement.rows, naira))}
               onPdf={() =>
-                void pdf(file, title, subtitle, accountStatementSections(statement.rows, currency))
+                void pdf(file, title, subtitle, accountStatementSections(statement.rows, documentCurrency))
               }
             />
           </section>
@@ -880,7 +880,7 @@ function PayeeStatementTab({
                   file,
                   title,
                   subtitle,
-                  payeeStatementSections(statement, { money: currency, unit: '' }),
+                  payeeStatementSections(statement, { money: documentCurrency, unit: '' }),
                 )
               }
             />
@@ -1122,22 +1122,27 @@ function StatementTab({
               busy={busy}
               onCsv={() => csv(file, title, subtitle, statementSections(statement))}
               onPdf={() =>
-                void pdf(file, title, subtitle, statementSections(statement, { money: currency, unit: '' }))
+                void pdf(
+                  file,
+                  title,
+                  subtitle,
+                  statementSections(statement, { money: documentCurrency, unit: '' }),
+                )
               }
               onShare={() =>
                 void share(
                   file,
                   title,
                   subtitle,
-                  statementSections(statement, { money: currency, unit: '' }),
+                  statementSections(statement, { money: documentCurrency, unit: '' }),
                   {
                     text: messages.text(
                       'statement',
                       {
-                        owed: currency(t.owedNow),
+                        owed: documentCurrency(t.owedNow),
                         owed_line:
                           t.owedNow > 0
-                            ? `Amount owed: ${currency(t.owedNow)}. Thank you.`
+                            ? `Amount owed: ${documentCurrency(t.owedNow)}. Thank you.`
                             : 'Thank you for your business.',
                       },
                       { id: statement.customer.id, name: statement.customer.name },
@@ -1430,7 +1435,12 @@ function TransactionsTab({
               busy={busy || !register.rows.length}
               onCsv={() => csv(file, title, subtitle, transactionSections(register))}
               onPdf={() =>
-                void pdf(file, title, subtitle, transactionSections(register, { money: currency, unit: '' }))
+                void pdf(
+                  file,
+                  title,
+                  subtitle,
+                  transactionSections(register, { money: documentCurrency, unit: '' }),
+                )
               }
             />
           </section>
@@ -1636,7 +1646,7 @@ function TeamTab({ freshness, busy, error, pdf, csv }: TabProps) {
               file,
               title,
               subtitle,
-              teamSections(report, { money: currency, commission: team.settings.commission }),
+              teamSections(report, { money: documentCurrency, commission: team.settings.commission }),
             )
           }
         />
@@ -1745,7 +1755,7 @@ function ProfitTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
                 )
               }
               onPdf={() =>
-                void pdf(file, title, subtitle, profitSections(report, { money: currency, unit: '' }))
+                void pdf(file, title, subtitle, profitSections(report, { money: documentCurrency, unit: '' }))
               }
             />
           </section>
@@ -1993,7 +2003,12 @@ function ProfitLossTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
                 )
               }
               onPdf={() =>
-                void pdf(file, title, subtitle, profitLossSections(report, { money: currency, unit: '' }))
+                void pdf(
+                  file,
+                  title,
+                  subtitle,
+                  profitLossSections(report, { money: documentCurrency, unit: '' }),
+                )
               }
             />
           </section>
@@ -2237,7 +2252,19 @@ function SummaryTab({
             <Exports
               busy={busy}
               onCsv={() => csv(file, title, subtitle, summarySections(summary))}
-              onPdf={() => void pdf(file, title, subtitle, sections)}
+              onPdf={() =>
+                void pdf(
+                  file,
+                  title,
+                  subtitle,
+                  summary
+                    ? nameSections(
+                        summarySections(summary, { money: documentCurrency, unit: '' }) as ReportSection[],
+                        terms,
+                      )
+                    : [],
+                )
+              }
             />
           </section>
           {error && (

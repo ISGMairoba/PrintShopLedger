@@ -1,3 +1,5 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import { useDateFilter } from './PeriodFilter';
 import { inPeriod } from './dashboard.mjs';
 import { useFeedbackMessage } from './Feedback';
@@ -9,8 +11,6 @@ import Modal from './Modal';
 import CurrencyInput from './CurrencyInput';
 import ResponsiveTable from './ResponsiveTable';
 import { SortHeader, useTableSort } from './TableSort';
-import { money } from './domain.mjs';
-import { currency } from './receipts.mjs';
 import { myTransactions, drawerSnapshot, salesSummary, saleDescription } from './my-sales.mjs';
 import type { Ledger, CheckoutRecord, DrawerClosing, DrawerCommand, SaleAdjustment } from './types';
 import { useWords } from './Words';

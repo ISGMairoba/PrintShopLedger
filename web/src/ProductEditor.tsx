@@ -1,3 +1,5 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import { baseService } from './branches.mjs';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import VariantTools from './VariantTools';
@@ -9,8 +11,6 @@ import CurrencyInput from './CurrencyInput';
 import { useFeedbackMessage } from './Feedback';
 import { useBusinessOptions } from './BusinessOptionsContext';
 import { useWords } from './Words';
-import { money } from './domain.mjs';
-import { currency } from './receipts.mjs';
 import { editableProducts, productEditEvents } from './product-edit.mjs';
 import { addVariantEvents, variantBase, variantEditEvents, variantGroupOf } from './variants.mjs';
 import type { Ledger, MaterialEvent, ServiceEvent } from './types';

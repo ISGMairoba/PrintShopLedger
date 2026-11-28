@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import DialogActions from './DialogActions';
 import { lowAtOtherLocations } from './low-stock-locations.mjs';
 import { useFeedbackMessage } from './Feedback';
@@ -19,7 +20,6 @@ import StockAdjustDialog from './StockAdjustDialog';
 import { RequestStockModal, StockRequestsPanel } from './StockRequests';
 import { reorderList } from './reorder.mjs';
 import { stockValuation } from './actual-cost.mjs';
-import { currency } from './receipts.mjs';
 import { renameActive as wt } from './Words';
 
 type Props = {

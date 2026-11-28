@@ -1,5 +1,5 @@
+import { currency } from './screen-money';
 import { templateDiscountImpact } from './pricing-templates.mjs';
-import { currency } from './receipts.mjs';
 export default function TemplateDiscountWarning({ jobs, allowed }: { jobs: any[]; allowed: boolean }) {
   if (!allowed) return null;
   const warnings = jobs.map(templateDiscountImpact).filter((w): w is NonNullable<typeof w> => w !== null);

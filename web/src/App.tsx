@@ -250,6 +250,7 @@ import {
   workEvents,
 } from './team.mjs';
 import { assignDraft, type AssignDraft } from './TeamAssign';
+import { setAmountsHidden, useAmountsHidden } from './screen-money';
 
 const DashboardPage = lazy(() => import('./DashboardPage'));
 const ReportsPage = lazy(() => import('./ReportsPage'));
@@ -1652,8 +1653,25 @@ export default function App() {
       </>
     ) : undefined;
   // Top right of every page (in the title bar on phones): Notices, connection, the person.
+  // Hide amounts (screen-money.ts): every page redraws when it changes.
+  const amountsHidden = useAmountsHidden();
   const headerTools = (
     <div className="header-tools">
+      <button
+        type="button"
+        className={`secondary hide-amounts-button${amountsHidden ? ' is-on' : ''}`}
+        aria-pressed={amountsHidden}
+        aria-label={amountsHidden ? 'Show amounts' : 'Hide amounts'}
+        title={
+          amountsHidden
+            ? 'Amounts are hidden on this screen. Tap to show them.'
+            : 'Hide amounts while clients can see the screen (receipts and shared files are not affected)'
+        }
+        onClick={() => setAmountsHidden(!amountsHidden)}
+      >
+        <Icon name={amountsHidden ? 'hide' : 'show'} />
+        <span className="notice-label"> {amountsHidden ? 'Amounts hidden' : 'Hide amounts'}</span>
+      </button>
       {canSeeNotices && (
         <button
           type="button"

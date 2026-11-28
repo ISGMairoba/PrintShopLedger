@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { customerBalanceFast } from './balances.mjs';
 import { useFeedbackMessage } from './Feedback';
 import { counts } from './branches.mjs';
@@ -12,8 +13,7 @@ import Modal from './Modal';
 import CustomerEditor from './CustomerEditor';
 import { customerCode, customerMatches } from './customers.mjs';
 import { customerSummary } from './customer-summary.mjs';
-import { currency } from './receipts.mjs';
-import { servicePrice } from './services.mjs';
+
 import { SortHeader, useTableSort } from './TableSort';
 import type { Customer, CustomerEvent, Ledger, FieldEvent } from './types';
 import { useWords } from './Words';
@@ -101,8 +101,8 @@ export default function CustomersPage({
         customerMatches(customer, query, ledger.customers, [
           jobs(customer.id),
           (customerBalanceFast(ledger, customer.id) / 100).toFixed(2),
-          servicePrice(customerBalanceFast(ledger, customer.id)),
-          servicePrice(wallet(customer.id)),
+          currency(customerBalanceFast(ledger, customer.id)),
+          currency(wallet(customer.id)),
           (wallet(customer.id) / 100).toFixed(2),
         ]),
     ),
@@ -287,11 +287,11 @@ export default function CustomersPage({
                         <small className="record-id">{customerCode(customer.id, ledger.customers)}</small>
                       </td>
                       <td>{customer.address || '-'}</td>
-                      <td className="cell-fit">{servicePrice(customer.creditLimit)}</td>
+                      <td className="cell-fit">{currency(customer.creditLimit)}</td>
                       <td className="cell-fit">{jobs(customer.id)}</td>
                       <td className="cell-fit">
-                        {servicePrice(customerBalanceFast(ledger, customer.id))}
-                        <small>Wallet: {servicePrice(wallet(customer.id))}</small>
+                        {currency(customerBalanceFast(ledger, customer.id))}
+                        <small>Wallet: {currency(wallet(customer.id))}</small>
                       </td>
                       <td className="cell-fit">
                         <span className={`badge ${customer.archived ? 'unpaid' : 'paid'}`}>

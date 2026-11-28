@@ -1,3 +1,5 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import ResponsiveTable from './ResponsiveTable';
 import SearchSelect from './SearchSelect';
 import CostImportDialog, { type ImportedCosts } from './CostImportDialog';
@@ -24,8 +26,6 @@ import {
   templateProblem,
   validCosting,
 } from './pricing-templates.mjs';
-import { currency } from './receipts.mjs';
-import { money } from './domain.mjs';
 import { useWords } from './Words';
 import { alphabetical } from './alphabetical.mjs';
 

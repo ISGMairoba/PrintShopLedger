@@ -208,6 +208,23 @@ try {
       .first()
       .waitFor();
     await closeDialogs();
+
+    // Hide amounts (owner, 28 Nov): no amount left on screen (this sale took no money: no payments),
+    // and back with one tap.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole('button', { name: 'Hide amounts', exact: true }).click();
+    for (const name of ['Dashboard', 'Jobs', 'Customers', 'Reports']) {
+      await nav(name);
+      await page.getByRole('heading', { level: 1, name }).waitFor();
+      if (name !== 'Reports') await page.locator('main').getByText('₦ ••••').first().waitFor();
+      else await delay(1000);
+      assert.doesNotMatch(await page.locator('main').innerText(), /₦\s?\d/, `${name}: amounts hidden`);
+    }
+    await fits(page, 'Hidden amounts');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole('button', { name: 'Show amounts', exact: true }).click();
+    await nav('Dashboard');
+    await page.locator('main').getByText(/₦\d/).first().waitFor();
     assert.deepEqual(errors, []);
     await browser.close();
     browser = undefined;

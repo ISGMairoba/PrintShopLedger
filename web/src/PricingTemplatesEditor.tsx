@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { ItemSteps } from './StepBuilder';
 import { useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
@@ -22,7 +23,6 @@ import {
   productName,
   variantMembers,
 } from './pricing-templates.mjs';
-import { currency } from './receipts.mjs';
 import type {
   ExpenseCalculation,
   Ledger,

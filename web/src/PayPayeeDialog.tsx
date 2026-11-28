@@ -1,10 +1,10 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import { useMemo, useState } from 'react';
 import Modal from './Modal';
 import DialogActions from './DialogActions';
 import CurrencyInput from './CurrencyInput';
 import SearchSelect from './SearchSelect';
-import { money } from './domain.mjs';
-import { currency } from './receipts.mjs';
 import { expenseCode, fromLagosLocal, lagosLocal } from './expenses.mjs';
 import { advanceHeld, payeePaymentEvents, spreadPayment, unpaidExpenses } from './payee-payments.mjs';
 import { operationEvent } from './operations.mjs';
