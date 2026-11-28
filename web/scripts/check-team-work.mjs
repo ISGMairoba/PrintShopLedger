@@ -209,11 +209,11 @@ try {
       .waitFor();
     await closeDialogs();
 
-    // Hide amounts (owner, 28 Nov): no amount left on screen, account names off the Payments list,
+    // Hide amounts (owner, 28 Nov): no amount left on screen (this sale took no money: no payments),
     // and back with one tap.
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.getByRole('button', { name: 'Hide amounts', exact: true }).click();
-    for (const name of ['Dashboard', 'Payments']) {
+    for (const name of ['Dashboard', 'Jobs']) {
       await nav(name);
       await page.locator('main').getByText('₦ ••••').first().waitFor();
       assert.doesNotMatch(await page.locator('main').innerText(), /₦\s?\d/, `${name}: amounts hidden`);
