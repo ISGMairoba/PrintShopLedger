@@ -8,6 +8,7 @@ import {
   STATEMENT_TYPES,
 } from './account-statement.mjs';
 import { currency } from './app/shared';
+import { documentCurrency } from './screen-money';
 import { downloadCsv, type ReportSection } from './export-csv';
 import type { Branding } from './useBusinessBranding';
 import type { Ledger, MoneyAccount } from './types';
@@ -64,10 +65,10 @@ export default function AccountStatement({
   const title = `Account statement · ${account.name}`;
   const subtitle = () => [
     period.preset === 'all' ? 'All dates' : periodLabel(period),
-    `Opening ${currency(statement.opening)} · Closing ${currency(statement.closing)}`,
+    `Opening ${documentCurrency(statement.opening)} · Closing ${documentCurrency(statement.closing)}`,
     ...(filtered ? ['Filtered list: the balance column is the account balance after each line.'] : []),
   ];
-  const sections = (): ReportSection[] => accountStatementSections(rows, currency);
+  const sections = (): ReportSection[] => accountStatementSections(rows, documentCurrency);
   const totals = [
     period.preset === 'all'
       ? `Opening ${currency(account.openingBalance)} on ${day(account.openingDate)}`

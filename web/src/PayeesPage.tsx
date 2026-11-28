@@ -1,4 +1,4 @@
-import { currency } from './screen-money';
+import { currency, documentCurrency } from './screen-money';
 import { useState } from 'react';
 import Modal from './Modal';
 import Icon from './Icon';
@@ -95,7 +95,7 @@ export default function PayeesPage({
       downloadReportPdf('Payees', businessName, {
         title: 'Payees',
         subtitle: exportTitle.slice(2),
-        sections: payeeListSections(ledger, { archived, money: currency, unit: '' }),
+        sections: payeeListSections(ledger, { archived, money: documentCurrency, unit: '' }),
         generatedAt: new Date().toISOString(),
       });
     } catch (e) {

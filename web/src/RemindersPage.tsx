@@ -81,7 +81,7 @@ export default function RemindersPage({
         'Balances are current as of the generated time, including later payments and corrections.',
       ].map(w);
       const sections = nameSections(
-        statementSections(statement, { money: currency, unit: '' }) as ReportSection[],
+        statementSections(statement, { money: documentCurrency, unit: '' }) as ReportSection[],
         terms,
       );
       const [{ createReportPdf }, { sharePdf, shareResult }] = await Promise.all([
