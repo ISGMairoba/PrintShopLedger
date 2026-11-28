@@ -1551,7 +1551,7 @@ export default function BusinessSettingsPage({
                 <legend>{w('Printed job lists')}</legend>
                 <p>
                   {w(
-                    'Jobs → Print job list: pending or selected jobs, with room to write when each stage started and finished and who did it, for people working without the app.',
+                    'Jobs → Print the job list: pending or selected jobs, with room to write when each stage started and finished and who did it, for people working without the app.',
                   )}
                 </p>
                 {(() => {

@@ -141,11 +141,11 @@ try {
 
     // Print job list (plans/job-sheets.md): each person on their own page, as a PDF on A4 and the
     // 80 mm roll, and as a picture.
-    await page.getByRole('button', { name: 'Print job list', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'Print job list' });
+    await page.getByRole('button', { name: 'Print the job list', exact: true }).click();
+    d = page.getByRole('dialog', { name: 'Print the job list' });
     await d.getByLabel('For', { exact: true }).selectOption('each');
     await d.getByText(/for \d+ lists?\./).waitFor();
-    await fits(page, 'Print job list');
+    await fits(page, 'Print the job list');
     await page.screenshot({ path: `/tmp/team-job-list-${mobile ? 'mobile' : 'desktop'}.png` });
     for (const [label, name] of [
       ['PDF (A4)', /^Job-list\.pdf$/],

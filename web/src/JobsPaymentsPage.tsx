@@ -280,7 +280,7 @@ export default function JobsPaymentsPage({
                             disabled={!ready}
                             onClick={() => setSheetJobs([])}
                           >
-                            <Icon name="services" /> {w('Print job list')}
+                            <Icon name="services" /> {w('Print the job list')}
                           </button>,
                         ]
                       : []),

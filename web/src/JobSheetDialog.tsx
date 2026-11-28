@@ -82,7 +82,7 @@ export default function JobSheetDialog({
   );
   return (
     <Modal
-      title={w('Print job list')}
+      title={w('Print the job list')}
       onClose={onClose}
       footer={
         <div className="dialog-action-buttons">

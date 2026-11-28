@@ -102,7 +102,7 @@ export default function JobTable({
           data-opens-dialog
           onClick={() => onPrintList(items)}
         >
-          <Icon name="services" /> {w('Print job list')}
+          <Icon name="services" /> {w('Print the job list')}
         </button>
       )}
       {onDue && (
