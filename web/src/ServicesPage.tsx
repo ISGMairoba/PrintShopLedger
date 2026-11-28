@@ -736,8 +736,8 @@ export default function ServicesPage({
       {priceHere && branchPrice && (
         <Modal title={`Price at ${branchPrice.branchName}`} busy={busy} onClose={() => setPriceHere(null)}>
           <p>
-            {priceHere.description}: business price {currency(priceHere.base?.price ?? priceHere.price)}.
-            A price here is used only in {branchPrice.branchName}
+            {priceHere.description}: business price {currency(priceHere.base?.price ?? priceHere.price)}. A
+            price here is used only in {branchPrice.branchName}
             {priceHere.base?.packPrices?.length ||
             priceHere.base?.priceTiers?.length ||
             priceHere.packPrices?.length ||
