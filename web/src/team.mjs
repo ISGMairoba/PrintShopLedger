@@ -99,8 +99,26 @@ export const assignmentOf = (ledger, jobId, stage = '') =>
   (ledger?.jobAssignments ?? []).find((a) => a.jobId === jobId && (a.stage ?? '') === stage);
 /** Who is assigned to a stage: its own assignees, else the whole job's. */
 export function assignedTo(ledger, job, stage = job.productionStatus ?? 'Added') {
-  const own = assignmentOf(ledger, job.id, stage)?.personIds ?? [];
-  return own.length ? own : (assignmentOf(ledger, job.id, '')?.personIds ?? []);
+  const own = assignmentOf(ledger, job.id, stage);
+  // A stage given to an outside vendor alone has no people (not the whole job's).
+  if (own && (own.personIds?.length || own.vendor)) return own.personIds ?? [];
+  return assignmentOf(ledger, job.id, '')?.personIds ?? [];
+}
+/** The outside vendor a stage is assigned to: its own, else the whole job's (or null). */
+export function assignedVendor(ledger, job, stage = job.productionStatus ?? 'Added') {
+  const own = assignmentOf(ledger, job.id, stage);
+  if (own && (own.personIds?.length || own.vendor)) return own.vendor ?? null;
+  return assignmentOf(ledger, job.id, '')?.vendor ?? null;
+}
+/** An assignment's vendor as saved: { name, payeeId?, cost? (kobo), share? (%) }, or null. */
+export function cleanVendor(vendor) {
+  if (!vendor?.name?.trim()) return null;
+  return {
+    name: vendor.name.trim().slice(0, 120),
+    ...(vendor.payeeId ? { payeeId: vendor.payeeId } : {}),
+    ...(vendor.cost > 0 || vendor.cost === 0 ? { cost: Math.round(vendor.cost) } : {}),
+    ...(vendor.share > 0 && vendor.share < 100 ? { share: vendor.share } : {}),
+  };
 }
 /** Everyone assigned anything on the job (whole job and stages). */
 export function jobAssignees(ledger, jobId) {
@@ -120,8 +138,28 @@ export function myWork(ledger, personId) {
 }
 
 /** An assignment change: the whole job (stage '') or one stage, to these people. */
-export function assignEvent(ledger, job, stage, personIds, actor, now = new Date().toISOString()) {
+/**
+ * Assign a job (stage '') or one stage of it to Team people, and to an outside vendor.
+ * @param {any} ledger
+ * @param {any} job
+ * @param {string} stage
+ * @param {string[]} personIds
+ * @param {any} actor
+ * @param {string} [now]
+ * @param {import('./types').AssignedVendor | null} [vendor]
+ */
+export function assignEvent(
+  ledger,
+  job,
+  stage,
+  personIds,
+  actor,
+  now = new Date().toISOString(),
+  /** An outside vendor for the stage; undefined keeps the one assigned, null removes it. */
+  vendor = undefined,
+) {
   const current = assignmentOf(ledger, job.id, stage);
+  const outside = cleanVendor(vendor === undefined ? current?.vendor : vendor);
   return {
     id: crypto.randomUUID(),
     kind: 'team.assigned',
@@ -131,6 +169,7 @@ export function assignEvent(ledger, job, stage, personIds, actor, now = new Date
       jobId: job.id,
       stage,
       personIds: [...new Set(personIds)],
+      ...(outside ? { vendor: outside } : {}),
       modifiedBy: actor.id,
       modifiedByLabel: actor.label,
       modifiedAt: now,
@@ -174,7 +213,10 @@ export function stagesFinished(job, target) {
  * @returns {import('./types').TeamEvent[]}
  */
 export function workEvents(job, target, work, actor, now = new Date().toISOString()) {
-  const stages = stagesFinished(job, target);
+  return stageWorkEvents(job, stagesFinished(job, target), work, actor, now);
+}
+/** Work records for these stages, all with the same work (one stage each when recorded separately). */
+export function stageWorkEvents(job, stages, work, actor, now = new Date().toISOString()) {
   // "Added" is not work.
   return stages
     .filter((stage) => stage !== 'Added')
@@ -395,6 +437,7 @@ export function applyTeamEvent(ledger, event) {
       jobId: d.jobId,
       stage: d.stage ?? '',
       personIds: d.personIds,
+      ...(cleanVendor(d.vendor) ? { vendor: cleanVendor(d.vendor) } : {}),
       version: (old?.version ?? 0) + 1,
       modifiedBy: d.modifiedBy,
       modifiedByLabel: d.modifiedByLabel,

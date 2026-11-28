@@ -163,9 +163,39 @@ try {
     await closeDialogs();
     await page.getByRole('button', { name: 'Laminating', exact: true }).first().click();
 
-    // Marking it complete asks who did the work, pre-filled with Ada.
+    // Outsourcing (owner, 28 Nov): Printing given to an outside vendor, with its expected cost.
+    await details
+      .getByRole('button', { name: /^(Assign|Change)$/ })
+      .first()
+      .click();
+    d = page.getByRole('dialog', { name: 'Assign job' });
+    const printing = await d
+      .getByLabel('Assign', { exact: true })
+      .locator('option', { hasText: /^Only Printing/ })
+      .getAttribute('value');
+    await d.getByLabel('Assign', { exact: true }).selectOption(printing);
+    await d.getByLabel('Assign Ada Finisher').uncheck();
+    await d.getByLabel('Outsource to a vendor').check();
+    await d.getByLabel('Vendor', { exact: true }).fill('Lagos Press');
+    await d.getByLabel('Expected cost').fill('4500');
+    await fits(page, 'Assign to a vendor');
+    await d.getByRole('button', { name: 'Save assignment', exact: true }).click();
+    await d.waitFor({ state: 'detached' });
+    await details
+      .getByText(/Printing: outsourced to Lagos Press · about ₦4,500\.00/)
+      .first()
+      .waitFor();
+
+    // Marking it complete asks who did the work, pre-filled with Ada; over several stages, each stage
+    // can have its own Done by, Printing starting from the vendor.
     await details.getByRole('button', { name: 'Mark as Complete', exact: true }).click();
     d = page.getByRole('dialog', { name: /^Move job to/ });
+    await d.getByLabel('Each stage separately (different people or vendors)').check();
+    const printingDone = d.locator('fieldset.done-by', { hasText: 'Done by (Printing)' });
+    assert.equal(await printingDone.getByLabel('Vendor', { exact: true }).inputValue(), 'Lagos Press');
+    assert.equal(await printingDone.getByLabel("Vendor's cost").inputValue(), '4500');
+    await fits(page, 'Done by each stage');
+    await d.getByLabel('Same Done by for all of them').check();
     assert.equal(await d.getByLabel('Done by Ada Finisher').isChecked(), true, 'Assignee pre-filled');
     await d.getByLabel('Done by Local trial user').check();
     await d.getByLabel('Shares').selectOption('percent');

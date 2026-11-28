@@ -1,7 +1,7 @@
 import { currency } from './screen-money';
 import { partnerItem, partnerSplit } from './partners.mjs';
 import { useTeam } from './TeamContext';
-import { AssignDraftButton, assignDraft, type AssignDraft } from './TeamAssign';
+import { AssignDraftButton, assignDraft, type AssignDraft, type AssignVendors } from './TeamAssign';
 import { belowMinimum, minOrderRule } from './min-order.mjs';
 import DefaultTermsButton from './DefaultTermsButton';
 import TemplateDiscountWarning from './TemplateDiscountWarning';
@@ -249,6 +249,8 @@ type CartLine = {
   stageShares?: Record<string, number>;
   /** Team work: who does this job ('' the whole job, or a stage), assigned after the sale (App completeCheckout). */
   assignTo?: AssignDraft | string[];
+  /** Team work: stages (or '' the whole job) outsourced at checkout, assigned with the people. */
+  assignVendors?: AssignVendors;
   /** Steps an Admin is changing for this job (sent as workflow and stageHours). */
   steps?: Step[];
   /** This job's own discount, as typed. */
@@ -1172,9 +1174,12 @@ export default function CheckoutEditor({
                           <AssignDraftButton
                             stages={toLine(item).workflow ?? options.jobStages}
                             value={assignDraft(item.assignTo)}
-                            onChange={(next) =>
+                            vendors={item.assignVendors}
+                            onChange={(next, vendors) =>
                               setLines((items) =>
-                                items.map((l) => (l.id === item.id ? { ...l, assignTo: next } : l)),
+                                items.map((l) =>
+                                  l.id === item.id ? { ...l, assignTo: next, assignVendors: vendors } : l,
+                                ),
                               )
                             }
                           />
