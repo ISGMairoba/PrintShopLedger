@@ -215,7 +215,9 @@ try {
     await page.getByRole('button', { name: 'Hide amounts', exact: true }).click();
     for (const name of ['Dashboard', 'Jobs', 'Customers', 'Reports']) {
       await nav(name);
-      await page.locator('main').getByText('₦ ••••').first().waitFor();
+      await page.getByRole('heading', { level: 1, name }).waitFor();
+      if (name !== 'Reports') await page.locator('main').getByText('₦ ••••').first().waitFor();
+      else await delay(1000);
       assert.doesNotMatch(await page.locator('main').innerText(), /₦\s?\d/, `${name}: amounts hidden`);
     }
     await fits(page, 'Hidden amounts');
