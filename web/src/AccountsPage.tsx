@@ -341,8 +341,8 @@ export default function AccountsPage({
         )}
         {hiddenAmounts && (
           <p className="panel-note" role="status">
-            Accounts and amounts are hidden while clients can see the screen. Tap <strong>Show amounts</strong>{' '}
-            at the top to see them.
+            Accounts and amounts are hidden while clients can see the screen. Tap{' '}
+            <strong>Show amounts</strong> at the top to see them.
           </p>
         )}
         {!hiddenAmounts && !configurationOnly && Object.keys(owedTo).length > 0 && (

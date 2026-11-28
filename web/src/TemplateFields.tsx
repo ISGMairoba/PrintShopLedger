@@ -46,8 +46,8 @@ const naira = (value: string | number) =>
   amountsHidden()
     ? MASK
     : new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2 }).format(
-    Number(value),
-  );
+        Number(value),
+      );
 const number = (value: string | number) =>
   new Intl.NumberFormat('en-NG', { maximumFractionDigits: 6 }).format(Number(value));
 

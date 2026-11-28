@@ -246,7 +246,11 @@ export function InteractiveRanking({
               <XAxis
                 type="number"
                 tickFormatter={(value) =>
-                  currency ? (amountsHidden() ? '₦ •' : `₦${compact(Number(value) / 100)}`) : compact(Number(value))
+                  currency
+                    ? amountsHidden()
+                      ? '₦ •'
+                      : `₦${compact(Number(value) / 100)}`
+                    : compact(Number(value))
                 }
                 tick={{ fill: 'var(--subtle)', fontSize: 11 }}
               />
