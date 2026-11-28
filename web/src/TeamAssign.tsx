@@ -188,9 +188,15 @@ export function AssignDialog({
   const [stage, setStage] = useState('');
   const one = jobs.length === 1 && team ? jobs[0] : null;
   const current = (s: string) =>
-    draft ? (draft.value[s] ?? []) : one && team ? (assignmentOf(team.ledger, one.id, s)?.personIds ?? []) : [];
+    draft
+      ? (draft.value[s] ?? [])
+      : one && team
+        ? (assignmentOf(team.ledger, one.id, s)?.personIds ?? [])
+        : [];
   const currentVendor = (s: string) =>
-    vendorDraft(draft ? draft.vendors?.[s] : one && team ? assignmentOf(team.ledger, one.id, s)?.vendor : null);
+    vendorDraft(
+      draft ? draft.vendors?.[s] : one && team ? assignmentOf(team.ledger, one.id, s)?.vendor : null,
+    );
   // Each stage changed in this dialog, with who is chosen for it.
   const [picks, setPicks] = useState<AssignDraft>(() => ({ '': current('') }));
   const [vendorPicks, setVendorPicks] = useState<Record<string, VendorDraft>>({});
@@ -213,9 +219,11 @@ export function AssignDialog({
     const label = s ? stageName(s) : w('The whole job');
     if (!v.name.trim()) throw Error(`${label}: enter the outside vendor's name.`);
     const part = v.part.trim() ? Number(v.part) : 0;
-    if (v.part.trim() && !(part > 0 && part < 100)) throw Error(`${label}: the vendor's part is between 1 and 99%.`);
+    if (v.part.trim() && !(part > 0 && part < 100))
+      throw Error(`${label}: the vendor's part is between 1 and 99%.`);
     const cost = v.cost.trim() ? Math.round(Number(v.cost) * 100) : undefined;
-    if (cost !== undefined && !(cost >= 0)) throw Error(`${label}: enter the expected cost, or leave it empty.`);
+    if (cost !== undefined && !(cost >= 0))
+      throw Error(`${label}: enter the expected cost, or leave it empty.`);
     const payee = payees.find((p) => p.name.trim().toLowerCase() === v.name.trim().toLowerCase());
     return {
       name: v.name.trim(),
@@ -249,7 +257,15 @@ export function AssignDialog({
         jobs.flatMap((job) =>
           changed.map(
             (s) =>
-              assignEvent(team.ledger, job, s, peopleOf(s), team.actor, undefined, vendors.get(s)) as TeamEvent,
+              assignEvent(
+                team.ledger,
+                job,
+                s,
+                peopleOf(s),
+                team.actor,
+                undefined,
+                vendors.get(s),
+              ) as TeamEvent,
           ),
         ),
       );
@@ -303,7 +319,9 @@ export function AssignDialog({
         </select>
       </label>
       <p className="muted">
-        {w('Choose a stage to give it its own people or outside vendor; the whole job covers the stages that have none.')}
+        {w(
+          'Choose a stage to give it its own people or outside vendor; the whole job covers the stages that have none.',
+        )}
       </p>
       <fieldset className="page-limit-list">
         <legend>People</legend>
@@ -330,7 +348,11 @@ export function AssignDialog({
             checked={vendor.on}
             onChange={(e) => setVendor({ on: e.target.checked })}
           />
-          <span>{stage ? `${stageName(stage)} is outsourced, all of it or part` : w('The job is outsourced, all of it or part')}</span>
+          <span>
+            {stage
+              ? `${stageName(stage)} is outsourced, all of it or part`
+              : w('The job is outsourced, all of it or part')}
+          </span>
         </label>
         {vendor.on && (
           <div className="form-grid">
@@ -380,8 +402,8 @@ export function AssignDialog({
         )}
         {vendor.on && (
           <p className="muted">
-            Filled in for you when the stage is marked done: the vendor, its part and the cost, to check
-            then. Nothing is spent until then.
+            Filled in for you when the stage is marked done: the vendor, its part and the cost, to check then.
+            Nothing is spent until then.
           </p>
         )}
       </fieldset>

@@ -1104,7 +1104,15 @@ export default function App() {
           return [...new Set([...Object.keys(people), ...Object.keys(vendors)])]
             .filter((stage) => people[stage]?.length || vendors[stage])
             .map((stage) =>
-              assignEvent(next.ledger, j, stage, people[stage] ?? [], teamWork.actor, undefined, vendors[stage] ?? null),
+              assignEvent(
+                next.ledger,
+                j,
+                stage,
+                people[stage] ?? [],
+                teamWork.actor,
+                undefined,
+                vendors[stage] ?? null,
+              ),
             );
         });
         const taken = new Set(chosen.map((e) => e.data.id));
@@ -4344,8 +4352,11 @@ export default function App() {
                               if (teamWork.on && work?.byStage) {
                                 // Each stage on its own: its people, vendor and cost (one payee per new vendor).
                                 const payees = new Map<string, string>();
-                                for (const [stage, one] of Object.entries(work.byStage as Record<string, any>)) {
-                                  const known = one.vendor && payees.get(one.vendor.name.trim().toLowerCase());
+                                for (const [stage, one] of Object.entries(
+                                  work.byStage as Record<string, any>,
+                                )) {
+                                  const known =
+                                    one.vendor && payees.get(one.vendor.name.trim().toLowerCase());
                                   const stageWork =
                                     known && one.vendorExpense && !one.vendorExpense.payeeId
                                       ? { ...one, vendorExpense: { ...one.vendorExpense, payeeId: known } }
@@ -4374,7 +4385,11 @@ export default function App() {
                                   ? workEvents(job, targetStage, vendorEvents?.work ?? work, teamWork.actor)
                                   : autoWorkEvents(state.ledger, job, targetStage, teamWork.actor);
                               }
-                              const next = await saveEvents(targetScope, [...events, ...extra, ...teamEvents], !demo);
+                              const next = await saveEvents(
+                                targetScope,
+                                [...events, ...extra, ...teamEvents],
+                                !demo,
+                              );
                               if (activeScope.current === targetScope) {
                                 setState(next);
                                 channel.current?.postMessage('changed');

@@ -145,7 +145,12 @@ export default function JobProgressDialog({
           <fieldset className="choice-row">
             <legend>This finishes {finishing.length} stages</legend>
             <label className="check-label">
-              <input type="radio" name="done-by-mode" checked={!separate} onChange={() => setSeparate(false)} />
+              <input
+                type="radio"
+                name="done-by-mode"
+                checked={!separate}
+                onChange={() => setSeparate(false)}
+              />
               Same Done by for all of them
             </label>
             <label className="check-label">

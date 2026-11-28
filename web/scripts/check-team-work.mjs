@@ -164,7 +164,10 @@ try {
     await page.getByRole('button', { name: 'Laminating', exact: true }).first().click();
 
     // Outsourcing (owner, 28 Nov): Printing given to an outside vendor, with its expected cost.
-    await details.getByRole('button', { name: /^(Assign|Change)$/ }).first().click();
+    await details
+      .getByRole('button', { name: /^(Assign|Change)$/ })
+      .first()
+      .click();
     d = page.getByRole('dialog', { name: 'Assign job' });
     const printing = await d
       .getByLabel('Assign', { exact: true })
@@ -178,7 +181,10 @@ try {
     await fits(page, 'Assign to a vendor');
     await d.getByRole('button', { name: 'Save assignment', exact: true }).click();
     await d.waitFor({ state: 'detached' });
-    await details.getByText(/Printing: outsourced to Lagos Press · about ₦4,500\.00/).first().waitFor();
+    await details
+      .getByText(/Printing: outsourced to Lagos Press · about ₦4,500\.00/)
+      .first()
+      .waitFor();
 
     // Marking it complete asks who did the work, pre-filled with Ada; over several stages, each stage
     // can have its own Done by, Printing starting from the vendor.
