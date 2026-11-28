@@ -223,6 +223,7 @@ try {
     await fits(page, 'Hidden amounts');
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.getByRole('button', { name: 'Show amounts', exact: true }).click();
+    await nav('Dashboard');
     await page.locator('main').getByText(/₦\d/).first().waitFor();
     assert.deepEqual(errors, []);
     await browser.close();
