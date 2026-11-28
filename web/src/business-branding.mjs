@@ -221,7 +221,7 @@ export const defaultBranding = () => ({
    * confirmMaterialsRank: the lowest rank whose materials check applies without approval (default 2).
    */
   production:
-    /** @type {{ extraMaterialsRank: 1 | 2 | 3, confirmMaterialsRank?: 1 | 2 | 3, materialsAt?: 'checkout' | 'production', stockCount?: ReturnType<typeof import('./production-materials.mjs').defaultStockCount> }} */ ({
+    /** @type {{ extraMaterialsRank: 1 | 2 | 3, confirmMaterialsRank?: 1 | 2 | 3, materialsAt?: 'checkout' | 'production', stockCount?: ReturnType<typeof import('./production-materials.mjs').defaultStockCount>, jobSheets?: ReturnType<typeof import('./job-sheet-settings.mjs').defaultJobSheets> }} */ ({
       extraMaterialsRank: 1,
     }),
   // syncMinutes: how often devices check for changes made on other devices.

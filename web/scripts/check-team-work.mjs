@@ -1,5 +1,6 @@
 import { settingsSection } from './settings-navigation.mjs';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { useUsualSteps } from './usual-steps.mjs';
@@ -136,6 +137,31 @@ try {
     await d.getByRole('button', { name: 'Save assignment', exact: true }).click();
     await d.waitFor({ state: 'detached' });
     await details.getByText('Ada Finisher').first().waitFor();
+    await closeDialogs();
+
+    // Print job list (plans/job-sheets.md): each person on their own page, as a PDF on A4 and the
+    // 80 mm roll, and as a picture.
+    await page.getByRole('button', { name: 'Print the job list', exact: true }).click();
+    d = page.getByRole('dialog', { name: 'Print the job list' });
+    await d.getByLabel('For', { exact: true }).selectOption('each');
+    await d.getByText(/for \d+ lists?\./).waitFor();
+    await fits(page, 'Print the job list');
+    await page.screenshot({ path: `/tmp/team-job-list-${mobile ? 'mobile' : 'desktop'}.png` });
+    for (const [label, name] of [
+      ['PDF (A4)', /^Job-list\.pdf$/],
+      ['PDF (80mm)', /^Job-list-80mm\.pdf$/],
+      ['Picture (A4)', /^Job-list-JS-.+\.png$/],
+    ]) {
+      const waiting = page.waitForEvent('download');
+      await d.getByRole('button', { name: 'Download', exact: true }).click();
+      await d.getByRole('button', { name: label, exact: true }).click();
+      const download = await waiting;
+      assert.match(download.suggestedFilename(), name);
+      const bytes = await readFile(await download.path());
+      assert.equal(bytes.subarray(0, 4).toString('latin1'), label.startsWith('PDF') ? '%PDF' : '\x89PNG');
+    }
+    await closeDialogs();
+    await page.getByRole('button', { name: 'Laminating', exact: true }).first().click();
 
     // Marking it complete asks who did the work, pre-filled with Ada.
     await details.getByRole('button', { name: 'Mark as Complete', exact: true }).click();

@@ -46,6 +46,7 @@ export default function JobTable({
   grouped = false,
   selecting = false,
   pageSort = false,
+  onPrintList,
 }: {
   ledger: Ledger;
   jobs: Job[];
@@ -63,6 +64,8 @@ export default function JobTable({
   selecting?: boolean;
   /** The page toolbar has its own Sort by. */
   pageSort?: boolean;
+  /** Print job list for the jobs selected. */
+  onPrintList?: (jobs: Job[]) => void;
 }) {
   const { w, stage: stageLabel } = useWords();
   const { stageHours } = useBusinessOptions();
@@ -92,6 +95,16 @@ export default function JobTable({
   const actions = (items: Job[]) => (
     <div className="job-bulk-actions">
       <AssignButton jobs={items} />
+      {onPrintList && (
+        <button
+          className="secondary"
+          disabled={busy || !items.length}
+          data-opens-dialog
+          onClick={() => onPrintList(items)}
+        >
+          <Icon name="services" /> {w('Print the job list')}
+        </button>
+      )}
       {onDue && (
         <button
           className="secondary"

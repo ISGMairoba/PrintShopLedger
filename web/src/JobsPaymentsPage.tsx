@@ -2,6 +2,7 @@ import { useTeam } from './TeamContext';
 import { myWork } from './team.mjs';
 import { jobBalanceFast, lastPaymentFast } from './balances.mjs';
 import jobViewItems from './JobViewControls';
+import JobSheetDialog from './JobSheetDialog';
 import ToolbarActions from './ToolbarActions';
 import Icon from './Icon';
 import JobTable from './JobTable';
@@ -48,6 +49,8 @@ type Props = {
   onCorrectPayment?: (payment: Payment) => void;
   /** Whether this payment shows Correct (staff below Admin: deposits with no job, as a request). */
   canCorrectPayment?: (payment: Payment) => boolean;
+  /** Print job list (Jobs), for ranks Business Settings allows: everything the list needs. */
+  jobSheet?: Omit<Parameters<typeof JobSheetDialog>[0], 'ledger' | 'picked' | 'onClose'>;
 };
 
 /** The Jobs and Payments list pages: totals, sort and search, and the table. */
@@ -69,7 +72,10 @@ export default function JobsPaymentsPage({
   onReceipt,
   onCorrectPayment,
   canCorrectPayment,
+  jobSheet,
 }: Props) {
+  // Print job list: the jobs ticked (none: every pending job).
+  const [sheetJobs, setSheetJobs] = useState<Job[] | null>(null);
   const { w, stage } = useWords();
   const [grouped, setGrouped] = useState(false);
   const [selecting, setSelecting] = useState(false);
@@ -255,14 +261,30 @@ export default function JobsPaymentsPage({
           <ToolbarActions
             more={
               page === 'Jobs'
-                ? jobViewItems({
-                    audit: audit,
-                    onAudit: () => setAudit((value) => !value),
-                    grouped: grouped,
-                    selecting: selecting,
-                    onGroup: () => setGrouped((value) => !value),
-                    onSelect: () => setSelecting((value) => !value),
-                  })
+                ? [
+                    ...jobViewItems({
+                      audit: audit,
+                      onAudit: () => setAudit((value) => !value),
+                      grouped: grouped,
+                      selecting: selecting,
+                      onGroup: () => setGrouped((value) => !value),
+                      onSelect: () => setSelecting((value) => !value),
+                    }),
+                    ...(jobSheet
+                      ? [
+                          <button
+                            key="sheet"
+                            type="button"
+                            className="secondary"
+                            data-opens-dialog
+                            disabled={!ready}
+                            onClick={() => setSheetJobs([])}
+                          >
+                            <Icon name="services" /> {w('Print the job list')}
+                          </button>,
+                        ]
+                      : []),
+                  ]
                 : undefined
             }
           >
@@ -462,6 +484,7 @@ export default function JobsPaymentsPage({
                   grouped={grouped}
                   selecting={selecting}
                   pageSort
+                  onPrintList={jobSheet ? setSheetJobs : undefined}
                 />
                 {!matchingJobs.length && <p className="empty">{w('No matching jobs.')}</p>}
               </div>
@@ -575,6 +598,9 @@ export default function JobsPaymentsPage({
           </>
         )}
       </section>
+      {sheetJobs && jobSheet && (
+        <JobSheetDialog {...jobSheet} ledger={ledger} picked={sheetJobs} onClose={() => setSheetJobs(null)} />
+      )}
     </>
   );
 }

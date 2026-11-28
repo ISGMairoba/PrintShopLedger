@@ -1,5 +1,6 @@
 import TeamWorkSettings from './TeamWorkSettings';
 import SearchSelect from './SearchSelect';
+import { SHEET_SORTS, defaultJobSheets } from './job-sheet-settings.mjs';
 import { defaultStockCount } from './production-materials.mjs';
 import ItemTilesSettings from './ItemTilesSettings';
 import { mergeOptionsSection } from './options-sections.mjs';
@@ -1545,6 +1546,72 @@ export default function BusinessSettingsPage({
                   until a count is finished.
                 </p>
                 {sectionSave('Stock counts', ['production'])}
+              </fieldset>
+              <fieldset hidden={tab !== 'Jobs & payments'} disabled={busy || !ready}>
+                <legend>{w('Printed job lists')}</legend>
+                <p>
+                  {w(
+                    'Jobs → Print the job list: pending or selected jobs, with room to write when each stage started and finished and who did it, for people working without the app.',
+                  )}
+                </p>
+                {(() => {
+                  const js = { ...defaultJobSheets(), ...draft.production.jobSheets };
+                  const set = (patch: Partial<typeof js>) =>
+                    field('production', { ...draft.production, jobSheets: { ...js, ...patch } });
+                  const ranks = (
+                    <>
+                      <option value={2}>Admins and above</option>
+                      <option value={3}>Managers and above</option>
+                      <option value={4}>General Managers and above</option>
+                    </>
+                  );
+                  return (
+                    <div className="form-grid">
+                      <label>
+                        Who may print job lists
+                        <select
+                          aria-label="Who may print job lists"
+                          value={js.printRank}
+                          onChange={(e) => set({ printRank: Number(e.target.value) })}
+                        >
+                          {ranks}
+                        </select>
+                      </label>
+                      <label>
+                        Usual order
+                        <select
+                          aria-label="Usual order of job lists"
+                          value={js.sort}
+                          onChange={(e) => set({ sort: e.target.value })}
+                        >
+                          {SHEET_SORTS.map(([k, label]) => (
+                            <option key={k} value={k}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={js.prices}
+                          onChange={(e) => set({ prices: e.target.checked })}
+                        />
+                        Show prices and balances at first
+                      </label>
+                      <label className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={js.phone}
+                          onChange={(e) => set({ phone: e.target.checked })}
+                        />
+                        Show customer phone numbers at first
+                      </label>
+                    </div>
+                  );
+                })()}
+                <p className="muted">Whoever prints can still change these for each list.</p>
+                {sectionSave('Printed job lists', ['production'])}
               </fieldset>
               <fieldset hidden={tab !== 'Default time frames'} disabled={busy || !ready}>
                 <legend>Default time frames</legend>
