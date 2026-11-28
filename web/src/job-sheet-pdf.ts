@@ -79,8 +79,8 @@ function drawPage(make: MakeDoc, m: SheetModel, a5: boolean) {
   const footer = () => {
     font(7);
     doc.setTextColor(110);
- ·  text(
- ·    `${m.business ? `${m.business}   ` : ''}Job list ${m.number}   page ${page}`,
+    text(
+      `${m.business ? `${m.business} · ` : ''}Job list ${m.number} · page ${page}`,
       W / 2,
       H - 6,
       'center',
@@ -96,8 +96,8 @@ function drawPage(make: MakeDoc, m: SheetModel, a5: boolean) {
     y += 5 * k;
     font(7.5);
     doc.setTextColor(90);
- ·  text(
- ·    `Printed ${printed(m)}${m.printedBy ? ` by ${m.printedBy}` : ''}   ${m.sortLabel}   ${m.number}`,
+    text(
+      `Printed ${printed(m)}${m.printedBy ? ` by ${m.printedBy}` : ''} · ${m.sortLabel} · ${m.number}`,
       L,
       y,
     );
@@ -137,8 +137,8 @@ function drawPage(make: MakeDoc, m: SheetModel, a5: boolean) {
       font(10, 'bold');
       const due = job.due ? `Due ${job.due}${job.timeLeft ? ` · ${job.timeLeft}` : ''}` : 'No due date';
       const dueW = doc.getTextWidth(due) + 4;
- ·    text(
-        fit(`${job.item} × ${job.quantity}${job.size ? `   ${job.size}` : ''}`, R - L - refW - dueW),
+      text(
+        fit(`${job.item} × ${job.quantity}${job.size ? ` · ${job.size}` : ''}`, R - L - refW - dueW),
         L + refW,
         y,
       );
@@ -261,8 +261,8 @@ function drawRoll(doc: Doc, m: SheetModel) {
     for (const job of section.jobs) {
       y += 1.5;
       lines(`${job.ref}  ${job.item} × ${job.quantity}${job.size ? ` · ${job.size}` : ''}`, 9.5, 'bold');
- ·    lines(
-        job.due ? `Due ${job.due}${job.timeLeft ? `   ${job.timeLeft}` : ''}` : 'No due date',
+      lines(
+        job.due ? `Due ${job.due}${job.timeLeft ? ` · ${job.timeLeft}` : ''}` : 'No due date',
         8,
         job.late ? 'bold' : 'normal',
       );
@@ -274,8 +274,8 @@ function drawRoll(doc: Doc, m: SheetModel) {
           lines(`Done: ${row.stage} · ${row.finished}${row.doneBy ? ` · ${row.doneBy}` : ''}`, 7.5);
           continue;
         }
- ·      lines(
-          `${row.stage}${row.state === 'now' ? ' (now)' : ''}${row.target ? `   target ${row.target}` : ''}`,
+        lines(
+          `${row.stage}${row.state === 'now' ? ' (now)' : ''}${row.target ? ` · target ${row.target}` : ''}`,
           8.5,
           'bold',
         );
