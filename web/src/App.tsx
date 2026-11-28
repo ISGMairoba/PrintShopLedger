@@ -3866,6 +3866,17 @@ export default function App() {
                               onReceipt={setReceipt}
                               onCorrectPayment={correctPaymentAction}
                               canCorrectPayment={(p) => canCorrectPayments || isDepositWithoutJob(ledger, p)}
+                              jobSheet={
+                                (demo ? 5 : (shop?.accessLevel ?? 0)) >=
+                                (branding.settings.production.jobSheets?.printRank ?? 2)
+                                  ? {
+                                      scope,
+                                      business: docBusiness,
+                                      printedBy: salesActor.label,
+                                      settings: branding.settings.production.jobSheets,
+                                    }
+                                  : undefined
+                              }
                             />
                           )}
                           <p className="footnote">

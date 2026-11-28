@@ -1,3 +1,4 @@
+import { validJobSheetSettings } from './job-sheet-settings.mjs';
 // Materials in production (services and pricing templates):
 // * production.perItem: how much of the service's material one item uses (A2 lamination = 4 units
 //   of "Lamination film (A4 units)"). Default 1.
@@ -88,7 +89,7 @@ export function validProductionSettings(value) {
   if (
     (value !== undefined && (typeof value !== 'object' || value === null || Array.isArray(value))) ||
     Object.keys(value ?? {}).some(
-      (k) => !['extraMaterialsRank', 'confirmMaterialsRank', 'materialsAt', 'stockCount'].includes(k),
+      (k) => !['extraMaterialsRank', 'confirmMaterialsRank', 'materialsAt', 'stockCount', 'jobSheets'].includes(k),
     ) ||
     ![1, 2, 3].includes(rank) ||
     ![1, 2, 3].includes(confirm) ||
@@ -100,6 +101,7 @@ export function validProductionSettings(value) {
     ...(confirm !== 2 ? { confirmMaterialsRank: confirm } : {}),
     ...(at === 'production' ? { materialsAt: at } : {}),
     stockCount: validStockCountSettings(value?.stockCount),
+    ...(value?.jobSheets ? { jobSheets: validJobSheetSettings(value.jobSheets) } : {}),
   };
 }
 
