@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { useState } from 'react';
 import Modal from './Modal';
 import Icon from './Icon';
@@ -5,7 +6,6 @@ import { operationEvent } from './operations.mjs';
 import { expensePaid, expenseDay } from './expenses.mjs';
 import { payeeListSections } from './reports.mjs';
 import { downloadCsv } from './export-csv';
-import { currency } from './receipts.mjs';
 import { lenderIds, lenderSummary } from './lenders.mjs';
 import type { ExpenseEvent, Ledger, Payee, OperationsEvent } from './types';
 import { PayPayeeDialog, PayeeAdvanceDialog } from './PayPayeeDialog';

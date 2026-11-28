@@ -1,3 +1,5 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import { PERIOD_CHOICES, PERIOD_MONTHS, coversFor } from './expense-periods.mjs';
 import DialogActions from './DialogActions';
 import { useFeedbackMessage } from './Feedback';
@@ -8,7 +10,6 @@ import Modal from './Modal';
 import CurrencyInput from './CurrencyInput';
 import Icon from './Icon';
 import { amountError, normalizeAmount } from './currency-input.mjs';
-import { money } from './domain.mjs';
 import { expenseCode, expensePaid, fromLagosLocal, lagosLocal, makeExpenseEvent } from './expenses.mjs';
 import { advanceOption, usePaidFromOptions } from './paid-from';
 import { usePayeeRules } from './PayeeRulesContext';
@@ -26,8 +27,6 @@ import { useWords } from './Words';
 import { renameActive as wt } from './Words';
 import SearchSelect from './SearchSelect';
 import { useCostMethod } from './CostMethodContext';
-const currency = (value: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value / 100);
 type Props = {
   expense?: Expense;
   materials: Material[];

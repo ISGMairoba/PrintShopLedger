@@ -1,11 +1,11 @@
+import { money } from './domain.mjs';
+import { currency, useAmountsHidden } from './screen-money';
 import Icon from './Icon';
 import AccountMethodsEditor from './AccountMethodsEditor';
 import { accountMethodDetails, prepareAccountMethods, routingLabels, typeName } from './account-methods.mjs';
 import { useState } from 'react';
 import Modal from './Modal';
 import CurrencyInput from './CurrencyInput';
-import { money } from './domain.mjs';
-import { currency } from './receipts.mjs';
 import { businessDay } from './dashboard.mjs';
 import { accountBalance, accountBranch, moneyTransactions, operationEvent } from './operations.mjs';
 import { useBusinessOptions } from './BusinessOptionsContext';
@@ -52,6 +52,8 @@ export default function AccountsPage({
   actor: { id: string; label: string };
   onSave: (event: OperationsEvent) => Promise<void>;
 }) {
+  // Hide amounts: account names and balances stay off the screen too.
+  const hiddenAmounts = useAmountsHidden();
   const [query, setQuery] = useState(''),
     [showArchived, setShowArchived] = useState(false),
     [showHidden, setShowHidden] = useState(false),
@@ -337,7 +339,13 @@ export default function AccountsPage({
             your chosen start date.
           </p>
         )}
-        {!configurationOnly && Object.keys(owedTo).length > 0 && (
+        {hiddenAmounts && (
+          <p className="panel-note" role="status">
+            Accounts and amounts are hidden while clients can see the screen. Tap <strong>Show amounts</strong>{' '}
+            at the top to see them.
+          </p>
+        )}
+        {!hiddenAmounts && !configurationOnly && Object.keys(owedTo).length > 0 && (
           <p className="panel-note">
             <strong>Loans still owed:</strong>{' '}
             {Object.entries(owedTo)
@@ -348,7 +356,7 @@ export default function AccountsPage({
               .join(' · ')}
           </p>
         )}
-        <div className="table-wrap">
+        <div className="table-wrap" hidden={hiddenAmounts}>
           <table>
             <thead>
               <tr>

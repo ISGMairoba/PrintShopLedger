@@ -1,9 +1,10 @@
+import { money } from './domain.mjs';
+import { currency, documentCurrency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import DefaultTermsButton from './DefaultTermsButton';
 import TemplateDiscountWarning from './TemplateDiscountWarning';
 import CurrencyInput from './CurrencyInput';
 import { phoneProblem } from './input-guard.mjs';
-import { money } from './domain.mjs';
 import { tierList } from './price-tiers.mjs';
 import {
   TemplateInputs,
@@ -26,7 +27,6 @@ import SearchSelect from './SearchSelect';
 import { SortHeader, useTableSort } from './TableSort';
 import { useFeedback, useFeedbackMessage } from './Feedback';
 import { useWords } from './Words';
-import { currency } from './receipts.mjs';
 import { units } from './checkout.mjs';
 import {
   defaultValidUntil,
@@ -324,7 +324,7 @@ export default function QuotationsPage({
                 'quotation',
                 {
                   quotation: quotationRef(current.id),
-                  total: currency(current.total),
+                  total: documentCurrency(current.total),
                   valid_until: date(current.validUntil),
                 },
                 { id: current.customerId, name: current.customerName },

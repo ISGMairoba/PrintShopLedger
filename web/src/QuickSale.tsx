@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { minOrderRule } from './min-order.mjs';
 import SearchSelect from './SearchSelect';
 import DefaultTermsButton from './DefaultTermsButton';
@@ -17,7 +18,6 @@ import ListedCombobox from './ListedCombobox';
 import { useFeedbackMessage } from './Feedback';
 import { useBusinessOptions } from './BusinessOptionsContext';
 import { useWords } from './Words';
-import { currency } from './receipts.mjs';
 import { customerBalance, money } from './domain.mjs';
 import { prepareCheckout, walletBalance } from './checkout.mjs';
 import { applyCustomerEvent } from './customers.mjs';

@@ -1,3 +1,5 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import { useId, useState } from 'react';
 import DialogActions from './DialogActions';
 import Icon from './Icon';
@@ -33,10 +35,8 @@ import type {
   WorkCorrection,
   WorkRecord,
 } from './types';
-import { currency } from './receipts.mjs';
 import { commissionBalance, payoutEvents } from './team-payouts.mjs';
 import { usePaidFromOptions } from './paid-from';
-import { money } from './domain.mjs';
 import { roleNames } from './page-access.mjs';
 import { useWords } from './Words';
 

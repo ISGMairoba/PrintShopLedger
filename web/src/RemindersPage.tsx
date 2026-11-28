@@ -1,3 +1,4 @@
+import { currency, documentCurrency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import { useEffect, useState } from 'react';
 import Icon from './Icon';
@@ -5,7 +6,6 @@ import ResponsiveTable from './ResponsiveTable';
 import { SortHeader, useTableSort } from './TableSort';
 import { useFeedback, useFeedbackMessage } from './Feedback';
 import { useWords } from './Words';
-import { currency } from './receipts.mjs';
 import { customerStatement, reportFileName, statementSections } from './reports.mjs';
 import { owingCustomers, reminderDate, reminderEvent } from './reminders.mjs';
 import { nameSections } from './report-words';
@@ -98,7 +98,7 @@ export default function RemindersPage({
         title: `Statement for ${row.name}`,
         text: messages.text(
           'reminder',
-          { owed: currency(row.owed), oldest: reminderDate(row.oldest) },
+          { owed: documentCurrency(row.owed), oldest: reminderDate(row.oldest) },
           { id: row.customerId, name: row.name },
         ),
         phone: row.phone,

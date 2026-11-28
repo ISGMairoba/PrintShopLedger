@@ -1,3 +1,4 @@
+import { useAmountsHidden } from './screen-money';
 import { useTeam } from './TeamContext';
 import { myWork } from './team.mjs';
 import { jobBalanceFast, lastPaymentFast } from './balances.mjs';
@@ -77,6 +78,8 @@ export default function JobsPaymentsPage({
   // Print job list: the jobs ticked (none: every pending job).
   const [sheetJobs, setSheetJobs] = useState<Job[] | null>(null);
   const { w, stage } = useWords();
+  // Hide amounts: the account each payment went to stays off the screen too.
+  const hiddenAmounts = useAmountsHidden();
   const [grouped, setGrouped] = useState(false);
   const [selecting, setSelecting] = useState(false);
   // Looked up once per list of customers, not once per job.
@@ -541,7 +544,7 @@ export default function JobsPaymentsPage({
                             <small>Wallet used: {currency(payment.walletUsed ?? 0)}</small>
                             <small>Wallet added: {currency(payment.walletAdded ?? 0)}</small>
                           </td>
-                          <td>{paymentName(payment)}</td>
+                          <td>{hiddenAmounts ? '••••' : paymentName(payment)}</td>
                           <td>
                             {payment.refundId && (
                               <strong>

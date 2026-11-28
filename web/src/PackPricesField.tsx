@@ -1,8 +1,8 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import CurrencyInput from './CurrencyInput';
 import Icon from './Icon';
-import { money } from './domain.mjs';
 import { packSummary, packTotal, validPackPrices } from './pack-prices.mjs';
-import { currency } from './receipts.mjs';
 import type { PackPrice } from './types';
 
 /** Pack prices as typed: pack size and price (₦) text per row. */

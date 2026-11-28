@@ -1,3 +1,4 @@
+import { MASK, amountsHidden, currency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import SearchSelect from './SearchSelect';
 import { Fragment, createContext, useContext, useState, type ReactNode } from 'react';
@@ -22,7 +23,6 @@ import {
   productName,
   variantMembers,
 } from './pricing-templates.mjs';
-import { currency } from './receipts.mjs';
 import Icon from './Icon';
 import type { Ledger, PricingTemplate, TemplateSnapshot, TemplateVariable } from './types';
 import { alphabetical } from './alphabetical.mjs';
@@ -43,7 +43,9 @@ export const TemplateDocumentContext = createContext<{
 export const useTemplateAudit = () => useContext(TemplateAuditContext);
 
 const naira = (value: string | number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2 }).format(
+  amountsHidden()
+    ? MASK
+    : new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2 }).format(
     Number(value),
   );
 const number = (value: string | number) =>

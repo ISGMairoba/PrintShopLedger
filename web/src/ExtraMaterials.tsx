@@ -1,8 +1,8 @@
+import { currency } from './screen-money';
 import { useState } from 'react';
 import SearchSelect from './SearchSelect';
 import Icon from './Icon';
 import Modal from './Modal';
-import { currency } from './receipts.mjs';
 import {
   acceptsExtraMaterials,
   extraMaterialsCost,

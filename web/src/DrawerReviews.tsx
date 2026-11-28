@@ -1,10 +1,10 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import { paymentName } from './business-options.mjs';
 import { useState } from 'react';
 import Modal from './Modal';
 import Icon from './Icon';
 import CurrencyInput from './CurrencyInput';
-import { currency } from './receipts.mjs';
-import { money } from './domain.mjs';
 import { myTransactions, saleDescription, salesSummary } from './my-sales.mjs';
 import type { CheckoutRecord, DrawerClosing, Ledger } from './types';
 

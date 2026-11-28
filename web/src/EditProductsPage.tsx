@@ -1,10 +1,10 @@
+import { currency } from './screen-money';
 import ItemIcon from './ItemIcon';
 import ItemLookDialog from './ItemLookDialog';
 import { useMemo, useState } from 'react';
 import Icon from './Icon';
 import ResponsiveTable from './ResponsiveTable';
 import { useWords } from './Words';
-import { currency } from './receipts.mjs';
 import { editableProducts } from './product-edit.mjs';
 import { variantGroups } from './variants.mjs';
 import AddProduct from './AddProduct';

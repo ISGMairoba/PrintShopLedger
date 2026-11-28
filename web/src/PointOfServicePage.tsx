@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { jobBalanceFast, lastPaymentFast } from './balances.mjs';
 import jobViewItems from './JobViewControls';
 import ToolbarActions, { MenuToggle } from './ToolbarActions';
@@ -7,7 +8,6 @@ import { SortHeader, useTableSort } from './TableSort';
 import Icon from './Icon';
 import JobTable from './JobTable';
 import type { ProgressMode } from './JobActions';
-import { currency } from './receipts.mjs';
 import { useDateFilter } from './PeriodFilter';
 import { inPeriod } from './dashboard.mjs';
 import type { Ledger, Job, CheckoutRecord } from './types';

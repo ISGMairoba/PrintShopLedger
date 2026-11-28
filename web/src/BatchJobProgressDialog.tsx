@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import Icon from './Icon';
 import { useState } from 'react';
 import Modal from './Modal';
@@ -5,7 +6,6 @@ import { useWords } from './Words';
 import { useFeedbackMessage } from './Feedback';
 import { jobWorkflow } from './business-options.mjs';
 import { batchProgressPlan, collectionCheck } from './job-batches.mjs';
-import { currency } from './receipts.mjs';
 import type { Job, Ledger } from './types';
 import type { ProgressMode } from './JobActions';
 import MaterialCheckFields, { checkDraftFor, checkUsagesFrom, type CheckDraft } from './MaterialCheckFields';

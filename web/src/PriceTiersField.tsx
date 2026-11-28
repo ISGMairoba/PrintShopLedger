@@ -1,8 +1,8 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import CurrencyInput from './CurrencyInput';
 import Icon from './Icon';
-import { money } from './domain.mjs';
 import { tierRows, validPriceTiers } from './price-tiers.mjs';
-import { currency } from './receipts.mjs';
 import type { PriceTier } from './types';
 
 /** Quantity ranges as typed: the starting quantity and price (₦) text per row. */

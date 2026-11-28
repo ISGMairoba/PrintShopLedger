@@ -1,7 +1,7 @@
+import { currency as formatNaira } from './screen-money';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
 import { useWords } from './Words';
-import { currency as formatNaira } from './receipts.mjs';
 import { defaultStockCount } from './production-materials.mjs';
 import { canFinish, countMaterials, countReview, shelfOf, shelves as allShelves } from './stock-count.mjs';
 import type { Ledger, Material, StockCount, StockCountLine } from './types';

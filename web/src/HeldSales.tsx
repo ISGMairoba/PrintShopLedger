@@ -1,6 +1,6 @@
+import { currency } from './screen-money';
 import { useState } from 'react';
 import Icon from './Icon';
-import { currency } from './receipts.mjs';
 import { heldLabel, isOld, OLD_AFTER_HOURS } from './held-sales.mjs';
 import type { HeldSale } from './CheckoutEditor';
 

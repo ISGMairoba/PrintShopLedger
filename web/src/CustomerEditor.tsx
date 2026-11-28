@@ -1,3 +1,4 @@
+import { money } from './domain.mjs';
 import DialogActions from './DialogActions';
 import { MAIN, localBranchId } from './branches.mjs';
 import { phoneProblem } from './input-guard.mjs';
@@ -6,7 +7,6 @@ import { customerLink } from './customer-link';
 import CurrencyInput from './CurrencyInput';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import Modal from './Modal';
-import { money } from './domain.mjs';
 import { createCustomerEvent, customerCode, phoneKey, phoneOwner } from './customers.mjs';
 import type { Customer, CustomerEvent, FieldEvent } from './types';
 import { calledAsEvent } from './item-fields.mjs';

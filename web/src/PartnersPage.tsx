@@ -1,9 +1,9 @@
+import { currency } from './screen-money';
 import { useId, useState } from 'react';
 import DialogActions from './DialogActions';
 import Icon from './Icon';
 import Modal from './Modal';
 import { END_RULES, readyToStock, refillNeeded, stockFrom } from './partners.mjs';
-import { currency } from './receipts.mjs';
 import type { Customer, Job, Ledger, PartnerItem, Service } from './types';
 
 type Save = (kind: string, data: Record<string, unknown>) => Promise<void>;

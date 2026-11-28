@@ -1,3 +1,4 @@
+import { currency as screenCurrency } from './screen-money';
 import { useTeam } from './TeamContext';
 import { myWork, toConfirm } from './team.mjs';
 import PeriodFilter, { usePeriod } from './PeriodFilter';
@@ -12,8 +13,7 @@ import { recentSales, stockValue } from './stock-value.mjs';
 import type { CheckoutRecord, Ledger, Material } from './types';
 import './dashboard.css';
 import { useWords } from './Words';
-const money = (value: number) =>
-  new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(value / 100);
+const money = (value: number) => screenCurrency(value);
 const change = (value: number, previous: number) =>
   previous === 0
     ? value === 0

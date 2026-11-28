@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import { customerBalanceFast } from './balances.mjs';
 import { useFeedbackMessage } from './Feedback';
 import { counts } from './branches.mjs';
@@ -12,7 +13,6 @@ import Modal from './Modal';
 import CustomerEditor from './CustomerEditor';
 import { customerCode, customerMatches } from './customers.mjs';
 import { customerSummary } from './customer-summary.mjs';
-import { currency } from './receipts.mjs';
 import { servicePrice } from './services.mjs';
 import { SortHeader, useTableSort } from './TableSort';
 import type { Customer, CustomerEvent, Ledger, FieldEvent } from './types';

@@ -1,11 +1,11 @@
+import { money } from './domain.mjs';
+import { currency } from './screen-money';
 import { useState } from 'react';
 import Icon from './Icon';
 import Modal from './Modal';
 import { useBusinessOptions } from './BusinessOptionsContext';
 import CurrencyInput from './CurrencyInput';
 import { useCostMethod } from './CostMethodContext';
-import { money } from './domain.mjs';
-import { currency } from './receipts.mjs';
 import type { Material, MaterialEvent, MaterialHistoryEntry } from './types';
 
 /** The suggested note a stock change starts with. */

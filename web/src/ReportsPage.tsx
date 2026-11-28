@@ -1,3 +1,4 @@
+import { currency, documentCurrency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import {
   createContext,
@@ -28,7 +29,6 @@ import {
   reportFileName,
   naira,
 } from './reports.mjs';
-import { currency } from './receipts.mjs';
 import { accountStatement, accountStatementSections, STATEMENT_TYPES } from './account-statement.mjs';
 import { downloadCsv, type ReportSection } from './export-csv';
 import type { Branding } from './useBusinessBranding';
@@ -1134,10 +1134,10 @@ function StatementTab({
                     text: messages.text(
                       'statement',
                       {
-                        owed: currency(t.owedNow),
+                        owed: documentCurrency(t.owedNow),
                         owed_line:
                           t.owedNow > 0
-                            ? `Amount owed: ${currency(t.owedNow)}. Thank you.`
+                            ? `Amount owed: ${documentCurrency(t.owedNow)}. Thank you.`
                             : 'Thank you for your business.',
                       },
                       { id: statement.customer.id, name: statement.customer.name },

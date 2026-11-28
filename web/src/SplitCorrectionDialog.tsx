@@ -1,3 +1,4 @@
+import { currency } from './screen-money';
 import SearchSelect from './SearchSelect';
 import { useId, useState } from 'react';
 import DialogActions from './DialogActions';
@@ -6,8 +7,7 @@ import CurrencyInput from './CurrencyInput';
 import { useFeedbackMessage } from './Feedback';
 import { useBusinessOptions } from './BusinessOptionsContext';
 import { walletBalance } from './checkout.mjs';
-import { money, customerBalance } from './domain.mjs';
-import { currency } from './receipts.mjs';
+import { customerBalance, money } from './domain.mjs';
 import { splitCorrectionEvents } from './payment-correction.mjs';
 import { useWords } from './Words';
 import type { Ledger, Payment, SupervisedEvent } from './types';
