@@ -213,7 +213,7 @@ try {
     // and back with one tap.
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.getByRole('button', { name: 'Hide amounts', exact: true }).click();
-    for (const name of ['Dashboard', 'Jobs']) {
+    for (const name of ['Dashboard', 'Jobs', 'Customers', 'Reports']) {
       await nav(name);
       await page.locator('main').getByText('₦ ••••').first().waitFor();
       assert.doesNotMatch(await page.locator('main').innerText(), /₦\s?\d/, `${name}: amounts hidden`);
