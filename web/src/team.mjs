@@ -138,6 +138,16 @@ export function myWork(ledger, personId) {
 }
 
 /** An assignment change: the whole job (stage '') or one stage, to these people. */
+/**
+ * Assign a job (stage '') or one stage of it to Team people, and to an outside vendor.
+ * @param {any} ledger
+ * @param {any} job
+ * @param {string} stage
+ * @param {string[]} personIds
+ * @param {any} actor
+ * @param {string} [now]
+ * @param {import('./types').AssignedVendor | null} [vendor]
+ */
 export function assignEvent(
   ledger,
   job,

@@ -10,6 +10,7 @@ import { saleDay } from './my-sales.mjs';
  * The events for a stage move's vendor, and the work with the vendor's payee and expense ids, or
  * null when there is no vendor cost to record (work.vendorExpense is set by the move dialog only for
  * people who can record expenses).
+ * @param {string[]} [only]
  */
 export function vendorExpenseEvents(
   ledger,
