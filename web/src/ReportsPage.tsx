@@ -1122,14 +1122,19 @@ function StatementTab({
               busy={busy}
               onCsv={() => csv(file, title, subtitle, statementSections(statement))}
               onPdf={() =>
-                void pdf(file, title, subtitle, statementSections(statement, { money: documentCurrency, unit: '' }))
+                void pdf(
+                  file,
+                  title,
+                  subtitle,
+                  statementSections(statement, { money: documentCurrency, unit: '' }),
+                )
               }
               onShare={() =>
                 void share(
                   file,
                   title,
                   subtitle,
-                  statementSections(statement, { money: currency, unit: '' }),
+                  statementSections(statement, { money: documentCurrency, unit: '' }),
                   {
                     text: messages.text(
                       'statement',
@@ -1430,7 +1435,12 @@ function TransactionsTab({
               busy={busy || !register.rows.length}
               onCsv={() => csv(file, title, subtitle, transactionSections(register))}
               onPdf={() =>
-                void pdf(file, title, subtitle, transactionSections(register, { money: documentCurrency, unit: '' }))
+                void pdf(
+                  file,
+                  title,
+                  subtitle,
+                  transactionSections(register, { money: documentCurrency, unit: '' }),
+                )
               }
             />
           </section>
@@ -1993,7 +2003,12 @@ function ProfitLossTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
                 )
               }
               onPdf={() =>
-                void pdf(file, title, subtitle, profitLossSections(report, { money: documentCurrency, unit: '' }))
+                void pdf(
+                  file,
+                  title,
+                  subtitle,
+                  profitLossSections(report, { money: documentCurrency, unit: '' }),
+                )
               }
             />
           </section>
