@@ -318,7 +318,7 @@ try {
     await entry.screenshot({ path: `/tmp/sheet-entry-${mobile ? 'mobile' : 'desktop'}.png` });
     await entry.getByRole('button', { name: 'Save this job', exact: true }).click();
     await entry.getByText(`is now at ${first}. Type the next job number.`, { exact: false }).waitFor();
-    await entry.getByRole('button', { name: 'Close', exact: true }).click();
+    await entry.getByRole('button', { name: 'Close', exact: true }).last().click();
     state = await readState();
     assert.equal(state.ledger.jobs[0].productionStatus, first);
     assert.ok(
