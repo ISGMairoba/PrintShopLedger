@@ -15,7 +15,8 @@ import {
 } from './TemplateFields';
 import { serviceMaterial } from './material-choice.mjs';
 import { editableInputs, templateDefaults } from './pricing-templates.mjs';
-import type { TemplateSnapshot } from './types';
+import { CUSTOM_PRICE, CustomPriceDialog, CustomPriceLine, customPriceOption, useCustomPrice } from './CustomPrice';
+import type { PricingTemplate, TemplateSnapshot } from './types';
 import { lineWithDescription, nextDescription } from './job-batches.mjs';
 import { useMemo, useState, type FormEvent } from 'react';
 import Modal from './Modal';
@@ -67,6 +68,8 @@ type Props = {
 type Line = {
   templateInputs?: Record<string, number | string>;
   templateSnapshot?: TemplateSnapshot;
+  /** Custom (build a price): the line's one-time template (plans/custom-service.md). */
+  customTemplate?: PricingTemplate;
   id: string;
   serviceId: string;
   description: string;
@@ -545,6 +548,7 @@ function QuotationEditor({
           serviceId: l.serviceId,
           templateInputs: l.templateSnapshot ? editableInputs(l.templateSnapshot) : l.templateInputs,
           templateSnapshot: l.templateSnapshot,
+          ...(l.templateSnapshot?.template.custom ? { customTemplate: l.templateSnapshot.template } : {}),
           description: l.description,
           quantity: String(l.quantity),
           width: l.width == null ? '' : String(l.width),
@@ -604,6 +608,9 @@ function QuotationEditor({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, orderDiscount, ledger, discountPolicy, descriptionMode]);
+  // Custom (build a price): the item being priced.
+  const customAccess = useCustomPrice();
+  const [customFor, setCustomFor] = useState<string | null>(null);
   const edit = (id: string, change: Partial<Line>) =>
     setLines((items) => items.map((l) => (l.id === id ? { ...l, ...change } : l)));
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -685,7 +692,8 @@ function QuotationEditor({
           </div>
           <h3>{w('Items')}</h3>
           {lines.map((item, index) => {
-            const template = ledger.pricing?.templates.find((t) => t.id === item.serviceId);
+            const template =
+              item.customTemplate ?? ledger.pricing?.templates.find((t) => t.id === item.serviceId);
             const service = ledger.services.find((s) => s.id === item.serviceId);
             const material = serviceMaterial(ledger, service);
             const line = priced.ok?.lines[index];
@@ -718,6 +726,18 @@ function QuotationEditor({
                       value={item.serviceId}
                       placeholder={w('Select service')}
                       options={[
+                        ...(ledger.pricing?.enabled && customAccess.canBuild
+                          ? [customPriceOption('Pricing templates')]
+                          : []),
+                        ...(item.customTemplate
+                          ? [
+                              {
+                                value: item.customTemplate.id,
+                                label: `${item.customTemplate.name} — Custom price`,
+                                group: 'Pricing templates',
+                              },
+                            ]
+                          : []),
                         ...(ledger.pricing?.enabled
                           ? ledger.pricing.templates
                               .filter((t) => !t.archived)
@@ -736,6 +756,8 @@ function QuotationEditor({
                         })),
                       ]}
                       onChange={(next) => {
+                        if (next === CUSTOM_PRICE) return setCustomFor(item.id);
+                        if (next === item.customTemplate?.id) return;
                         const t = ledger.pricing?.templates.find((t) => t.id === next);
                         // A name the app filled in follows the item; a typed description stays.
                         const autoOf = (id: string) =>
@@ -744,6 +766,7 @@ function QuotationEditor({
                           '';
                         edit(item.id, {
                           serviceId: next,
+                          customTemplate: undefined,
                           templateSnapshot: undefined,
                           templateInputs: t ? templateDefaults(t) : undefined,
                           priceText: ledger.services.find((x) => x.id === next)?.customPrice
@@ -802,6 +825,32 @@ function QuotationEditor({
                         onValueChange={(value) => edit(item.id, { priceText: value })}
                       />
                     </label>
+                  )}
+                  {item.customTemplate && (
+                    <CustomPriceLine template={item.customTemplate} onEdit={() => setCustomFor(item.id)} />
+                  )}
+                  {customFor === item.id && (
+                    <CustomPriceDialog
+                      ledger={ledger}
+                      editing={item.customTemplate}
+                      onUse={(t) => {
+                        const defaults = templateDefaults(t) as Record<string, number | string>;
+                        const kept = item.customTemplate ? (item.templateInputs ?? {}) : {};
+                        const inputs = Object.fromEntries(
+                          Object.entries(defaults).map(([k, v]) => [k, k in kept ? kept[k] : v]),
+                        );
+                        edit(item.id, {
+                          serviceId: t.id,
+                          customTemplate: t,
+                          templateSnapshot: undefined,
+                          templateInputs: inputs,
+                          priceText: undefined,
+                          description: item.description.trim() ? item.description : t.name,
+                          quantity: String(inputs.quantity ?? 1),
+                        });
+                      }}
+                      onClose={() => setCustomFor(null)}
+                    />
                   )}
                   {template && (
                     <TemplateInputs

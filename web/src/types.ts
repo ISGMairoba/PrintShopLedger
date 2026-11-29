@@ -72,6 +72,8 @@ export type TemplatePricing = {
 export type PricingTemplate = {
   id: string;
   name: string;
+  /** A one-time template built for one job (Custom price): kept in the job, never saved. */
+  custom?: boolean;
   category: string;
   /** Labels for finding templates; a template may have several (unlike its one category). */
   tags?: string[];
@@ -90,6 +92,8 @@ export type PricingSettings = {
   maxTemplates?: number;
   /** Ranks that may see costs and profit (Developers always can). */
   auditRanks?: number[];
+  /** Who may build a custom price (a one-time template for one job); Admins and above by default. */
+  customRank?: number;
   templates: PricingTemplate[];
 };
 export type TemplateReference = {
