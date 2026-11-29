@@ -1600,6 +1600,16 @@ export default function BusinessSettingsPage({
                         </select>
                       </label>
                       <label>
+                        Who may enter from sheets
+                        <select
+                          aria-label="Who may enter from sheets"
+                          value={js.enterRank}
+                          onChange={(e) => set({ enterRank: Number(e.target.value) })}
+                        >
+                          {ranks}
+                        </select>
+                      </label>
+                      <label>
                         Usual order
                         <select
                           aria-label="Usual order of job lists"

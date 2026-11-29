@@ -141,6 +141,8 @@ try {
 
     // Print job list (plans/job-sheets.md): each person on their own page, as a PDF on A4 and the
     // 80 mm roll, and as a picture.
+    // Under More on the Jobs page, with Enter from sheet.
+    await page.getByRole('button', { name: 'More options', exact: true }).click();
     await page.getByRole('button', { name: 'Print the job list', exact: true }).click();
     d = page.getByRole('dialog', { name: 'Print the job list' });
     await d.getByLabel('For', { exact: true }).selectOption('each');

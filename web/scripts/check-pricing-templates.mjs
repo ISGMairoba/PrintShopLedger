@@ -178,6 +178,45 @@ try {
     assert.equal(state.ledger.jobs.length, 0);
     assert.equal(state.ledger.materials[0].available, 2000);
     assert.equal(state.ledger.quotations[0].lines[0].amount, 1500000);
+    // Custom (build a price), plans/custom-service.md: a copy of Books with 60% profit, for this
+    // quotation only; the saved template stays as it is.
+    await page.getByRole('button', { name: 'New quotation', exact: true }).click();
+    d = page.getByRole('dialog', { name: 'New quotation' });
+    await d.getByLabel('Customer', { exact: true }).fill('Book customer');
+    await pick(d, 'Service', { text: 'Custom (build a price)' });
+    const start = page.getByRole('dialog', { name: 'Custom price' });
+    await start.getByLabel('Start from', { exact: true }).selectOption({ label: 'A copy of Books' });
+    await start.getByRole('button', { name: 'Copy and change it', exact: true }).click();
+    const builder = page.getByRole('dialog', { name: 'Custom price for this job' });
+    for (let i = 0; i < 8; i++) {
+      if (await builder.getByRole('button', { name: 'Use for this job', exact: true }).count()) break;
+      await builder.getByRole('button', { name: /^Next: / }).click();
+    }
+    await builder.getByLabel('Default profit rate (%)', { exact: true }).fill('60');
+    await builder.screenshot({ path: `/tmp/custom-price-builder-${mobile ? 'mobile' : 'desktop'}.png` });
+    await builder.getByRole('button', { name: 'Use for this job', exact: true }).click();
+    await builder.waitFor({ state: 'detached' });
+    await d.locator('.custom-price-line').getByText('Books (custom)').waitFor();
+    await d.getByLabel('Quantity', { exact: true }).fill('50');
+    // 650 sheets × ₦10 + 50 × ₦100 = ₦11,500 → +60% = ₦18,400.
+    await d.getByText('₦18,400.00').first().waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await d.screenshot({ path: `/tmp/custom-price-quotation-${mobile ? 'mobile' : 'desktop'}.png` });
+    await d.getByRole('button', { name: 'Save quotation', exact: true }).click();
+    await d.waitFor({ state: 'detached' });
+    state = await readState();
+    const custom = state.ledger.quotations.find((x) => x.lines[0].templateSnapshot?.template.custom);
+    assert.equal(custom.lines[0].amount, 1840000);
+    assert.equal(custom.lines[0].templateSnapshot.template.name, 'Books (custom)');
+    assert.equal(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('printshopledger:branding:v1:local-trial') ?? '{}').settings.pricing
+            .templates.length,
+      ),
+      1,
+      'Not added to the saved templates',
+    );
     // Price & compare: views, comparison and PDFs live on the Pricing Templates page.
     await nav('Pricing Templates');
     const c = page.getByRole('region', { name: 'Price and compare' });
@@ -251,6 +290,29 @@ try {
       [2000, 1350, 100],
     );
     assert.equal(state.ledger.materialHistory.length, 1);
+    // Enter from sheet (plans/job-sheets.md, step 3): the times written on a printed list.
+    await nav('Jobs');
+    await page.getByRole('button', { name: 'More options', exact: true }).click();
+    await page.getByRole('button', { name: 'Enter from sheet', exact: true }).click();
+    const entry = page.getByRole('dialog', { name: 'Enter from sheet' });
+    await entry.getByLabel('List number', { exact: true }).fill('JS-CHECK');
+    await entry.getByLabel('Job number', { exact: true }).fill(`#${state.ledger.jobs[0].id.slice(0, 8).toUpperCase()}`);
+    const [started, finished] = await page.evaluate(() =>
+      [3, 1].map((h) => {
+        const t = new Date(Date.now() - h * 3600000);
+        t.setMinutes(t.getMinutes() - t.getTimezoneOffset());
+        return t.toISOString().slice(0, 16);
+      }),
+    );
+    await entry.getByLabel('In Queue started', { exact: true }).fill(started);
+    await entry.getByLabel('In Queue finished', { exact: true }).fill(finished);
+    await entry.screenshot({ path: `/tmp/sheet-entry-${mobile ? 'mobile' : 'desktop'}.png` });
+    await entry.getByRole('button', { name: 'Save this job', exact: true }).click();
+    await entry.getByText(/is now at Printing\. Type the next job number\./).waitFor();
+    await entry.getByRole('button', { name: 'Close', exact: true }).click();
+    state = await readState();
+    assert.equal(state.ledger.jobs[0].productionStatus, 'Printing');
+    assert.ok(Date.now() - Date.parse(state.ledger.jobs[0].stageAt) > 50 * 60000, 'At the time written');
     // Start quotation opens a new quotation with the template line.
     await nav('Pricing Templates');
     await page

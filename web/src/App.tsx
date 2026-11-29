@@ -3914,6 +3914,29 @@ export default function App() {
                                     }
                                   : undefined
                               }
+                              sheetEntry={
+                                (demo ? 5 : (shop?.accessLevel ?? 0)) >=
+                                (branding.settings.production.jobSheets?.enterRank ?? 2)
+                                  ? {
+                                      actor: salesActor,
+                                      onSave: async (events) => {
+                                        if (busy || !ready || !scope || legacyConflict)
+                                          throw Error('Wait until the workspace is ready.');
+                                        const targetScope = scope;
+                                        setBusy(true);
+                                        try {
+                                          const next = await saveEvents(targetScope, events, !demo);
+                                          if (activeScope.current === targetScope) {
+                                            setState(next);
+                                            channel.current?.postMessage('changed');
+                                          }
+                                        } finally {
+                                          setBusy(false);
+                                        }
+                                      },
+                                    }
+                                  : undefined
+                              }
                             />
                           )}
                           <p className="footnote">

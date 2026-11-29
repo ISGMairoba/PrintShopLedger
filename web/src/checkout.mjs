@@ -801,8 +801,9 @@ export function applyJobStatus(ledger, event) {
     ...job,
     version: (job.version ?? 1) + 1,
     productionStatus: data.status,
-    // When it entered this stage ("Too long at this stage"); time on hold restarts per stage.
-    stageAt: data.modifiedAt,
+    // When it entered this stage ("Too long at this stage"); time on hold restarts per stage. From a
+    // printed job list, the time written on paper (sheet-entry.mjs).
+    stageAt: data.stageAt ?? data.modifiedAt,
     stageHeldMs: 0,
     modifiedBy: data.modifiedBy,
     modifiedByLabel: data.modifiedByLabel,
