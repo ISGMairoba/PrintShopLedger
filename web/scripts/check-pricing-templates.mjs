@@ -307,16 +307,20 @@ try {
         return t.toISOString().slice(0, 16);
       }),
     );
-    // The job's own stages: its first work stage starts and finishes; it moves to the next.
-    const [, first, second] = state.ledger.jobs[0].workflow;
+    // The job's own stages. Finishing its stage needs the materials confirmed first: the window
+    // says so; started alone moves it into the stage.
+    const [, first] = state.ledger.jobs[0].workflow;
     await entry.getByLabel(`${first} started`, { exact: true }).fill(started);
     await entry.getByLabel(`${first} finished`, { exact: true }).fill(finished);
+    await entry.getByRole('button', { name: 'Save this job', exact: true }).click();
+    await entry.getByText(/Confirm the materials used on #.+ first/).waitFor();
+    await entry.getByLabel(`${first} finished`, { exact: true }).fill('');
     await entry.screenshot({ path: `/tmp/sheet-entry-${mobile ? 'mobile' : 'desktop'}.png` });
     await entry.getByRole('button', { name: 'Save this job', exact: true }).click();
-    await entry.getByText(`is now at ${second}. Type the next job number.`, { exact: false }).waitFor();
+    await entry.getByText(`is now at ${first}. Type the next job number.`, { exact: false }).waitFor();
     await entry.getByRole('button', { name: 'Close', exact: true }).click();
     state = await readState();
-    assert.equal(state.ledger.jobs[0].productionStatus, second);
+    assert.equal(state.ledger.jobs[0].productionStatus, first);
     assert.ok(
       Math.abs(Date.now() - Date.parse(state.ledger.jobs[0].stageAt)) < 3 * 60000,
       'At the time written',
