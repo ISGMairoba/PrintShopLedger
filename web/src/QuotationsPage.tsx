@@ -15,7 +15,13 @@ import {
 } from './TemplateFields';
 import { serviceMaterial } from './material-choice.mjs';
 import { editableInputs, templateDefaults } from './pricing-templates.mjs';
-import { CUSTOM_PRICE, CustomPriceDialog, CustomPriceLine, customPriceOption, useCustomPrice } from './CustomPrice';
+import {
+  CUSTOM_PRICE,
+  CustomPriceDialog,
+  CustomPriceLine,
+  customPriceOption,
+  useCustomPrice,
+} from './CustomPrice';
 import type { PricingTemplate, TemplateSnapshot } from './types';
 import { lineWithDescription, nextDescription } from './job-batches.mjs';
 import { useMemo, useState, type FormEvent } from 'react';

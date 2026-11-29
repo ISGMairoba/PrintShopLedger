@@ -296,7 +296,9 @@ try {
     await page.getByRole('button', { name: 'Enter from sheet', exact: true }).click();
     const entry = page.getByRole('dialog', { name: 'Enter from sheet' });
     await entry.getByLabel('List number', { exact: true }).fill('JS-CHECK');
-    await entry.getByLabel('Job number', { exact: true }).fill(`#${state.ledger.jobs[0].id.slice(0, 8).toUpperCase()}`);
+    await entry
+      .getByLabel('Job number', { exact: true })
+      .fill(`#${state.ledger.jobs[0].id.slice(0, 8).toUpperCase()}`);
     const [started, finished] = await page.evaluate(() =>
       [3, 1].map((h) => {
         const t = new Date(Date.now() - h * 3600000);

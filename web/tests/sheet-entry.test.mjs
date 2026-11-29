@@ -96,7 +96,11 @@ test('Enter from sheet: times out of order, too old or in the future are refused
     /last 7 days/,
   );
   assert.throws(
-    () => sheetEntryEvents(job({ hold: { reason: 'Waiting' } }), [{ stage: 'Design', finished: hoursAgo(2) }], { actor, now }),
+    () =>
+      sheetEntryEvents(job({ hold: { reason: 'Waiting' } }), [{ stage: 'Design', finished: hoursAgo(2) }], {
+        actor,
+        now,
+      }),
     /on hold/,
   );
 });

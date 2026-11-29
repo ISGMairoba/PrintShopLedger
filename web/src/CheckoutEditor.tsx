@@ -14,7 +14,13 @@ import { TemplateInputs, TemplateEstimate, tryTemplate } from './TemplateFields'
 import { serviceMaterial } from './material-choice.mjs';
 import { editableInputs, templateDefaults } from './pricing-templates.mjs';
 import type { PricingTemplate, TemplateSnapshot } from './types';
-import { CUSTOM_PRICE, CustomPriceDialog, CustomPriceLine, customPriceOption, useCustomPrice } from './CustomPrice';
+import {
+  CUSTOM_PRICE,
+  CustomPriceDialog,
+  CustomPriceLine,
+  customPriceOption,
+  useCustomPrice,
+} from './CustomPrice';
 import { lineWithDescription, nextDescription } from './job-batches.mjs';
 import SearchSelect from './SearchSelect';
 import { useFeedbackMessage } from './Feedback';

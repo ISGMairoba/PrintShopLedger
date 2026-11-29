@@ -54,7 +54,11 @@ const quote = prepareQuotation(
 const fromQuote = prepareCheckout(
   after,
   {
-    ...input({ ...line(91, 95), customTemplate: undefined, templateSnapshot: quote.data.lines[0].templateSnapshot }),
+    ...input({
+      ...line(91, 95),
+      customTemplate: undefined,
+      templateSnapshot: quote.data.lines[0].templateSnapshot,
+    }),
     quotationId: quote.data.id,
   },
   cashier,
@@ -63,7 +67,10 @@ const fromQuote = prepareCheckout(
 );
 const q = (o) => `$json$${JSON.stringify(o)}$json$::jsonb`;
 const head = src.slice(0, 13).join('\n');
-const declare = src[13].replace(/^declare shop uuid; changed jsonb;/, 'declare shop uuid; changed jsonb; refused text;');
+const declare = src[13].replace(
+  /^declare shop uuid; changed jsonb;/,
+  'declare shop uuid; changed jsonb; refused text;',
+);
 const setup = src
   .slice(14, 40)
   .filter((x) => !/^-- Decimal|^for p in|^ if private\.tpl_text|^end loop;/.test(x))

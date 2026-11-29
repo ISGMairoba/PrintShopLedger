@@ -4449,9 +4449,14 @@ export default function App() {
         ? async (template) => {
             const kept = savedFromCustom(template, pricingNow.templates) as PricingTemplate;
             if (pricingNow.templates.filter((t) => !t.archived).length >= (pricingNow.maxTemplates ?? 100))
-              throw Error('Your template limit is reached. Archive one or raise the limit in Business Settings.');
+              throw Error(
+                'Your template limit is reached. Archive one or raise the limit in Business Settings.',
+              );
             await branding.save(
-              { ...businessBranding.settings, pricing: { ...pricingNow, templates: [...pricingNow.templates, kept] } },
+              {
+                ...businessBranding.settings,
+                pricing: { ...pricingNow, templates: [...pricingNow.templates, kept] },
+              },
               branding.version,
             );
             return `Saved as the template "${kept.name}".`;

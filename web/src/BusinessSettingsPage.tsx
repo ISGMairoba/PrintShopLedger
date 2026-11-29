@@ -1022,7 +1022,9 @@ export default function BusinessSettingsPage({
                   <select
                     aria-label="Who may build a custom price"
                     value={draft.pricing.customRank ?? 2}
-                    onChange={(e) => field('pricing', { ...draft.pricing, customRank: Number(e.target.value) })}
+                    onChange={(e) =>
+                      field('pricing', { ...draft.pricing, customRank: Number(e.target.value) })
+                    }
                   >
                     <option value={1}>Everyone (Cashiers and above)</option>
                     <option value={2}>Admins and above</option>

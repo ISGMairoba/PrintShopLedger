@@ -108,13 +108,7 @@ export function CustomPriceDialog({
 }
 
 /** On a line with a custom price: what it is, Change, and Save as a template. */
-export function CustomPriceLine({
-  template,
-  onEdit,
-}: {
-  template: PricingTemplate;
-  onEdit: () => void;
-}) {
+export function CustomPriceLine({ template, onEdit }: { template: PricingTemplate; onEdit: () => void }) {
   const access = useCustomPrice();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

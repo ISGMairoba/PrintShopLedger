@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { bookTemplate, fixture, id } from './pricing-fixture.mjs';
 import { quoteLine } from '../src/checkout.mjs';
 import { priceQuotation } from '../src/quotations.mjs';
-import { customRankOf, customTemplateFrom, savedFromCustom, validatePricingSettings } from '../src/pricing-templates.mjs';
+import {
+  customRankOf,
+  customTemplateFrom,
+  savedFromCustom,
+  validatePricingSettings,
+} from '../src/pricing-templates.mjs';
 
 const line = (custom, extra = {}) => ({
   id: id(71),
@@ -43,7 +48,10 @@ test('Custom price: priced from its own template, kept in the job, not sent twic
   assert.equal(priced.serviceId, custom.id);
   assert.equal('customTemplate' in priced, false);
   // Back from a quotation or a held sale: the snapshot's own template prices it.
-  const again = quoteLine(ledger, line(custom, { customTemplate: undefined, templateSnapshot: priced.templateSnapshot }));
+  const again = quoteLine(
+    ledger,
+    line(custom, { customTemplate: undefined, templateSnapshot: priced.templateSnapshot }),
+  );
   assert.equal(again.amount, priced.amount);
   // Quotations price it the same way.
   assert.equal(priceQuotation(ledger, [line(custom)]).total, priced.amount);
@@ -55,7 +63,10 @@ test('Custom price: Save as a template gives it a new id and a free name', () =>
   assert.equal('custom' in kept, false);
   assert.notEqual(kept.id, custom.id);
   assert.equal(kept.name, 'Books 2');
-  assert.equal(savedFromCustom({ ...custom, name: 'Gold foil books' }, [bookTemplate()]).name, 'Gold foil books');
+  assert.equal(
+    savedFromCustom({ ...custom, name: 'Gold foil books' }, [bookTemplate()]).name,
+    'Gold foil books',
+  );
 });
 
 test('Custom price: who may build one (Admins and above unless set)', () => {
