@@ -317,7 +317,10 @@ try {
     await entry.getByRole('button', { name: 'Close', exact: true }).click();
     state = await readState();
     assert.equal(state.ledger.jobs[0].productionStatus, second);
-    assert.ok(Math.abs(Date.now() - Date.parse(state.ledger.jobs[0].stageAt)) < 3 * 60000, 'At the time written');
+    assert.ok(
+      Math.abs(Date.now() - Date.parse(state.ledger.jobs[0].stageAt)) < 3 * 60000,
+      'At the time written',
+    );
     // Start quotation opens a new quotation with the template line.
     await nav('Pricing Templates');
     await page
