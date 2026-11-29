@@ -58,16 +58,18 @@ export function sheetEntryEvents(job, entries, { actor, sheet = '', now = Date.n
   if (entries.slice(filled.length).some((e) => e.finished))
     throw Error('Fill in the stages in order: a stage after an empty one was filled.');
   if (!filled.length && !entries[0]?.started) throw Error('Write in when at least one stage finished.');
-  const earliest = Math.max(Date.parse(job.createdAt), now - SHEET_DAYS * DAY);
+  // Paper times are to the minute: a minute's slack before the job was added or the stage began.
+  const earliest = Math.max(Date.parse(job.createdAt) - MINUTE, now - SHEET_DAYS * DAY);
   let previous = Date.parse(job.stageAt ?? job.createdAt);
   const check = (time, label) => {
     if (Number.isNaN(time)) throw Error(`${label}: enter the date and time written on the sheet.`);
     if (time > now + 5 * MINUTE) throw Error(`${label}: the time is in the future.`);
     if (time < earliest)
       throw Error(`${label}: only times from the last ${SHEET_DAYS} days, and not before the job was added.`);
-    if (time < previous) throw Error(`${label}: the time is before the stage before it.`);
-    previous = time;
-    return new Date(time).toISOString();
+    if (time < previous - MINUTE) throw Error(`${label}: the time is before the stage before it.`);
+    // Within the minute's slack, the stage begins when the one before it did (as the server keeps it).
+    previous = Math.max(time, previous);
+    return new Date(previous).toISOString();
   };
   // The moves: into the first stage when it had not started, then past each finished one.
   const moves = [];

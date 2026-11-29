@@ -299,8 +299,9 @@ try {
     await entry
       .getByLabel('Job number', { exact: true })
       .fill(`#${state.ledger.jobs[0].id.slice(0, 8).toUpperCase()}`);
+    // The job was just sold: it started and finished this minute (paper times are to the minute).
     const [started, finished] = await page.evaluate(() =>
-      [3, 1].map((h) => {
+      [0, 0].map((h) => {
         const t = new Date(Date.now() - h * 3600000);
         t.setMinutes(t.getMinutes() - t.getTimezoneOffset());
         return t.toISOString().slice(0, 16);
@@ -316,7 +317,7 @@ try {
     await entry.getByRole('button', { name: 'Close', exact: true }).click();
     state = await readState();
     assert.equal(state.ledger.jobs[0].productionStatus, second);
-    assert.ok(Date.now() - Date.parse(state.ledger.jobs[0].stageAt) > 50 * 60000, 'At the time written');
+    assert.ok(Math.abs(Date.now() - Date.parse(state.ledger.jobs[0].stageAt)) < 3 * 60000, 'At the time written');
     // Start quotation opens a new quotation with the template line.
     await nav('Pricing Templates');
     await page
