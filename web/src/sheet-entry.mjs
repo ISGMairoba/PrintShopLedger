@@ -43,8 +43,11 @@ const parse = (text) => (text ? Date.parse(text) : Number.NaN);
  * The stage moves for what was written: rows [{ stage, started?, finished, personIds }] in order,
  * filled from the first; a row without a finished time ends the entry. Returns { events, work:
  * [{ stage, doneAt, personIds }], last } or throws a problem to fix. sheet: the list's number.
+ * @param {any} job
+ * @param {{ stage: string, started?: string, finished: string, personIds?: string[] }[]} entries
+ * @param {{ actor: { id: string, label: string }, sheet?: string, now?: number }} options
  */
-export function sheetEntryEvents(job, entries, { actor, sheet = '', now = Date.now() } = {}) {
+export function sheetEntryEvents(job, entries, { actor, sheet = '', now = Date.now() }) {
   if (job.hold) throw Error('This job is on hold. Resume it before entering the sheet.');
   const flow = jobWorkflow(job);
   const filled = [];
