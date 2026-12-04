@@ -79,7 +79,11 @@ const quoteShelf = (ledger, serviceId) => !!ledger.services.find((s) => s.id ===
  *   items keep their deadline and follow their steps.
  */
 export function quoteLine(ledger, line, notCollected = false) {
-  if (line.templateSnapshot || ledger.pricing?.templates.some((t) => t.id === line.serviceId)) {
+  if (
+    line.customTemplate ||
+    line.templateSnapshot ||
+    ledger.pricing?.templates.some((t) => t.id === line.serviceId)
+  ) {
     const priced = quoteTemplate(ledger, line);
     if (!line.description?.trim() || line.description.trim().length > 500)
       throw Error('Enter a job description (up to 500 characters).');
@@ -93,7 +97,15 @@ export function quoteLine(ledger, line, notCollected = false) {
       throw Error('Choose how the job was received.');
     const discount = validDiscount(line.discount),
       lineDiscount = discountKobo(discount, priced.amount);
-    const { shelfItem: _s, discount: _d, dueAt: rawDue, templateStockIds: _stockIds, ...rest } = line;
+    const {
+      shelfItem: _s,
+      discount: _d,
+      dueAt: rawDue,
+      templateStockIds: _stockIds,
+      // A custom price travels in its snapshot (templateSnapshot.template) only.
+      customTemplate: _custom,
+      ...rest
+    } = line;
     const dueAt = validDueAt(rawDue);
     return {
       ...rest,
@@ -789,8 +801,9 @@ export function applyJobStatus(ledger, event) {
     ...job,
     version: (job.version ?? 1) + 1,
     productionStatus: data.status,
-    // When it entered this stage ("Too long at this stage"); time on hold restarts per stage.
-    stageAt: data.modifiedAt,
+    // When it entered this stage ("Too long at this stage"); time on hold restarts per stage. From a
+    // printed job list, the time written on paper (sheet-entry.mjs).
+    stageAt: data.stageAt ?? data.modifiedAt,
     stageHeldMs: 0,
     modifiedBy: data.modifiedBy,
     modifiedByLabel: data.modifiedByLabel,

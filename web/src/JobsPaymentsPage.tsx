@@ -4,6 +4,7 @@ import { myWork } from './team.mjs';
 import { jobBalanceFast, lastPaymentFast } from './balances.mjs';
 import jobViewItems from './JobViewControls';
 import JobSheetDialog from './JobSheetDialog';
+import SheetEntryDialog from './SheetEntryDialog';
 import ToolbarActions from './ToolbarActions';
 import Icon from './Icon';
 import JobTable from './JobTable';
@@ -52,6 +53,8 @@ type Props = {
   canCorrectPayment?: (payment: Payment) => boolean;
   /** Print job list (Jobs), for ranks Business Settings allows: everything the list needs. */
   jobSheet?: Omit<Parameters<typeof JobSheetDialog>[0], 'ledger' | 'picked' | 'onClose'>;
+  /** Enter from sheet (Jobs), for ranks Business Settings allows. */
+  sheetEntry?: Omit<Parameters<typeof SheetEntryDialog>[0], 'ledger' | 'onClose'>;
 };
 
 /** The Jobs and Payments list pages: totals, sort and search, and the table. */
@@ -74,7 +77,9 @@ export default function JobsPaymentsPage({
   onCorrectPayment,
   canCorrectPayment,
   jobSheet,
+  sheetEntry,
 }: Props) {
+  const [enteringSheet, setEnteringSheet] = useState(false);
   // Print job list: the jobs ticked (none: every pending job).
   const [sheetJobs, setSheetJobs] = useState<Job[] | null>(null);
   const { w, stage } = useWords();
@@ -284,6 +289,20 @@ export default function JobsPaymentsPage({
                             onClick={() => setSheetJobs([])}
                           >
                             <Icon name="services" /> {w('Print the job list')}
+                          </button>,
+                        ]
+                      : []),
+                    ...(sheetEntry
+                      ? [
+                          <button
+                            key="sheet-entry"
+                            type="button"
+                            className="secondary"
+                            data-opens-dialog
+                            disabled={!ready}
+                            onClick={() => setEnteringSheet(true)}
+                          >
+                            <Icon name="edit" /> {w('Enter from sheet')}
                           </button>,
                         ]
                       : []),
@@ -601,6 +620,9 @@ export default function JobsPaymentsPage({
           </>
         )}
       </section>
+      {enteringSheet && sheetEntry && (
+        <SheetEntryDialog {...sheetEntry} ledger={ledger} onClose={() => setEnteringSheet(false)} />
+      )}
       {sheetJobs && jobSheet && (
         <JobSheetDialog {...jobSheet} ledger={ledger} picked={sheetJobs} onClose={() => setSheetJobs(null)} />
       )}

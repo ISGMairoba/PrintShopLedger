@@ -388,6 +388,9 @@ export function validateTemplate(t) {
     description,
     version: t.version,
     archived: t.archived,
+    // A one-time template built for one job (Custom, plans/custom-service.md): never saved in
+    // Business Settings; the job keeps it in its snapshot.
+    ...(t.custom === true ? { custom: true } : {}),
     variables,
     computed,
     expenses,
@@ -443,7 +446,42 @@ export function validatePricingSettings(input = pricingDefaults()) {
     new Set(auditRanks).size !== auditRanks.length
   )
     throw Error('Choose which ranks may see template costs.');
-  return { enabled: input.enabled, maxTemplates, auditRanks: [...auditRanks].sort(), templates };
+  // Who may build a custom price at a sale or quotation (Admins and above unless set).
+  const customRank = input.customRank ?? 2;
+  if (![1, 2, 3, 4, 5].includes(customRank)) throw Error('Choose who may build a custom price.');
+  return {
+    enabled: input.enabled,
+    maxTemplates,
+    auditRanks: [...auditRanks].sort(),
+    ...(input.customRank !== undefined ? { customRank } : {}),
+    templates,
+  };
+}
+
+/** Who may build a custom price: the rank set in Business Settings (Admins and above). */
+export const customRankOf = (pricing) => pricing?.customRank ?? 2;
+/**
+ * A one-time template for one job: a fresh copy of a saved template (or a new one), marked custom.
+ * The saved template is not changed.
+ */
+export function customTemplateFrom(template) {
+  const copy = structuredClone(template ?? newTemplate());
+  return {
+    ...copy,
+    id: crypto.randomUUID(),
+    version: 1,
+    archived: false,
+    custom: true,
+    name: template?.name ? `${template.name} (custom)`.slice(0, 100) : '',
+  };
+}
+/** A custom price kept as a saved template: a new identity, no longer one-time. */
+export function savedFromCustom(template, templates = []) {
+  const { custom: _c, ...rest } = structuredClone(template);
+  const taken = new Set(templates.filter((t) => !t.archived).map((t) => t.name.toLowerCase()));
+  let name = rest.name.replace(/ \(custom\)$/, '') || 'Custom price';
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${rest.name.replace(/ \(custom\)$/, '')} ${n}`;
+  return { ...rest, id: crypto.randomUUID(), version: 1, archived: false, name: name.slice(0, 100) };
 }
 
 // ---------------------------------------------------------------- service costs
@@ -825,9 +863,14 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
 /** Find an active template for a line, or the snapshot's own template when replaying history. */
 function lineTemplate(ledger, line) {
   const pricing = ledger.pricing;
-  const raw = pricing
-    ? pricing.templates.find((t) => t.id === line.serviceId && !t.archived)
-    : line.templateSnapshot?.template;
+  // A custom price: the line's own one-time template (or its snapshot's, when it comes back).
+  const custom =
+    line.customTemplate ?? (line.templateSnapshot?.template?.custom ? line.templateSnapshot.template : null);
+  const raw = custom
+    ? custom
+    : pricing
+      ? pricing.templates.find((t) => t.id === line.serviceId && !t.archived)
+      : line.templateSnapshot?.template;
   if (!raw || (pricing && !pricing.enabled))
     throw Error('This pricing template is unavailable. Review the line.');
   return validateTemplate(raw);

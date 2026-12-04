@@ -5070,3 +5070,19 @@ label .customer-elsewhere > small {
   gap: 6px;
   align-items: center;
 }
+/* Custom (build a price): the line's custom price, Change and Save as a template. */
+.custom-price-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  grid-column: 1 / -1;
+}
+/* Enter from sheet: one block per stage. */
+.sheet-entry-row .choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 6px;
+}

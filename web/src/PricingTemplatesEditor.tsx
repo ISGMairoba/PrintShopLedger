@@ -476,7 +476,12 @@ export default function TemplateEditor({
   busy,
   onClose,
   onSave,
+  title,
+  saveLabel,
 }: {
+  /** Custom price: the window's title and its save button. */
+  title?: string;
+  saveLabel?: string;
   initial: PricingTemplate;
   ledger: Ledger;
   /** Categories and tags other templates use, suggested so one word is not spelt two ways. */
@@ -654,7 +659,7 @@ export default function TemplateEditor({
   const p = d.pricing;
   return (
     <Modal
-      title={initial.name ? `Edit ${initial.name}` : 'New pricing template'}
+      title={title ?? (initial.name ? `Edit ${initial.name}` : 'New pricing template')}
       wide
       className="template-editor"
       busy={busy}
@@ -1456,7 +1461,7 @@ export default function TemplateEditor({
           </button>
         ) : (
           <button type="button" disabled={busy || !!problem} onClick={() => void save()}>
-            <Icon name="save" /> {busy ? 'Saving...' : 'Check & save template'}
+            <Icon name="save" /> {busy ? 'Saving...' : (saveLabel ?? 'Check & save template')}
           </button>
         )}
         <button type="button" className="secondary" disabled={busy} onClick={onClose}>

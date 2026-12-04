@@ -24,7 +24,7 @@ import AccountsPage from './AccountsPage';
 import { defaultMoneyAccount } from './operations.mjs';
 import { locationUnitCost, stockValuation } from './actual-cost.mjs';
 import { materialUnitCost } from './profit.mjs';
-import type { Ledger, OperationsEvent, FieldEvent, Service, TeamEvent } from './types';
+import type { Ledger, OperationsEvent, FieldEvent, PricingTemplate, Service, TeamEvent } from './types';
 import { applySaleAdjustment } from './sale-adjustments.mjs';
 import DueDateDialog from './DueDateDialog';
 import useSubscription, { subscriptionNotice } from './useSubscription';
@@ -122,7 +122,8 @@ import { MessagesContext } from './MessagesContext';
 import { initialsFor } from './item-fields.mjs';
 import { readyMessage } from './ready-message.mjs';
 import { TemplateAuditContext, TemplateDocumentContext, type TemplateStart } from './TemplateFields';
-import { canSeeTemplateCosts } from './pricing-templates.mjs';
+import { canSeeTemplateCosts, customRankOf, savedFromCustom } from './pricing-templates.mjs';
+import { CustomPriceProvider, type CustomPriceAccess } from './CustomPrice';
 import { pageName, renameTerms, stageName } from './terms.mjs';
 import {
   CustomerConflictReview,
@@ -3913,6 +3914,29 @@ export default function App() {
                                     }
                                   : undefined
                               }
+                              sheetEntry={
+                                (demo ? 5 : (shop?.accessLevel ?? 0)) >=
+                                (branding.settings.production.jobSheets?.enterRank ?? 2)
+                                  ? {
+                                      actor: salesActor,
+                                      onSave: async (events) => {
+                                        if (busy || !ready || !scope || legacyConflict)
+                                          throw Error('Wait until the workspace is ready.');
+                                        const targetScope = scope;
+                                        setBusy(true);
+                                        try {
+                                          const next = await saveEvents(targetScope, events, !demo);
+                                          if (activeScope.current === targetScope) {
+                                            setState(next);
+                                            channel.current?.postMessage('changed');
+                                          }
+                                        } finally {
+                                          setBusy(false);
+                                        }
+                                      },
+                                    }
+                                  : undefined
+                              }
                             />
                           )}
                           <p className="footnote">
@@ -4414,6 +4438,31 @@ export default function App() {
       </TermsProvider>
     </BusinessOptionsContext.Provider>
   );
+  // Custom (build a price), plans/custom-service.md: who may build one, and keeping one as a saved
+  // template (people who may change templates).
+  const pricingNow = businessBranding.settings.pricing;
+  const customPrice: CustomPriceAccess = {
+    canBuild: !!pricingNow?.enabled && (demo ? 5 : (shop?.accessLevel ?? 0)) >= customRankOf(pricingNow),
+    saveAsTemplate:
+      pricingNow?.enabled &&
+      (demo || allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes('Pricing templates'))
+        ? async (template) => {
+            const kept = savedFromCustom(template, pricingNow.templates) as PricingTemplate;
+            if (pricingNow.templates.filter((t) => !t.archived).length >= (pricingNow.maxTemplates ?? 100))
+              throw Error(
+                'Your template limit is reached. Archive one or raise the limit in Business Settings.',
+              );
+            await branding.save(
+              {
+                ...businessBranding.settings,
+                pricing: { ...pricingNow, templates: [...pricingNow.templates, kept] },
+              },
+              branding.version,
+            );
+            return `Saved as the template "${kept.name}".`;
+          }
+        : undefined,
+  };
   // The same shape locked or not, so React keeps the app (and what is open in it) while locked.
   return (
     <>
@@ -4429,7 +4478,7 @@ export default function App() {
                     : 'ask') as 'ask' | 'auto' | 'never',
                 }}
               >
-                {app}
+                <CustomPriceProvider value={customPrice}>{app}</CustomPriceProvider>
               </PayeeRulesContext.Provider>
             </TeamContext.Provider>
           </CostMethodContext.Provider>

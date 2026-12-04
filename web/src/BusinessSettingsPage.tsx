@@ -1017,6 +1017,27 @@ export default function BusinessSettingsPage({
                     templates, so keep only the ones you use.
                   </small>
                 </label>
+                <label>
+                  Who may build a custom price
+                  <select
+                    aria-label="Who may build a custom price"
+                    value={draft.pricing.customRank ?? 2}
+                    onChange={(e) =>
+                      field('pricing', { ...draft.pricing, customRank: Number(e.target.value) })
+                    }
+                  >
+                    <option value={1}>Everyone (Cashiers and above)</option>
+                    <option value={2}>Admins and above</option>
+                    <option value={3}>Managers and above</option>
+                    <option value={4}>General Managers and above</option>
+                    <option value={5}>Developers only</option>
+                  </select>
+                  <small>
+                    {w(
+                      'Custom (build a price) at a sale or quotation: a one-time template for one job, from scratch or copied from a saved one. Everyone can still use saved templates.',
+                    )}
+                  </small>
+                </label>
                 <fieldset className="template-option-set">
                   <legend>Who can see template costs and profit (Internal job & audit)</legend>
                   {(
@@ -1576,6 +1597,16 @@ export default function BusinessSettingsPage({
                           aria-label="Who may print job lists"
                           value={js.printRank}
                           onChange={(e) => set({ printRank: Number(e.target.value) })}
+                        >
+                          {ranks}
+                        </select>
+                      </label>
+                      <label>
+                        Who may enter from sheets
+                        <select
+                          aria-label="Who may enter from sheets"
+                          value={js.enterRank}
+                          onChange={(e) => set({ enterRank: Number(e.target.value) })}
                         >
                           {ranks}
                         </select>

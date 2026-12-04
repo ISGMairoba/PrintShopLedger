@@ -13,7 +13,14 @@ import DialogActions from './DialogActions';
 import { TemplateInputs, TemplateEstimate, tryTemplate } from './TemplateFields';
 import { serviceMaterial } from './material-choice.mjs';
 import { editableInputs, templateDefaults } from './pricing-templates.mjs';
-import type { TemplateSnapshot } from './types';
+import type { PricingTemplate, TemplateSnapshot } from './types';
+import {
+  CUSTOM_PRICE,
+  CustomPriceDialog,
+  CustomPriceLine,
+  customPriceOption,
+  useCustomPrice,
+} from './CustomPrice';
 import { lineWithDescription, nextDescription } from './job-batches.mjs';
 import SearchSelect from './SearchSelect';
 import { useFeedbackMessage } from './Feedback';
@@ -229,6 +236,8 @@ function balanceDraft(
 type CartLine = {
   templateInputs?: Record<string, number | string>;
   templateSnapshot?: TemplateSnapshot;
+  /** Custom (build a price): the line's one-time template (plans/custom-service.md). */
+  customTemplate?: PricingTemplate;
   templateStockIds?: Record<string, string>;
   id: string;
   serviceId: string;
@@ -374,8 +383,9 @@ export default function CheckoutEditor({
   const { w, stage } = useWords();
   const team = useTeam();
   // A job's stages and hours: its item's own steps, else the business's usual ones.
-  const workflowLine = (id: string): Partial<CartLine> => {
+  const workflowLine = (id: string, custom?: PricingTemplate): Partial<CartLine> => {
     const production =
+      custom?.production ??
       working.pricing?.templates.find((t) => t.id === id)?.production ??
       working.services.find((s) => s.id === id)?.production;
     const service = working.services.find((s) => s.id === id);
@@ -390,6 +400,33 @@ export default function CheckoutEditor({
     };
   };
   const [stepsFor, setStepsFor] = useState<string | null>(null);
+  // Custom (build a price): the line being priced, and its custom price when changing it.
+  const customAccess = useCustomPrice();
+  const [customFor, setCustomFor] = useState<string | null>(null);
+  const useCustom = (lineId: string, t: PricingTemplate) =>
+    setLines((items) =>
+      items.map((l) => {
+        if (l.id !== lineId) return l;
+        // Inputs the builder kept keep what was typed; new ones start at their defaults.
+        const defaults = templateDefaults(t) as Record<string, number | string>;
+        const kept = l.customTemplate ? (l.templateInputs ?? {}) : {};
+        const inputs = Object.fromEntries(
+          Object.entries(defaults).map(([k, v]) => [k, k in kept ? kept[k] : v]),
+        );
+        return {
+          ...l,
+          serviceId: t.id,
+          ...workflowLine(t.id, t),
+          customTemplate: t,
+          templateSnapshot: undefined,
+          templateInputs: inputs,
+          templateStockIds: {},
+          priceText: undefined,
+          description: l.description.trim() ? l.description : t.name,
+          quantity: String(inputs.quantity ?? t.variables.find((v) => v.key === 'quantity')?.default ?? 1),
+        };
+      }),
+    );
   const newLine = () => ({
     ...line(),
     source: defaultSource(options),
@@ -404,6 +441,7 @@ export default function CheckoutEditor({
             ...line(),
             ...j,
             ...(j.templateSnapshot ? { templateInputs: editableInputs(j.templateSnapshot) } : {}),
+            ...(j.templateSnapshot?.template.custom ? { customTemplate: j.templateSnapshot.template } : {}),
             ...priceTextFor(ledger, j.serviceId, j.unitPrice),
             quantity: String(j.quantity),
             width: j.width == null ? '' : String(j.width),
@@ -420,6 +458,7 @@ export default function CheckoutEditor({
               templateInputs: q.templateSnapshot ? editableInputs(q.templateSnapshot) : q.templateInputs,
               ...priceTextFor(ledger, q.serviceId, q.unitPrice),
               templateSnapshot: q.templateSnapshot,
+              ...(q.templateSnapshot?.template.custom ? { customTemplate: q.templateSnapshot.template } : {}),
               templateStockIds: q.templateSnapshot
                 ? Object.fromEntries(q.templateSnapshot.stock.map((s) => [s.materialId, crypto.randomUUID()]))
                 : undefined,
@@ -918,7 +957,8 @@ export default function CheckoutEditor({
               <>
                 <h3>{w('Jobs in this checkout')}</h3>
                 {lines.map((item, index) => {
-                  const template = working.pricing?.templates.find((t) => t.id === item.serviceId);
+                  const template =
+                    item.customTemplate ?? working.pricing?.templates.find((t) => t.id === item.serviceId);
                   const service = working.services.find((s) => s.id === item.serviceId),
                     material = serviceMaterial(working, service);
                   const quote = quotedLines[index];
@@ -952,6 +992,18 @@ export default function CheckoutEditor({
                             value={item.serviceId}
                             placeholder={w('Select service')}
                             options={[
+                              ...(working.pricing?.enabled && customAccess.canBuild
+                                ? [customPriceOption('Pricing templates')]
+                                : []),
+                              ...(item.customTemplate
+                                ? [
+                                    {
+                                      value: item.customTemplate.id,
+                                      label: `${item.customTemplate.name} — Custom price`,
+                                      group: 'Pricing templates',
+                                    },
+                                  ]
+                                : []),
                               ...(working.pricing?.enabled
                                 ? working.pricing.templates
                                     .filter((t) => !t.archived)
@@ -978,6 +1030,8 @@ export default function CheckoutEditor({
                                 })),
                             ]}
                             onChange={(next) => {
+                              if (next === CUSTOM_PRICE) return setCustomFor(item.id);
+                              if (next === item.customTemplate?.id) return;
                               const chosenTemplate = working.pricing?.templates.find((t) => t.id === next);
                               // Templates and shelf items fill in their name as the description; staff can
                               // change it. A filled-in name follows the item when another is chosen.
@@ -994,6 +1048,7 @@ export default function CheckoutEditor({
                                         ...line,
                                         serviceId: next,
                                         ...workflowLine(next),
+                                        customTemplate: undefined,
                                         templateSnapshot: undefined,
                                         templateInputs: chosenTemplate
                                           ? templateDefaults(chosenTemplate)
@@ -1073,6 +1128,20 @@ export default function CheckoutEditor({
                               }
                             />
                           </label>
+                        )}
+                        {item.customTemplate && (
+                          <CustomPriceLine
+                            template={item.customTemplate}
+                            onEdit={() => setCustomFor(item.id)}
+                          />
+                        )}
+                        {customFor === item.id && (
+                          <CustomPriceDialog
+                            ledger={working}
+                            editing={item.customTemplate}
+                            onUse={(t) => useCustom(item.id, t)}
+                            onClose={() => setCustomFor(null)}
+                          />
                         )}
                         {template && (
                           <TemplateInputs
