@@ -179,7 +179,12 @@ try {
   const partnerCount = page.getByRole('region', { name: 'Partner stock' });
   await partnerCount.getByLabel('Counted Book customer: Jotters').fill('48');
   await partnerCount.getByRole('button', { name: 'Save partner counts (1)' }).click();
-  await page.getByText('1 partner item counted.').waitFor();
+  try {
+    await partnerCount.getByRole('cell', { name: '48', exact: true }).waitFor();
+  } catch (cause) {
+    const alerts = await page.locator('[role=alert], [role=status]').allInnerTexts();
+    throw Error(`Partner count not saved: ${alerts.join(' | ')}`, { cause });
+  }
 
   assert.deepEqual(errors, []);
   console.log('Price lists and partners passed');
