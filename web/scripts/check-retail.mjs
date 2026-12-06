@@ -51,9 +51,9 @@ try {
   assert.match(await page.locator('table').innerText(), /Blue pen[\s\S]*10/);
 
   // Sell it: no deadline field, description filled in, Collected straight away.
-  await nav('Point of Service');
+  await nav('Counter');
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
-  d = page.getByRole('dialog', { name: 'New checkout' });
+  d = page.getByRole('dialog', { name: 'Add job' });
   await d.getByRole('button', { name: 'Add new customer', exact: true }).click();
   const cd = page.getByRole('dialog', { name: 'Add customer' });
   await cd.getByLabel('Full name').fill('Walk-in');
@@ -75,7 +75,7 @@ try {
   assert.match(await page.locator('table').innerText(), /Blue pen[\s\S]*\b7\b/);
 
   // Quick sale: tap the product twice, hold the cart and resume it, then take ₦2,000 and give ₦1,000 change.
-  await nav('Point of Service');
+  await nav('Counter');
   await page.getByRole('button', { name: 'Quick sale', exact: true }).click();
   d = page.getByRole('dialog', { name: 'Quick sale' });
   const items = () => d.getByRole('group', { name: 'Items' }).getByRole('button', { name: /Blue pen/ });
@@ -197,9 +197,9 @@ try {
   await menu.getByRole('button', { name: 'Orders', exact: true }).waitFor();
   for (const name of ['Products', 'Stock items'])
     await menu.getByRole('button', { name, exact: true }).waitFor();
-  await nav('Point of Service');
+  await nav('Counter');
   await page.getByRole('button', { name: 'Add order', exact: true }).click();
-  d = page.getByRole('dialog', { name: 'New checkout' });
+  d = page.getByRole('dialog', { name: 'Add order' });
   await d.getByRole('heading', { name: 'Orders in this checkout' }).waitFor();
   assert.match(await d.innerText(), /Order description/);
   assert.doesNotMatch(await d.innerText(), /\bjobs?\b/i, 'checkout says order, not job');

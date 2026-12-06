@@ -43,6 +43,8 @@ const presetTerms = (name) => {
   return { preset: name, ...words, stages: { ...stages } };
 };
 export const termDefaults = () => presetTerms('print');
+/** The word set that goes with a business type (Business settings → Business type). */
+export const wordsForType = (type) => (type === 'retail' ? 'retail' : type === 'print' ? 'print' : 'mixed');
 
 /** Business words from settings: { preset, job, jobs, service, services, material, materials, stages }. */
 export function validateTerms(input) {
@@ -102,10 +104,11 @@ export const stageName = (stage, terms) => terms?.stages?.[stage] ?? stage;
 /** Menu and page names: only pages named after jobs, services or materials change. */
 const renamedPages = ['Jobs', 'Services', 'Materials', 'Material Waste'];
 /** Pages shown under another name (the stored page name stays, so page access settings keep working). */
-const shownAs = { 'Edit Products': 'Products' };
+const shownAs = { 'Edit Products': 'Products', 'Point of Service': 'Counter' };
 export const pageName = (page, terms) => {
   if (renamedPages.includes(page)) return renameTerms(page, terms);
   const shown = shownAs[page];
   // Never two menu entries with one name: when Services is already called Products, keep "Edit Products".
-  return shown && renameTerms('Services', terms) !== shown ? shown : page;
+  if (page === 'Edit Products') return renameTerms('Services', terms) !== shown ? shown : page;
+  return shown ?? page;
 };

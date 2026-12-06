@@ -269,7 +269,7 @@ try {
     });
     // Start checkout carries the priced line; checkout shows only the variables and the price.
     await c.getByRole('button', { name: 'Start checkout', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'New checkout' });
+    d = page.getByRole('dialog', { name: 'Add job' });
     assert.equal(await d.getByLabel('Quantity', { exact: true }).inputValue(), '50');
     await d.getByText('₦17,500.00').first().waitFor();
     assert.equal(await d.getByRole('button', { name: 'Internal job & audit', exact: true }).count(), 0);
@@ -473,9 +473,9 @@ try {
         .count(),
       0,
     );
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'New checkout' });
+    d = page.getByRole('dialog', { name: 'Add job' });
     assert.equal((await pickOptions(d, 'Service')).filter((t) => t.includes('Books — Template')).length, 0);
     await d.getByRole('button', { name: 'Close', exact: true }).click();
     assert.deepEqual(errors, []);

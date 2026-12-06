@@ -192,7 +192,7 @@ try {
       await shot('01-menu-open', false);
       await page
         .getByRole('navigation', { name: 'Main' })
-        .getByRole('button', { name: 'Point of Service', exact: true })
+        .getByRole('button', { name: 'Counter', exact: true })
         .click();
       await delay(400);
     }
@@ -301,11 +301,11 @@ try {
         await closeDialogs();
       }
     };
-    await dialog('Point of Service', 'Add job', 'new-checkout');
-    await dialog('Point of Service', 'Quick sale', 'quick-sale');
+    await dialog('Counter', 'Add job', 'new-checkout');
+    await dialog('Counter', 'Quick sale', 'quick-sale');
     // The allocation heading and the terms just above it (they once overlapped).
     try {
-      await nav('Point of Service');
+      await nav('Counter');
       await page.getByRole('button', { name: 'Add job', exact: true }).first().click();
       const c = page.getByRole('dialog').first();
       await c.locator('summary', { hasText: 'Terms' }).click();
@@ -320,7 +320,7 @@ try {
       await closeDialogs();
     }
     try {
-      await nav('Point of Service');
+      await nav('Counter');
       await page.getByRole('button', { name: 'Quick sale', exact: true }).click();
       const q = page.getByRole('dialog', { name: 'Quick sale' });
       await q.locator('.pos-tile').first().click();
@@ -354,7 +354,7 @@ try {
       failures.push(`${mode} quick sale discount: ${e.message.split('\n')[0]}`);
       await closeDialogs();
     }
-    await dialog('Point of Service', 'Receive payment', 'receive-payment');
+    await dialog('Counter', 'Receive payment', 'receive-payment');
     await dialog('Quotations', 'New quotation', 'new-quotation');
     await dialog('Expenses', 'Add expense', 'add-expense');
     await dialog('Customers', 'Add customer', 'add-customer');
@@ -421,9 +421,9 @@ try {
       await d.screenshot({ path: `${out}/${mode}-89-service-material-choice.png` });
       await d.getByRole('button', { name: /Save service/ }).click();
       await d.waitFor({ state: 'detached' });
-      await nav('Point of Service');
+      await nav('Counter');
       await page.getByRole('button', { name: 'Add job', exact: true }).click();
-      const c = page.getByRole('dialog', { name: 'New checkout' });
+      const c = page.getByRole('dialog', { name: 'Add job' });
       const line = c.locator('.cart-line').first();
       await pick(line, 'Service', { text: 'Lamination' });
       await line.getByLabel('Quantity', { exact: true }).fill('100');
@@ -531,7 +531,7 @@ try {
     }
     // Help: the panel from a page's ? button, and from the menu.
     try {
-      await nav('Point of Service');
+      await nav('Counter');
       await page.getByRole('button', { name: /^Help with / }).click();
       await page.getByRole('dialog', { name: 'Help' }).waitFor();
       await shot('95-help-page-topic', false);
@@ -559,7 +559,7 @@ try {
       await fieldHeights('Add product variants');
       await d.getByRole('button', { name: /Save product/ }).click();
       await d.waitFor({ state: 'detached' });
-      await nav('Point of Service');
+      await nav('Counter');
       await page.getByRole('button', { name: 'Quick sale', exact: true }).click();
       const q = page.getByRole('dialog', { name: 'Quick sale' });
       await q.getByRole('button', { name: /^Envelope,/ }).click();
@@ -614,9 +614,10 @@ try {
         .locator('fieldset.stage-hours')
         .last()
         .screenshot({ path: `${out}/${mode}-88-workflow-closed.png` });
-      await nav('Point of Service');
+      await nav('Counter');
       await page.getByRole('button', { name: 'Add job', exact: true }).first().click();
       const c = page.getByRole('dialog').first();
+      await c.locator('.line-more > summary').first().click();
       await c.getByRole('button', { name: 'Edit steps', exact: true }).first().click();
       await page
         .getByRole('dialog')

@@ -40,7 +40,8 @@ test('Words: interface text is renamed with matching capitals; other words are l
   assert.equal(stageName('Printing', retail), 'Printing');
   assert.equal(pageName('Jobs', retail), 'Orders');
   assert.equal(pageName('Material Waste', retail), 'Stock item Waste');
-  assert.equal(pageName('Point of Service', retail), 'Point of Service');
+  assert.equal(pageName('Point of Service', retail), 'Counter');
+  assert.equal(pageName('Point of Service', termDefaults()), 'Counter');
 });
 
 const shop = () => {

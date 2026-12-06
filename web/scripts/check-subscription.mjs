@@ -81,7 +81,12 @@ try {
       } else if (path.endsWith('/my_subscription')) result = subscription;
       else if (path.endsWith('/get_notices')) result = [];
       else if (path.endsWith('/my_pin')) result = null;
-      else if (path.endsWith('/my_page_limits') || path.endsWith('/customer_phone_elsewhere')) result = null;
+      else if (
+        path.endsWith('/my_page_limits') ||
+        path.endsWith('/customer_phone_elsewhere') ||
+        path.endsWith('/list_correction_requests')
+      )
+        result = null;
       else if (path.endsWith('/report_device')) result = report;
       else if (path.endsWith('/ack_device_sign_out')) result = null;
       else throw Error('Unexpected request: ' + path);
@@ -123,7 +128,7 @@ try {
     await page.getByText('Some pages are turned off until it is renewed.', { exact: false }).waitFor();
     await page.getByText('Call 0800 to renew.', { exact: false }).first().waitFor();
     const nav = page.getByRole('navigation', { name: 'Main' });
-    await nav.getByRole('button', { name: 'Point of Service', exact: true }).waitFor();
+    await nav.getByRole('button', { name: 'Counter', exact: true }).waitFor();
     assert.equal(await nav.getByRole('button', { name: 'Reports', exact: true }).count(), 0);
     for (let i = 0; i < 50 && !problems.length; i++) await delay(100);
     assert.equal(problems[0].p_shop, shop);

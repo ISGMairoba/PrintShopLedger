@@ -246,7 +246,7 @@ try {
     );
     await page.goto(base);
     const trial = page.getByRole('button', { name: 'Explore demo' });
-    await trial.or(page.getByRole('heading', { name: 'Point of Service', exact: true })).waitFor();
+    await trial.or(page.getByRole('heading', { name: 'Counter', exact: true })).waitFor();
     if (await trial.isVisible()) await trial.click();
     await nav('Jobs');
     if (mobile) await page.getByRole('button', { name: 'More', exact: true }).first().click();

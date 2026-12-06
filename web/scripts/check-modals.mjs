@@ -201,7 +201,7 @@ try {
     .getByRole('button', { name: 'Jobs', exact: true })
     .click();
   await page.getByRole('button', { name: 'New job', exact: true }).click();
-  dialog = page.getByRole('dialog', { name: 'New checkout' });
+  dialog = page.getByRole('dialog', { name: 'Add job' });
   await dialog.getByRole('combobox', { name: 'Customer name or phone' }).fill('Alpha');
   await dialog.getByRole('listbox', { name: 'Customer suggestions' }).getByRole('option').first().click();
   await pick(dialog, 'Service', { index: 0 });

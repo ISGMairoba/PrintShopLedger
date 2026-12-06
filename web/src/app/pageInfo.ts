@@ -58,7 +58,7 @@ export const pageDescriptions: Record<Page, string> = {
   Materials: 'Manage materials, quantities and pricing requirements.',
   'Stock History': 'Review every material change and stock adjustment.',
   Services: 'Define services, their base materials and prices.',
-  'Point of Service': workAndPayments,
+  'Point of Service': 'Take new jobs, receive payments and hand over finished work.',
   Quotations: 'Price work for customers, send quotations and turn accepted ones into jobs.',
   'Payment Reminders': 'See who owes money, oldest first, and send a friendly reminder with their statement.',
   Jobs: workAndPayments,

@@ -69,9 +69,9 @@ try {
     await settingsSection(page, 'Jobs & payments');
     await page.getByLabel('Job description entry').selectOption('optional');
     await page.getByRole('button', { name: 'Save job and payment settings', exact: true }).click();
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    let d = page.getByRole('dialog', { name: 'New checkout' });
+    let d = page.getByRole('dialog', { name: 'Add job' });
     await d.getByRole('button', { name: 'Add new customer', exact: true }).click();
     const cd = page.getByRole('dialog', { name: 'Add customer' });
     await cd.getByLabel('Full name').fill('Batch customer');
@@ -169,13 +169,13 @@ try {
     await page.getByRole('button', { name: 'Save job and payment settings', exact: true }).click();
     await page.reload();
     await page.getByRole('button', { name: 'Explore demo', exact: true }).click();
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
     await nav('Business Settings');
     await settingsSection(page, 'Jobs & payments');
     assert.equal(await page.getByLabel('Job description entry').inputValue(), 'hidden');
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'New checkout' });
+    d = page.getByRole('dialog', { name: 'Add job' });
     assert.equal(await d.getByLabel('Job description', { exact: true }).count(), 0);
     await d.getByRole('button', { name: 'Close', exact: true }).click();
     await nav('Quotations');

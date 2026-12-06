@@ -91,7 +91,12 @@ try {
       else if (path.endsWith('/my_subscription')) result = { state: 'none' };
       else if (path.endsWith('/get_notices')) result = [];
       else if (path.endsWith('/my_pin')) result = null;
-      else if (path.endsWith('/my_page_limits') || path.endsWith('/customer_phone_elsewhere')) result = null;
+      else if (
+        path.endsWith('/my_page_limits') ||
+        path.endsWith('/customer_phone_elsewhere') ||
+        path.endsWith('/list_correction_requests')
+      )
+        result = null;
       else if (path.endsWith('/report_device') || path.endsWith('/ack_device_sign_out'))
         result = { signOut: false };
       else if (/\/get_ledger(_changes)?$/.test(path)) result = emptyLedger();
@@ -142,12 +147,12 @@ try {
     await page.getByLabel('Business email', { exact: true }).fill('owner@example.invalid');
     await page.getByLabel('Business password', { exact: true }).fill('example-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.locator('main header h1').waitFor();
     // The workspace request can finish just after the page appears; wait for it, then check once.
     for (let i = 0; i < 50 && created === 0; i++) await delay(100);
     assert.equal(created, 1, 'Verified signup creates exactly one workspace');
     await page.reload();
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.locator('main header h1').waitFor();
     assert.equal(created, 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.goto('http://127.0.0.1:4182/#developer_activation=' + 'a'.repeat(64));

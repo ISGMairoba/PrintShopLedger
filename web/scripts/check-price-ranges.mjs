@@ -101,9 +101,9 @@ try {
     await d.getByRole('button', { name: 'Save service', exact: true }).click();
     await d.waitFor({ state: 'detached' });
 
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'New checkout' });
+    d = page.getByRole('dialog', { name: 'Add job' });
     let line = d.locator('.cart-line').first();
     await pick(line, 'Service', { text: 'Binding' });
     if (await line.getByLabel('Job description').count())

@@ -5115,3 +5115,189 @@ label .customer-elsewhere > small {
   gap: 4px 12px;
   margin-top: 6px;
 }
+
+/* View menu: a dot on the button while one of its views is switched on. */
+.menu-active-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+}
+/* A single view switch outside the View menu keeps its words. */
+.toolbar-actions > .view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Main menu groups: each heading folds its group open and shut. */
+.nav-section {
+  display: grid;
+  gap: 2px;
+}
+.nav-section > div {
+  display: grid;
+  gap: 2px;
+}
+.nav-section > div[hidden] {
+  display: none;
+}
+.nav-section + .nav-section {
+  margin-top: 6px;
+}
+.nav-section-settings {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.sidebar-menu nav button.nav-group-toggle,
+nav button.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 8px 0 2px;
+  padding: 4px 12px;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--surface-subtle);
+}
+nav button.nav-group-toggle span {
+  font-size: inherit;
+}
+nav button.nav-group-toggle > span:first-child {
+  flex: 1;
+  text-align: left;
+}
+nav button.nav-group-toggle:disabled {
+  opacity: 1;
+  cursor: default;
+}
+nav button.nav-group-toggle:disabled .nav-group-arrow {
+  visibility: hidden;
+}
+[data-theme] nav button.nav-group-toggle:hover:not(:disabled) {
+  background: transparent;
+  color: var(--control-ink);
+}
+.nav-section:first-child > .nav-group-toggle {
+  margin-top: 0;
+}
+.nav-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand-accent, var(--brand-primary));
+}
+nav .nav-count {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--brand-accent, var(--brand-primary));
+  color: var(--brand-on-primary, #fff);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* Phones: the bar along the bottom (three pages and Menu). Hidden while a window is open, while
+   the keyboard is up (Sidebar), and on the Quick sale screen, which has its own cart bar there. */
+.phone-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 0;
+  padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 -6px 18px #0001;
+}
+.phone-bar button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.phone-bar button span {
+  font-size: 11px;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone-bar button .phone-bar-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+.app:has(> .phone-bar) > main {
+  padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+.phone-bar[hidden],
+body:has(dialog[open]) .phone-bar,
+body:has(.pos-screen) .phone-bar {
+  display: none;
+}
+@media print {
+  .phone-bar {
+    display: none;
+  }
+}
+
+/* Checkout: order details for the whole order, and each job's extra fields folded under More options. */
+.order-details,
+.line-more {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 10px);
+  padding: 8px 12px;
+}
+.order-details > summary,
+.line-more > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 32px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.order-details > summary .muted {
+  font-weight: 400;
+  font-size: 13px;
+}
+.order-details[open] > summary,
+.line-more[open] > summary {
+  margin-bottom: 8px;
+}
+.line-more .badge.line-own {
+  font-weight: 500;
+  font-size: 12px;
+}
+.line-more label > .text-button,
+.order-details label > .text-button {
+  justify-self: start;
+  font-size: 13px;
+}

@@ -1,6 +1,6 @@
 import { MenuToggle } from './ToolbarActions';
 
-/** Job list view switches, as separate items for a toolbar's More menu. */
+/** Job list view switches for a toolbar: Audit view and Group by checkout go in its View menu; Select stays an icon button. */
 export default function jobViewItems({
   showBatch = true,
   audit,
@@ -27,7 +27,7 @@ export default function jobViewItems({
           <MenuToggle key="group" pressed={grouped} icon="jobs" onClick={onGroup}>
             Group by checkout
           </MenuToggle>,
-          <MenuToggle key="select" pressed={selecting} icon="complete" onClick={onSelect}>
+          <MenuToggle key="select" pinned pressed={selecting} icon="complete" onClick={onSelect}>
             Select
           </MenuToggle>,
         ]

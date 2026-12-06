@@ -37,7 +37,7 @@ import {
 } from './business-branding.mjs';
 import type { Branding } from './useBusinessBranding';
 import type { Service } from './types';
-import { termPresets } from './terms.mjs';
+import { termPresets, wordsForType } from './terms.mjs';
 import { businessTypes, featureOn, optionalFeatures, typeFeatures } from './business-type.mjs';
 import { BELOW_MINIMUM, PRICE_LISTS, listIdFor } from './price-lists.mjs';
 import { useWords } from './Words';
@@ -116,7 +116,7 @@ export default function BusinessSettingsPage({
   /** The business's staff, for Branches → Who works where (not available everywhere). */
   loadStaff?: () => Promise<BranchStaff[]>;
 }) {
-  const { w } = useWords();
+  const { w, page: pageLabel } = useWords();
   // Hide amounts at start: a choice for this device (screen-money.ts), saved at once.
   const [startHidden, setStartHidden] = useState(hiddenAtStart);
   // The payment methods sales offer (accounts' methods), for their order and defaults.
@@ -1790,7 +1790,7 @@ export default function BusinessSettingsPage({
                     [
                       ['dashboard', 'Dashboard'],
                       ['reports', 'Reports'],
-                      ['pointOfService', 'Point of Service'],
+                      ['pointOfService', 'Counter'],
                       ['mySales', 'My Sales'],
                       ['jobs', 'Jobs'],
                       ['payments', 'Payments'],
@@ -1904,8 +1904,8 @@ export default function BusinessSettingsPage({
                 </label>
                 <p>
                   When pages are taken away from someone (for a branch on the Users page, or for one person),
-                  the server also refuses that page's work from them: a person limited to Point of Service
-                  cannot record expenses or change stock by any other way. Default: on.
+                  the server also refuses that page's work from them: a person limited to the Counter cannot
+                  record expenses or change stock by any other way. Default: on.
                 </p>
                 <label>
                   Lock the app after
@@ -2149,6 +2149,13 @@ export default function BusinessSettingsPage({
                     onChange={(e) => {
                       field('businessType', e.target.value);
                       field('features', {});
+                      // The words follow the type (a retail shop says "orders" and "products"), unless
+                      // the business has written its own.
+                      if (draft.terms.preset !== 'custom') {
+                        const preset = wordsForType(e.target.value);
+                        const { label: _label, stages, ...words } = termPresets[preset];
+                        field('terms', { preset, ...words, stages: { ...stages } });
+                      }
                     }}
                   >
                     {businessTypes.map(([value, label]) => (
@@ -2160,9 +2167,10 @@ export default function BusinessSettingsPage({
                 </label>
                 <small>
                   Turn each part on or off in the Features tab. Changing the business type starts again from
-                  that type's parts.
+                  that type's parts, and switches the Words to that type's set unless you have written your
+                  own.
                 </small>
-                {sectionSave('Business type', ['businessType', 'features'])}
+                {sectionSave('Business type', ['businessType', 'features', 'terms'])}
               </fieldset>
               <fieldset hidden={tab !== 'Page access'} disabled={busy || !ready}>
                 <legend>Page access by rank</legend>
@@ -2186,7 +2194,7 @@ export default function BusinessSettingsPage({
                       {pages.map((page) => (
                         <tr key={page}>
                           <td>
-                            {w(page)}
+                            {pageLabel(page)}
                             {page === 'My Account' && <small>Always available</small>}
                             {minimumPageAccess(page) > 1 && <small>Admin and above</small>}
                           </td>

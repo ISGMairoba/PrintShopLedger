@@ -94,7 +94,7 @@ try {
         oldCopy,
       );
       await page.getByRole('button', { name: 'Explore demo' }).click();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
       await page
         .getByRole('navigation', { name: 'Main' })
         .getByRole('button', { name: 'Customers', exact: true })
@@ -109,7 +109,7 @@ try {
       await page.evaluate(() => localStorage.setItem('drill-break', 'local-trial|L|customers|0'));
       await page.reload();
       await page.getByRole('button', { name: 'Explore demo' }).click();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
       await page
         .getByText(/offline copy was damaged/)
         .first()
@@ -117,7 +117,7 @@ try {
       await page.evaluate(() => localStorage.removeItem('drill-break'));
       await page.reload();
       await page.getByRole('button', { name: 'Explore demo' }).click();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      await page.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
       assert.equal(
         await page.getByText(/offline copy was damaged/).count(),
         0,

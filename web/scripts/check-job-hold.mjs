@@ -60,9 +60,9 @@ try {
     await page.getByLabel('Job description entry').selectOption('optional');
     await page.getByLabel('Duration', { exact: true }).fill('3');
     await page.getByRole('button', { name: 'Save job and payment settings', exact: true }).click();
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'New checkout' });
+    d = page.getByRole('dialog', { name: 'Add job' });
     await d.getByRole('button', { name: 'Add new customer', exact: true }).click();
     const cd = page.getByRole('dialog', { name: 'Add customer' });
     await cd.getByLabel('Full name').fill('Hold customer');

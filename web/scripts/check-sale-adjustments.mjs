@@ -237,8 +237,8 @@ try {
         await page.getByLabel('Business email').fill(user.email);
         await page.getByLabel('Business password').fill('mock-password');
         await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-        await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
-        await page.getByRole('button', { name: 'Printing', exact: true }).waitFor();
+        // Owners and managers start on the Dashboard; the jobs are on the Counter.
+        await page.locator('main header h1').waitFor();
         const nav = async (name) => {
           if (mobile) {
             await page.evaluate(() => scrollTo(0, 0));
@@ -249,6 +249,8 @@ try {
             .getByRole('button', { name, exact: true })
             .click();
         };
+        await nav('Counter');
+        await page.getByRole('button', { name: 'Printing', exact: true }).waitFor();
         const dismiss = async () => {
           const popup = page.locator('.feedback-viewport button');
           if (await popup.count()) await popup.first().click();
@@ -305,7 +307,7 @@ try {
         );
         assert.match(await d.innerText(), /Sale cancelled/);
         await d.getByRole('button', { name: 'Close', exact: true }).click();
-        await nav('Point of Service');
+        await nav('Counter');
         await (await openMore(page)).getByRole('button', { name: 'Receipts', exact: true }).click();
         await page.getByRole('button', { name: 'Receipt', exact: true }).click();
         d = page.getByRole('dialog');
@@ -377,7 +379,7 @@ try {
         cloud = base();
         cloud.jobs = cloud.jobs.filter((j) => j.id === uuid(6));
         await page.reload();
-        await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+        await page.locator('main header h1').waitFor();
         await nav('Sale Adjustments');
         await page.getByLabel('Job to adjust').fill(uuid(6));
         await page.getByRole('option').first().click();
@@ -415,7 +417,7 @@ try {
         assert.equal(drawerSnapshot(cloud, actor.id).pos, 10000);
         assert.equal(cloud.checkouts[0].cashReceived, 20000);
         await dismiss();
-        await nav('Point of Service');
+        await nav('Counter');
         await (await openMore(page)).getByRole('button', { name: 'Receipts', exact: true }).click();
         await page.getByRole('button', { name: 'Receipt', exact: true }).click();
         d = page.getByRole('dialog');
@@ -453,7 +455,7 @@ try {
           createdAt: new Date(Date.now() - 9 * 86400000).toISOString(),
         });
         await page.reload();
-        await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+        await page.locator('main header h1').waitFor();
         await nav('Sale Adjustments');
         await page.getByLabel('Job to adjust').fill('Older job');
         assert.equal(await page.getByRole('option').count(), 0);
@@ -510,7 +512,7 @@ try {
         // A cashier asks for a correction on their own sale; nothing changes until it is approved.
         cashier = true;
         await page.reload();
-        await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+        await page.locator('main header h1').waitFor();
         await nav('My Sales');
         await page.getByLabel('Job to adjust').fill(uuid(6));
         await page.getByRole('listbox', { name: 'Recent jobs' }).getByRole('option').first().click();
@@ -529,7 +531,7 @@ try {
         await dismiss();
         cashier = false;
         await page.reload();
-        await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+        await page.locator('main header h1').waitFor();
         await nav('Sale Adjustments');
         await page.getByRole('button', { name: 'Review', exact: true }).click();
         d = page.getByRole('dialog', { name: 'Review correction request' });
@@ -542,7 +544,7 @@ try {
         await dismiss();
         cashier = true;
         await page.reload();
-        await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+        await page.locator('main header h1').waitFor();
         if (mobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
         assert.equal(
           await page
