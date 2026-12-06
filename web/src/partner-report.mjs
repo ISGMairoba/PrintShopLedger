@@ -88,7 +88,10 @@ export const partnerCollectRule = (ledger, job) => {
   return (ledger.partnerItems ?? []).find((p) => p.id === id)?.collectRule ?? 'together';
 };
 
-/** Partner jobs being collected in parts, with how many are collected ("200 of 300 collected"). */
+/**
+ * Partner jobs being collected in parts, with how many are collected ("200 of 300 collected").
+ * @returns {{ job: any, total: number, done: number, collected: number, ready: number }[]}
+ */
 export const collectingInParts = (ledger) =>
   (ledger.jobs ?? [])
     .filter((j) => j.partner?.itemId && !['Collected', 'Cancelled'].includes(j.productionStatus ?? 'Added'))
@@ -96,8 +99,18 @@ export const collectingInParts = (ledger) =>
     .filter((p) => p.collected > 0);
 
 /**
+ * @typedef {{ id: string, partner: string, item: string, status: string, price: number, sold: number,
+ *   sales: number, cost: number, known: boolean, profit: number, made: number, onHand: number,
+ *   agreed: number, unitCost: number | null, value: number | null, ageDays: number | null,
+ *   writtenOff: number, writtenOffValue: number | null, costAbove: boolean, low: boolean }} PartnerRow
+ */
+/**
  * Reports → Partners: each partner item's sales, cost and profit in the period, and its stock now
  * (held, value, age) with what was written off in the period.
+ * @returns {{ from: string, to: string, rows: PartnerRow[],
+ *   partners: { partner: string, items: number, sales: number, cost: number, profit: number,
+ *     value: number }[],
+ *   totals: { sales: number, cost: number, profit: number, value: number, writtenOffValue: number } }}
  */
 export function partnerReport(ledger, from, to, now = new Date()) {
   const inPeriod = (at) => {
