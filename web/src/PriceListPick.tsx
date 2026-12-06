@@ -18,12 +18,7 @@ export function PriceListPick({
   return (
     <label className="price-list-pick">
       Prices
-      <select
-        aria-label="Prices"
-        value={value}
-        disabled={!may}
-        onChange={(e) => onChange(e.target.value)}
-      >
+      <select aria-label="Prices" value={value} disabled={!may} onChange={(e) => onChange(e.target.value)}>
         <option value="">Retail</option>
         {lists.map((l) => (
           <option key={l.id} value={l.id}>
