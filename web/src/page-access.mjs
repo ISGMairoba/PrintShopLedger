@@ -55,7 +55,10 @@ export const menuLayout = [
       'Material Waste',
     ],
   },
-  { group: 'Settings', pages: ['Business Settings', 'Users', 'Print Settings', 'Conflict Inbox', 'My Account'] },
+  {
+    group: 'Settings',
+    pages: ['Business Settings', 'Users', 'Print Settings', 'Conflict Inbox', 'My Account'],
+  },
 ];
 /** Menu sections: each page's group heading. */
 export const pageGroups = menuLayout.map(({ group, pages: list }) => [group, list]);

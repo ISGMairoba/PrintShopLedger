@@ -103,9 +103,7 @@ export const videos = [
         say: 'Press Complete checkout. The receipt opens, ready to print or share.',
         do: async ({ page, tap }) =>
           tap(
-            page
-              .getByRole('dialog', { name: 'Add job' })
-              .getByRole('button', { name: 'Complete checkout' }),
+            page.getByRole('dialog', { name: 'Add job' }).getByRole('button', { name: 'Complete checkout' }),
           ),
         min: 4,
       },

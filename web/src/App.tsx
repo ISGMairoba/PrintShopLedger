@@ -3427,18 +3427,18 @@ export default function App() {
                             <>
                               {materialTabs}
                               <EditProductsPage
-                              key={scope}
-                              ledger={ledger}
-                              ready={ready}
-                              busy={busy || hasConflict}
-                              onEdit={(id) => setProductEdit(id)}
-                              actor={catalogueActor}
-                              onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
-                              onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
-                              businessName={businessName}
-                              canRecordPurchase={demo || allowed('Expenses')}
-                              onSaveExpense={saveCatalogue}
-                            />
+                                key={scope}
+                                ledger={ledger}
+                                ready={ready}
+                                busy={busy || hasConflict}
+                                onEdit={(id) => setProductEdit(id)}
+                                actor={catalogueActor}
+                                onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
+                                onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
+                                businessName={businessName}
+                                canRecordPurchase={demo || allowed('Expenses')}
+                                onSaveExpense={saveCatalogue}
+                              />
                             </>
                           ) : page === 'Pricing Templates' ? (
                             <PricingTemplatesPage

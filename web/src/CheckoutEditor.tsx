@@ -563,9 +563,7 @@ export default function CheckoutEditor({
       ? resumed.customerId
       : clash
         ? ''
-        : (walkIn?.id ??
-            initialCheckout?.customerId ??
-            (initialCustomer || fromQuotation?.customerId || '')),
+        : (walkIn?.id ?? initialCheckout?.customerId ?? (initialCustomer || fromQuotation?.customerId || '')),
   );
   const [query, setQuery] = useState(
     resumed
@@ -574,12 +572,12 @@ export default function CheckoutEditor({
         ? ''
         : walkIn
           ? WALK_IN_NAME
-        : (ledger.customers.find(
-            (c) => c.id === (initialCheckout?.customerId ?? (initialCustomer || fromQuotation?.customerId)),
-          )?.name ??
-          offlineCustomer.event?.data.name ??
-          fromQuotation?.customerName ??
-          ''),
+          : (ledger.customers.find(
+              (c) => c.id === (initialCheckout?.customerId ?? (initialCustomer || fromQuotation?.customerId)),
+            )?.name ??
+            offlineCustomer.event?.data.name ??
+            fromQuotation?.customerName ??
+            ''),
   );
   // The price list the sale is on (Wholesale…): the customer's own, unless someone allowed changed it.
   const [saleList, setSaleList] = useState<string>(() => {
@@ -1170,7 +1168,9 @@ export default function CheckoutEditor({
                   </span>
                 </summary>
                 <p className="muted">
-                  {w('Set once for the whole order. Each job follows these unless you give it its own under More options.')}
+                  {w(
+                    'Set once for the whole order. Each job follows these unless you give it its own under More options.',
+                  )}
                 </p>
                 <div className="form-grid">
                   <label>
@@ -1530,7 +1530,8 @@ export default function CheckoutEditor({
                                   />
                                   <small>
                                     {item.dueAt ? 'Clear it for no deadline. ' : 'No deadline. '}
-                                    Business default: {durationLabel(jobSettings.defaultDuration).toLowerCase()}.
+                                    Business default:{' '}
+                                    {durationLabel(jobSettings.defaultDuration).toLowerCase()}.
                                   </small>
                                   {follow('dueAt')}
                                 </label>
@@ -1545,67 +1546,69 @@ export default function CheckoutEditor({
                                     onChange={(next, vendors) =>
                                       setLines((items) =>
                                         items.map((l) =>
-                                          l.id === item.id ? { ...l, assignTo: next, assignVendors: vendors } : l,
+                                          l.id === item.id
+                                            ? { ...l, assignTo: next, assignVendors: vendors }
+                                            : l,
                                         ),
                                       )
                                     }
                                   />
                                 )}
                             </div>
-                          {!service?.shelfItem && (
-                            <div className="job-steps">
-                              <span>
-                                {w('Steps')}:{' '}
-                                {(item.steps
-                                  ? stepsWorkflow(item.steps).stages
-                                  : (item.workflow ?? options.jobStages)
-                                )
-                                  .map((s) => stage(s))
-                                  .join(' → ')}
-                              </span>
-                              {canChooseWorkflow && (
-                                <button
-                                  type="button"
-                                  className="text-button"
-                                  data-opens-dialog
-                                  onClick={() => setStepsFor(item.id)}
-                                >
-                                  <Icon name="edit" /> Edit steps
-                                </button>
-                              )}
-                              {canChooseWorkflow && stepsFor === item.id && (
-                                <StepsDialog
-                                  title={`${w('Job')} ${index + 1} steps`}
-                                  steps={
-                                    item.steps ??
-                                    stagesToSteps(item.workflow ?? options.jobStages, item.stageHours)
-                                  }
-                                  copyFrom={options.workflows ?? []}
-                                  onSave={(steps) =>
-                                    setLines((items) =>
-                                      items.map((l) => (l.id === item.id ? { ...l, steps } : l)),
-                                    )
-                                  }
-                                  onClose={() => setStepsFor(null)}
-                                />
-                              )}
-                            </div>
-                          )}
-                          {(discountPolicy.maxPercent > 0 || item.discountDraft?.kind) && (
-                            <DiscountFields
-                              label={w('Job discount')}
-                              value={item.discountDraft ?? noDiscount()}
-                              allowFlat={discountPolicy.canFlat}
-                              maxPercent={discountPolicy.maxPercent}
-                              onChange={(value) =>
-                                setLines((items) =>
-                                  items.map((line) =>
-                                    line.id === item.id ? { ...line, discountDraft: value } : line,
-                                  ),
-                                )
-                              }
-                            />
-                          )}
+                            {!service?.shelfItem && (
+                              <div className="job-steps">
+                                <span>
+                                  {w('Steps')}:{' '}
+                                  {(item.steps
+                                    ? stepsWorkflow(item.steps).stages
+                                    : (item.workflow ?? options.jobStages)
+                                  )
+                                    .map((s) => stage(s))
+                                    .join(' → ')}
+                                </span>
+                                {canChooseWorkflow && (
+                                  <button
+                                    type="button"
+                                    className="text-button"
+                                    data-opens-dialog
+                                    onClick={() => setStepsFor(item.id)}
+                                  >
+                                    <Icon name="edit" /> Edit steps
+                                  </button>
+                                )}
+                                {canChooseWorkflow && stepsFor === item.id && (
+                                  <StepsDialog
+                                    title={`${w('Job')} ${index + 1} steps`}
+                                    steps={
+                                      item.steps ??
+                                      stagesToSteps(item.workflow ?? options.jobStages, item.stageHours)
+                                    }
+                                    copyFrom={options.workflows ?? []}
+                                    onSave={(steps) =>
+                                      setLines((items) =>
+                                        items.map((l) => (l.id === item.id ? { ...l, steps } : l)),
+                                      )
+                                    }
+                                    onClose={() => setStepsFor(null)}
+                                  />
+                                )}
+                              </div>
+                            )}
+                            {(discountPolicy.maxPercent > 0 || item.discountDraft?.kind) && (
+                              <DiscountFields
+                                label={w('Job discount')}
+                                value={item.discountDraft ?? noDiscount()}
+                                allowFlat={discountPolicy.canFlat}
+                                maxPercent={discountPolicy.maxPercent}
+                                onChange={(value) =>
+                                  setLines((items) =>
+                                    items.map((line) =>
+                                      line.id === item.id ? { ...line, discountDraft: value } : line,
+                                    ),
+                                  )
+                                }
+                              />
+                            )}
                           </details>
                         );
                       })()}

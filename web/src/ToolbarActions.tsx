@@ -59,8 +59,7 @@ export function MoreMenu({
         onClick={() => setOpen((value) => !value)}
       >
         {label}
-        {active && <span className="menu-active-dot" aria-hidden="true" />}{' '}
-        <span aria-hidden="true">▾</span>
+        {active && <span className="menu-active-dot" aria-hidden="true" />} <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <div

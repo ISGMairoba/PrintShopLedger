@@ -1904,8 +1904,8 @@ export default function BusinessSettingsPage({
                 </label>
                 <p>
                   When pages are taken away from someone (for a branch on the Users page, or for one person),
-                  the server also refuses that page's work from them: a person limited to the Counter
-                  cannot record expenses or change stock by any other way. Default: on.
+                  the server also refuses that page's work from them: a person limited to the Counter cannot
+                  record expenses or change stock by any other way. Default: on.
                 </p>
                 <label>
                   Lock the app after
@@ -2167,7 +2167,8 @@ export default function BusinessSettingsPage({
                 </label>
                 <small>
                   Turn each part on or off in the Features tab. Changing the business type starts again from
-                  that type's parts, and switches the Words to that type's set unless you have written your own.
+                  that type's parts, and switches the Words to that type's set unless you have written your
+                  own.
                 </small>
                 {sectionSave('Business type', ['businessType', 'features', 'terms'])}
               </fieldset>
