@@ -5211,7 +5211,7 @@ nav .nav-count {
 }
 
 /* Phones: the bar along the bottom (three pages and Menu). Hidden while a window is open, while
-   typing (the keyboard is up), and on the Quick sale screen, which has its own cart bar there. */
+   the keyboard is up (Sidebar), and on the Quick sale screen, which has its own cart bar there. */
 .phone-bar {
   position: fixed;
   left: 0;
@@ -5255,9 +5255,9 @@ nav .nav-count {
 .app:has(> .phone-bar) > main {
   padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
 }
+.phone-bar[hidden],
 body:has(dialog[open]) .phone-bar,
-body:has(.pos-screen) .phone-bar,
-body:has(:is(input:not([type="checkbox"], [type="radio"]), textarea):focus) .phone-bar {
+body:has(.pos-screen) .phone-bar {
   display: none;
 }
 @media print {

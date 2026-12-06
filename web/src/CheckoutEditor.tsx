@@ -1186,16 +1186,6 @@ export default function CheckoutEditor({
                     />
                   </label>
                   <label>
-                    Source details
-                    <input
-                      aria-label="Order source details"
-                      maxLength={200}
-                      placeholder="Optional sender, device or reference"
-                      value={orderFields.sourceNote}
-                      onChange={(e) => setOrderField('sourceNote', e.target.value)}
-                    />
-                  </label>
-                  <label>
                     Deadline
                     <input
                       type="datetime-local"
@@ -1207,6 +1197,16 @@ export default function CheckoutEditor({
                       {orderFields.dueAt ? 'Clear it for no deadline. ' : 'No deadline. '}
                       Business default: {durationLabel(jobSettings.defaultDuration).toLowerCase()}.
                     </small>
+                  </label>
+                  <label>
+                    Source details
+                    <input
+                      aria-label="Order source details"
+                      maxLength={200}
+                      placeholder="Optional sender, device or reference"
+                      value={orderFields.sourceNote}
+                      onChange={(e) => setOrderField('sourceNote', e.target.value)}
+                    />
                   </label>
                 </div>
               </details>

@@ -642,6 +642,8 @@ try {
   await dialog.waitFor({ state: 'detached' });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.locator('.sidebar-user').getByText('Amina Updated', { exact: true }).waitFor();
+  // Amina opens on her own first page; her sales are on My Sales.
+  await page.getByRole('button', { name: 'My Sales', exact: true }).click();
   await page.locator('tbody tr').filter({ hasText: 'Cashier only' }).waitFor();
   assert.equal(await page.getByText('Manager print', { exact: true }).count(), 0);
   assert.equal(serverLedger.drawerClosings.length, 1);

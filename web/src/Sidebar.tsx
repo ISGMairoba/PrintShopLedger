@@ -38,6 +38,16 @@ export default function Sidebar({
     scrollTimer.current = setTimeout(() => setScrolling(false), 1200);
   };
   const { visible, barRef, reveal } = useAutoHideBar(mobile, open);
+  // The phone keyboard is up when the visible part of the page is much shorter than the window: the
+  // bottom bar steps aside then (and comes back with the keyboard's going), so it never covers a field.
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!mobile || !view) return;
+    const check = () => setKeyboard(window.innerHeight - view.height > 150);
+    view.addEventListener('resize', check);
+    return () => view.removeEventListener('resize', check);
+  }, [mobile]);
   useEffect(() => {
     if (!mobile) setOpen(false);
   }, [mobile]);
@@ -98,7 +108,7 @@ export default function Sidebar({
       )}
       {phoneBar && (
         <>
-          <nav className="phone-bar" aria-label="Shortcuts">
+          <nav className="phone-bar" aria-label="Shortcuts" hidden={keyboard}>
             {phoneBar}
             <button
               type="button"

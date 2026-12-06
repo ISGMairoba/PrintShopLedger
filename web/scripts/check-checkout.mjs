@@ -75,12 +75,12 @@ try {
         payment = [...el.querySelectorAll('h3')].find((h) => h.textContent === 'Payment'),
         cash = el.querySelector('.currency-input');
       return (
+        !!(customer.compareDocumentPosition(jobs) & Node.DOCUMENT_POSITION_FOLLOWING) &&
         !!(jobs.compareDocumentPosition(payment) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-        !!(payment.compareDocumentPosition(customer) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-        !!(customer.compareDocumentPosition(cash) & Node.DOCUMENT_POSITION_FOLLOWING)
+        !!(payment.compareDocumentPosition(cash) & Node.DOCUMENT_POSITION_FOLLOWING)
       );
     }),
-    'Jobs precede payment; customer is first within payment',
+    'Customer first, then the jobs, then payment',
   );
   async function fillLine(index, quantity, description) {
     const line = d.locator('.cart-line').nth(index);

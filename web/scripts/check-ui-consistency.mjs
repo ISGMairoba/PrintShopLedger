@@ -127,10 +127,11 @@ try {
         await checkout.waitFor();
         // Received through, source details and deadline are set once for the whole order.
         await checkout.locator('.order-details > summary').click();
+        const received = await checkout.getByLabel('Order received through', { exact: true }).boundingBox();
         const source = await checkout.getByLabel('Order source details', { exact: true }).boundingBox();
         const deadline = await checkout.getByLabel('Order deadline', { exact: true }).boundingBox();
         if (!mobile)
-          assert.ok(Math.abs(source.y - deadline.y) <= 2, 'A deadline hint does not move its neighbour');
+          assert.ok(Math.abs(received.y - deadline.y) <= 2, 'A deadline hint does not move its neighbour');
         assert.equal(Math.round(source.height), 44, 'Shared control height');
         await page.screenshot({ path: `${out}/${engine.name()}-${theme}-${width}-checkout-fields.png` });
         await checkout.locator('.modal-body').evaluate((element) => {
