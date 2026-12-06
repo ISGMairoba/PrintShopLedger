@@ -465,7 +465,8 @@ function QuotationSummary({ quote }: { quote: Quotation }) {
           <span className={`badge ${badge[state]}`}>{stateLabels[state]}</span>
           {quote.status === 'converted' &&
             ` · ${w('Turned into a job')} ${quote.convertedAt ? date(quote.convertedAt) : ''}${quote.convertedByLabel ? ` by ${quote.convertedByLabel}` : ''}`}
-          {listsUsed(quote.lines).length > 0 && ` · Prices: ${listsUsed(quote.lines).map(listName).join(', ')}`}
+          {listsUsed(quote.lines).length > 0 &&
+            ` · Prices: ${listsUsed(quote.lines).map(listName).join(', ')}`}
         </small>
       </p>
       <div className="table-wrap">
