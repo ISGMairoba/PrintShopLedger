@@ -42,3 +42,6 @@ export const setHiddenAtStart = (on) => write(START_KEY, on);
 export const currency = (kobo) => (hidden ? MASK : plainCurrency(kobo));
 /** An amount in a message, document or file: never hidden. */
 export const documentCurrency = plainCurrency;
+/** Words with amounts in them (pack and range labels made for documents too), for the screen. */
+export const maskAmounts = (text) =>
+  hidden ? String(text ?? '').replace(/-?₦\s?[\d,]+(\.\d+)?/g, MASK) : String(text ?? '');

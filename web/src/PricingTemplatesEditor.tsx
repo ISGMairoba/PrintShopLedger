@@ -1,6 +1,7 @@
 import { currency } from './screen-money';
+import { activeLists } from './price-lists.mjs';
 import { ItemSteps } from './StepBuilder';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import Modal from './Modal';
 import Icon from './Icon';
 import { TemplateAudit } from './TemplateFields';
@@ -30,6 +31,7 @@ import type {
   Service,
   TemplateComputed,
   TemplateExpense,
+  TemplatePricing,
   TemplateVariable,
 } from './types';
 import { useWords } from './Words';
@@ -1364,6 +1366,44 @@ export default function TemplateEditor({
                 </select>
               </label>
             </div>
+            {activeLists().length > 0 && (
+              <div className="form-grid list-rates">
+                {activeLists().map((l) => {
+                  const r = p.listRates?.[l.id];
+                  const setRate = (patch: { rate?: string; floor?: string }) => {
+                    const next = { rate: String(r?.rate ?? ''), floor: String(r?.floor ?? ''), ...patch };
+                    const rates = { ...(p.listRates ?? {}) } as Record<string, unknown>;
+                    if (next.rate === '' && next.floor === '') delete rates[l.id];
+                    else rates[l.id] = next;
+                    change({ pricing: { ...p, listRates: rates as TemplatePricing['listRates'] } });
+                  };
+                  return (
+                    <Fragment key={l.id}>
+                      <label>
+                        {l.name} profit rate (%)
+                        <input
+                          inputMode="decimal"
+                          aria-label={`${l.name} profit rate (%)`}
+                          placeholder={`Default (${p.rate}%)`}
+                          value={r?.rate ?? ''}
+                          onChange={(e) => setRate({ rate: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        {l.name} minimum rate (%)
+                        <input
+                          inputMode="decimal"
+                          aria-label={`${l.name} minimum rate (%)`}
+                          placeholder="Same as its rate"
+                          value={r?.floor ?? ''}
+                          onChange={(e) => setRate({ floor: e.target.value })}
+                        />
+                      </label>
+                    </Fragment>
+                  );
+                })}
+              </div>
+            )}
             {Number(p.maxDiscount) > limit && !problem && (
               <p className="notice notice-warning" role="status">
                 With a {p.rate}% {p.method} and a {p.floor}% minimum, the deepest discount that keeps the

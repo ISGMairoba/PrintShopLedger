@@ -1,4 +1,5 @@
 import { TeamChips } from './TeamAssign';
+import { listName } from './price-lists.mjs';
 import { JobWorkRecords } from './TeamPage';
 import { jobBalanceFast } from './balances.mjs';
 import ExtraMaterials from './ExtraMaterials';
@@ -131,6 +132,13 @@ export default function JobDetails({
           ? ` · Last changed by ${job.modifiedByLabel || 'Not recorded'} on ${lagosTime(job.modifiedAt)}`
           : ''}
       </p>
+      {(job.priceList || job.lastSheet) && (
+        <p className="muted" data-job-extra>
+          {job.priceList ? `${listName(job.priceList)} prices` : ''}
+          {job.priceList && job.lastSheet ? ' · ' : ''}
+          {job.lastSheet ? `${job.productionStatus ?? 'Stage'} entered from job list ${job.lastSheet}` : ''}
+        </p>
+      )}
       {(job.discountAmount ?? 0) > 0 && (
         <p className="muted">
           Price {currency(job.grossAmount ?? job.amount)} · Discount −{currency(job.discountAmount ?? 0)}

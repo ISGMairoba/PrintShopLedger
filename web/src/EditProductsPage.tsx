@@ -1,6 +1,8 @@
 import { currency } from './screen-money';
 import ItemIcon from './ItemIcon';
 import ItemLookDialog from './ItemLookDialog';
+import ListPricesDialog from './ListPricesDialog';
+import { activeLists, listName } from './price-lists.mjs';
 import { useMemo, useState } from 'react';
 import Icon from './Icon';
 import ResponsiveTable from './ResponsiveTable';
@@ -57,6 +59,7 @@ export default function EditProductsPage({
   const [stock, setStock] = useState<{ material: Material; mode: 'add' | 'set' } | null>(null);
   const [splitting, setSplitting] = useState<Material | null>(null);
   const [look, setLook] = useState<Service | null>(null);
+  const [listsFor, setListsFor] = useState<Service | null>(null);
   const live = (m: Material) => ledger.materials.find((x) => x.id === m.id) ?? m;
   const { w } = useWords();
   const [adding, setAdding] = useState(false);
@@ -211,6 +214,21 @@ export default function EditProductsPage({
                               <Icon name="edit" /> Icon, code & tags
                             </button>
                           )}
+                          {onSaveMany && actor && activeLists().length > 0 && (
+                            <button
+                              className="text-button"
+                              disabled={busy}
+                              data-opens-dialog
+                              title={
+                                Object.keys(service.listPrices ?? {})
+                                  .map(listName)
+                                  .join(', ') || 'Retail only'
+                              }
+                              onClick={() => setListsFor(service)}
+                            >
+                              <Icon name="edit" /> Price lists
+                            </button>
+                          )}
                           {material && onSaveStock && actor && (
                             <>
                               <button
@@ -282,6 +300,16 @@ export default function EditProductsPage({
           busy={busy}
           onSave={onSaveMany}
           onClose={() => setLook(null)}
+        />
+      )}
+      {listsFor && onSaveMany && actor && (
+        <ListPricesDialog
+          key={listsFor.id}
+          service={ledger.services.find((x) => x.id === listsFor.id) ?? listsFor}
+          actor={actor}
+          busy={busy}
+          onSave={onSaveMany}
+          onClose={() => setListsFor(null)}
         />
       )}
       {splitting && onSaveStock && actor && (

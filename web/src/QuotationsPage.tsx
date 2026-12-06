@@ -1,5 +1,7 @@
 import { money } from './domain.mjs';
-import { currency, documentCurrency } from './screen-money';
+import { customerList, listName, listsUsed } from './price-lists.mjs';
+import { PriceListPick } from './PriceListPick';
+import { currency, documentCurrency, maskAmounts } from './screen-money';
 import { useMessages } from './MessagesContext';
 import DefaultTermsButton from './DefaultTermsButton';
 import TemplateDiscountWarning from './TemplateDiscountWarning';
@@ -463,6 +465,8 @@ function QuotationSummary({ quote }: { quote: Quotation }) {
           <span className={`badge ${badge[state]}`}>{stateLabels[state]}</span>
           {quote.status === 'converted' &&
             ` · ${w('Turned into a job')} ${quote.convertedAt ? date(quote.convertedAt) : ''}${quote.convertedByLabel ? ` by ${quote.convertedByLabel}` : ''}`}
+          {listsUsed(quote.lines).length > 0 &&
+            ` · Prices: ${listsUsed(quote.lines).map(listName).join(', ')}`}
         </small>
       </p>
       <div className="table-wrap">
@@ -581,6 +585,12 @@ function QuotationEditor({
   );
   const [error, setError] = useFeedbackMessage('error');
   const savedCustomer = customers.find((c) => customerLabel(c) === customerText) ?? null;
+  // The price list (Wholesale…): the customer's own, unless someone allowed changed it for them.
+  const [listPick, setListPick] = useState<{ customer: string; list: string } | null>(() => {
+    const list = quote?.lines.find((l) => l.priceList)?.priceList;
+    return quote ? { customer: customerText, list: list ?? '' } : null;
+  });
+  const saleList = listPick?.customer === customerText ? listPick.list : customerList(savedCustomer);
   const services = ledger.services.filter(
     (s) =>
       !s.archived &&
@@ -593,6 +603,7 @@ function QuotationEditor({
       return lineWithDescription(
         {
           ...l,
+          ...(saleList ? { priceList: saleList } : {}),
           ...(discount ? { discount } : {}),
           ...(priceText !== undefined ? { unitPrice: typedPrice(priceText) } : {}),
         },
@@ -613,7 +624,7 @@ function QuotationEditor({
       return { ok: null, error: cause instanceof Error ? cause.message : String(cause) };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, orderDiscount, ledger, discountPolicy, descriptionMode]);
+  }, [lines, orderDiscount, ledger, discountPolicy, descriptionMode, saleList]);
   // Custom (build a price): the item being priced.
   const customAccess = useCustomPrice();
   const [customFor, setCustomFor] = useState<string | null>(null);
@@ -696,6 +707,11 @@ function QuotationEditor({
               />
             </label>
           </div>
+          <PriceListPick
+            value={saleList}
+            customerList={customerList(savedCustomer)}
+            onChange={(list) => setListPick({ customer: customerText, list })}
+          />
           <h3>{w('Items')}</h3>
           {lines.map((item, index) => {
             const template =
@@ -757,7 +773,9 @@ function QuotationEditor({
                           value: s.id,
                           label: s.customPrice
                             ? `${s.description} — price entered at sale`
-                            : `${s.description} — ${currency(s.price)}${s.priceTiers?.length ? ` · ${tierList(s.price, s.priceTiers)}` : ''}`,
+                            : maskAmounts(
+                                `${s.description} — ${currency(s.price)}${s.priceTiers?.length ? ` · ${tierList(s.price, s.priceTiers)}` : ''}`,
+                              ),
                           group: ledger.pricing?.enabled ? w('Services') : undefined,
                         })),
                       ]}

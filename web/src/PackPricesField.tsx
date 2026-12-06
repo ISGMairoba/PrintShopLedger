@@ -1,5 +1,5 @@
 import { money } from './domain.mjs';
-import { currency } from './screen-money';
+import { currency, maskAmounts } from './screen-money';
 import CurrencyInput from './CurrencyInput';
 import Icon from './Icon';
 import { packSummary, packTotal, validPackPrices } from './pack-prices.mjs';
@@ -41,7 +41,9 @@ export default function PackPricesField({
     if (packs.length && unitPrice !== null) {
       const smallest = Math.min(...packs.map((p) => p.quantity));
       const q = smallest + 5;
-      example = `Example: ${q} ${unit}s = ${packSummary(unitPrice, packs, q)} = ${currency(packTotal(unitPrice, packs, q))}`;
+      example = maskAmounts(
+        `Example: ${q} ${unit}s = ${packSummary(unitPrice, packs, q)} = ${currency(packTotal(unitPrice, packs, q))}`,
+      );
     }
   } catch (cause) {
     example = cause instanceof Error ? cause.message : '';

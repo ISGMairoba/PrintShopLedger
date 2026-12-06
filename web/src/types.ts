@@ -3,6 +3,8 @@ export interface Customer {
   name: string;
   /** The name messages greet them by ({customer}); empty: their first name. */
   calledAs?: string;
+  /** Price list they buy on (price-lists.mjs; '' or missing = retail). */
+  priceList?: string;
   phone: string;
   address: string;
   creditLimit: number;
@@ -68,6 +70,8 @@ export type TemplatePricing = {
   floor: number;
   maxDiscount: number;
   rounding: number;
+  /** A profit rate per price list (Wholesale…): { list: { rate, floor } }. */
+  listRates?: Record<string, { rate: number; floor: number }>;
 };
 export type PricingTemplate = {
   id: string;
@@ -112,6 +116,8 @@ export type TemplateReference = {
 };
 export type TemplateSnapshot = {
   template: PricingTemplate;
+  /** The price list it was priced on (left out = retail). */
+  priceList?: string;
   inputs: Record<string, number>;
   references: TemplateReference[];
   outputs: { key: string; label: string; unit: string; value: string }[];
@@ -177,6 +183,10 @@ export type JobMaterialEvent = {
   };
 };
 export interface Job {
+  /** The price list it was sold on (left out = retail). */
+  priceList?: string;
+  /** Moved to its stage from a printed job list: that list's number. */
+  lastSheet?: string;
   dueHistory?: {
     id: string;
     from: string;
@@ -490,6 +500,8 @@ export interface Service {
   tags?: string[];
   /** Least that may be sold in one sale, in pieces (0 or missing: no minimum). */
   minQuantity?: number;
+  /** Prices on each price list (price-lists.mjs): none = sold at the retail price on that list. */
+  listPrices?: Record<string, ListPrice>;
   /** Branches that sell only chosen items and sell this one (branches.mjs soldAt). */
   soldAt?: string[];
   /** Put aside on this device: its branch does not sell it (branches.mjs chosenItemsLedger). */
@@ -644,7 +656,9 @@ export type FieldEvent = {
     code?: string;
     tags?: string[];
     minQuantity?: number;
+    listPrices?: Record<string, ListPrice>;
     calledAs?: string;
+    priceList?: string;
     modifiedBy: string;
     modifiedByLabel: string;
     modifiedAt: string;
@@ -680,6 +694,7 @@ export type JobHoldEvent = {
     modifiedAt: string;
   };
 };
+export type ListPrice = { price: number; tiers?: PriceTier[]; packs?: PackPrice[]; min?: number };
 export interface PriceTier {
   from: number;
   price: number;
@@ -835,6 +850,8 @@ export interface DrawerCommand {
   note: string;
 }
 export interface QuotationLine {
+  /** The price list it was priced on (left out = retail). */
+  priceList?: string;
   templateInputs?: Record<string, number | string>;
   templateSnapshot?: TemplateSnapshot;
   id: string;

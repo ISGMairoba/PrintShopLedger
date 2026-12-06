@@ -1,4 +1,5 @@
 import { resolveWatermark, logoPosition, documentHeaderHtml } from './document-logos.mjs';
+import { listName, listsUsed } from './price-lists.mjs';
 import { paymentName } from './business-options.mjs';
 import { partsLabel } from './checkout.mjs';
 import { templateSpecLines } from './pricing-templates.mjs';
@@ -237,6 +238,8 @@ export function receiptModel(record, business, pending = false, adjustments = []
     o.showCustomerPhone && c?.phone ? ['Phone', c.phone] : null,
     o.showCashier ? ['Cashier', record.createdByLabel] : null,
     o.showPaymentDate ? ['Payment date', record.paidOn] : null,
+    // Sold on a price list (Wholesale…): said once, at the top.
+    listsUsed(record.jobs).length ? ['Prices', listsUsed(record.jobs).map(listName).join(', ')] : null,
   ].filter(Boolean);
   return {
     business: {

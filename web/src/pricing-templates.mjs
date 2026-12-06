@@ -1,3 +1,4 @@
+import { listTemplate, validListRates } from './price-lists.mjs';
 import { validSteps } from './workflow-steps.mjs';
 import {
   floorDiv,
@@ -380,6 +381,8 @@ export function validateTemplate(t) {
     Math.round(rounding * 100) / 100 !== rounding
   )
     throw Error('Round prices to at least ₦0.01, with up to 2 decimal places.');
+  // A profit rate per price list (Wholesale…), price-lists.mjs.
+  const listRates = validListRates(p.listRates, p.method);
   return {
     id: t.id,
     name,
@@ -394,7 +397,7 @@ export function validateTemplate(t) {
     variables,
     computed,
     expenses,
-    pricing: { method: p.method, rate, floor, maxDiscount, rounding },
+    pricing: { method: p.method, rate, floor, maxDiscount, rounding, ...(listRates ? { listRates } : {}) },
     // Materials added in production and the template's workflow (left off when not used, so older
     // templates stay the same).
     ...(t.production?.extraMaterials || t.production?.workflowId || t.production?.steps
@@ -877,7 +880,11 @@ function lineTemplate(ledger, line) {
 }
 /** Template line fields for checkout and quotations. */
 export function quoteTemplate(ledger, line) {
-  const template = lineTemplate(ledger, line);
+  // On a price list: the template's profit rate for that list, when it has one (a custom price
+  // keeps its own). The snapshot says which list it was priced on.
+  const list = typeof line.priceList === 'string' ? line.priceList : '';
+  const own = lineTemplate(ledger, line);
+  const template = list && !own.custom ? listTemplate(own, list) : own;
   const stockIds =
     line.templateStockIds ??
     Object.fromEntries((line.templateSnapshot?.stock ?? []).map((s) => [s.materialId, s.stockEventId]));
@@ -891,6 +898,7 @@ export function quoteTemplate(ledger, line) {
     line.quantity,
     stockIds,
   );
+  if (list) snapshot.priceList = list;
   const amount = snapshot.price.amount;
   const qUnits = BigInt(Math.round(Number(line.quantity) * 1000));
   return {

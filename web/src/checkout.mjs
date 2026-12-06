@@ -7,6 +7,7 @@ import { materialsAt, perItem } from './production-materials.mjs';
 import { validStageHours, validStageShares } from './stage-time.mjs';
 import { validDocumentTerms } from './document-terms.mjs';
 import { tierLabel, tierPrice, usesTiers } from './price-tiers.mjs';
+import { listedService } from './price-lists.mjs';
 import { validDueAt } from './job-deadlines.mjs';
 import { applyOrderDiscount, discountKobo, validDiscount } from './discounts.mjs';
 import { packBreakdown, packTotal, usesPacks } from './pack-prices.mjs';
@@ -139,6 +140,9 @@ export function quoteLine(ledger, line, notCollected = false) {
   const quantity = units(line.quantity),
     width = material?.requireSize ? units(line.width) : null,
     height = material?.requireSize ? units(line.height) : null;
+  // On a price list (Wholesale…): the list's price, ranges and packs from its minimum quantity.
+  const priceList = typeof line.priceList === 'string' ? line.priceList : '';
+  const priced = listedService(service, priceList, quantity).service;
   let raw = BigInt(Math.round(quantity * 1000)),
     divisor = 1000n;
   if (material?.requireSize) {
@@ -150,16 +154,16 @@ export function quoteLine(ledger, line, notCollected = false) {
   const needed = Number((raw * per + divisor / 2n) / divisor) / 1000;
   // The price per item: entered at the sale for a custom-price service, the rate of the quantity's
   // range for a service priced by range, else the service price.
-  let unitPrice = service.price;
-  if (service.customPrice) {
+  let unitPrice = priced.price;
+  if (priced.customPrice) {
     unitPrice = Number(line.unitPrice);
     if (!Number.isSafeInteger(unitPrice) || unitPrice < 0 || unitPrice > 100000000000)
-      throw Error(`Enter the price for ${service.description}.`);
-  } else if (usesTiers(service)) unitPrice = tierPrice(service.price, service.priceTiers, quantity);
+      throw Error(`Enter the price for ${priced.description}.`);
+  } else if (usesTiers(priced)) unitPrice = tierPrice(priced.price, priced.priceTiers, quantity);
   // Products with pack prices are priced as packs plus loose pieces.
-  const packs = usesPacks(service, material) ? packBreakdown(service.packPrices, quantity) : [];
-  const total = usesPacks(service, material)
-    ? packTotal(service.price, service.packPrices, quantity)
+  const packs = usesPacks(priced, material) ? packBreakdown(priced.packPrices, quantity) : [];
+  const total = usesPacks(priced, material)
+    ? packTotal(priced.price, priced.packPrices, quantity)
     : Number((BigInt(unitPrice) * raw + divisor / 2n) / divisor);
   amount(total);
   // The item's minimum order (Business Settings → Jobs & payments: don't allow less, or warn).
@@ -187,6 +191,7 @@ export function quoteLine(ledger, line, notCollected = false) {
     packBreakdown: _packs,
     priceRange: _range,
     materialChoice: givenChoice,
+    priceList: _list,
     ...rest
   } = line;
   // Shelf items are handed over at the till: no deadline, no production stages, unless the sale
@@ -220,9 +225,10 @@ export function quoteLine(ledger, line, notCollected = false) {
     lineDiscount,
     unitPrice,
     // Charged by quantity range: the range it fell in, shown on the receipt.
-    ...(usesTiers(service) && !service.customPrice
-      ? { priceRange: tierLabel(service.price, service.priceTiers, quantity) }
+    ...(usesTiers(priced) && !priced.customPrice
+      ? { priceRange: tierLabel(priced.price, priced.priceTiers, quantity) }
       : {}),
+    ...(priceList ? { priceList } : {}),
     ...(packs.length ? { packBreakdown: packs } : {}),
     service: service.description,
     materialId: choice ? null : (material?.id ?? null),
@@ -805,6 +811,8 @@ export function applyJobStatus(ledger, event) {
     // printed job list, the time written on paper (sheet-entry.mjs).
     stageAt: data.stageAt ?? data.modifiedAt,
     stageHeldMs: 0,
+    // Moved from a printed job list: that list's number, shown on the job.
+    ...(data.sheet ? { lastSheet: String(data.sheet).trim() } : {}),
     modifiedBy: data.modifiedBy,
     modifiedByLabel: data.modifiedByLabel,
     modifiedAt: data.modifiedAt,

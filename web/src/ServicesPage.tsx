@@ -1,4 +1,6 @@
-import { currency } from './screen-money';
+import { currency, maskAmounts } from './screen-money';
+import ListPricesDialog from './ListPricesDialog';
+import { activeLists, listName } from './price-lists.mjs';
 import { baseService } from './branches.mjs';
 import { itemMaterialEvents } from './item-material.mjs';
 import DialogActions from './DialogActions';
@@ -78,6 +80,7 @@ export default function ServicesPage({
   soldAt,
 }: Props) {
   const [priceHere, setPriceHere] = useState<Service | null>(null);
+  const [listsFor, setListsFor] = useState<Service | null>(null);
   const [whereSold, setWhereSold] = useState<Service | null>(null);
   const [soldPicks, setSoldPicks] = useState<string[]>([]);
   const chosenHere = soldAt?.branches.some((b) => b.id === soldAt.current) ?? false;
@@ -485,10 +488,10 @@ export default function ServicesPage({
                             </small>
                           )}
                           {service.packPrices?.length ? (
-                            <small>Packs: {packList(service.packPrices)}</small>
+                            <small>Packs: {maskAmounts(packList(service.packPrices))}</small>
                           ) : null}
                           {service.priceTiers?.length ? (
-                            <small>Ranges: {tierList(service.price, service.priceTiers)}</small>
+                            <small>Ranges: {maskAmounts(tierList(service.price, service.priceTiers))}</small>
                           ) : null}
                           {service.customPrice && <small>Price entered at each sale</small>}
                           {soldAt && soldAt.branches.length > 0 && !service.private && (
@@ -582,6 +585,24 @@ export default function ServicesPage({
                                 <Icon name="add" /> Duplicate
                               </button>
                             )}
+                            {!service.archived &&
+                              !service.private &&
+                              !service.customPrice &&
+                              activeLists().length > 0 && (
+                                <button
+                                  className="text-button"
+                                  disabled={busy}
+                                  data-opens-dialog
+                                  title={
+                                    Object.keys(service.listPrices ?? {})
+                                      .map(listName)
+                                      .join(', ') || 'Retail only'
+                                  }
+                                  onClick={() => setListsFor(service)}
+                                >
+                                  <Icon name="payments" /> Price lists
+                                </button>
+                              )}
                             {!service.archived && branchPrice && !service.private && !service.customPrice && (
                               <button
                                 className="text-button"
@@ -732,6 +753,18 @@ export default function ServicesPage({
             </button>
           </div>
         </Modal>
+      )}
+      {listsFor && (
+        <ListPricesDialog
+          key={listsFor.id}
+          service={services.find((x) => x.id === listsFor.id) ?? listsFor}
+          actor={actor}
+          busy={busy}
+          onSave={async (events) => {
+            await onSaveMany(events);
+          }}
+          onClose={() => setListsFor(null)}
+        />
       )}
       {priceHere && branchPrice && (
         <Modal title={`Price at ${branchPrice.branchName}`} busy={busy} onClose={() => setPriceHere(null)}>
