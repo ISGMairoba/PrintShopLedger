@@ -585,17 +585,24 @@ export default function ServicesPage({
                                 <Icon name="add" /> Duplicate
                               </button>
                             )}
-                            {!service.archived && !service.private && !service.customPrice && activeLists().length > 0 && (
-                              <button
-                                className="text-button"
-                                disabled={busy}
-                                data-opens-dialog
-                                title={Object.keys(service.listPrices ?? {}).map(listName).join(', ') || 'Retail only'}
-                                onClick={() => setListsFor(service)}
-                              >
-                                <Icon name="payments" /> Price lists
-                              </button>
-                            )}
+                            {!service.archived &&
+                              !service.private &&
+                              !service.customPrice &&
+                              activeLists().length > 0 && (
+                                <button
+                                  className="text-button"
+                                  disabled={busy}
+                                  data-opens-dialog
+                                  title={
+                                    Object.keys(service.listPrices ?? {})
+                                      .map(listName)
+                                      .join(', ') || 'Retail only'
+                                  }
+                                  onClick={() => setListsFor(service)}
+                                >
+                                  <Icon name="payments" /> Price lists
+                                </button>
+                              )}
                             {!service.archived && branchPrice && !service.private && !service.customPrice && (
                               <button
                                 className="text-button"

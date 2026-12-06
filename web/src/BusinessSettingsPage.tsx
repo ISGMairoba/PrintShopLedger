@@ -1379,8 +1379,8 @@ export default function BusinessSettingsPage({
               >
                 <legend>Price lists</legend>
                 <p>
-                  Prices beside retail, such as Wholesale. Set each item's prices under Price lists on Products
-                  and Services, and a customer's list on their record; their sales start on it.
+                  Prices beside retail, such as Wholesale. Set each item's prices under Price lists on
+                  Products and Services, and a customer's list on their record; their sales start on it.
                 </p>
                 {(() => {
                   const pl = draft.priceLists;
@@ -1401,7 +1401,9 @@ export default function BusinessSettingsPage({
                                 value={l.name}
                                 onChange={(e) =>
                                   set({
-                                    lists: lists.map((x) => (x.id === l.id ? { ...x, name: e.target.value } : x)),
+                                    lists: lists.map((x) =>
+                                      x.id === l.id ? { ...x, name: e.target.value } : x,
+                                    ),
                                   })
                                 }
                               />
@@ -1410,7 +1412,9 @@ export default function BusinessSettingsPage({
                                 className="text-button"
                                 title="Stop using this list. Prices already given to items are kept."
                                 onClick={() =>
-                                  set({ lists: lists.map((x) => (x.id === l.id ? { ...x, archived: true } : x)) })
+                                  set({
+                                    lists: lists.map((x) => (x.id === l.id ? { ...x, archived: true } : x)),
+                                  })
                                 }
                               >
                                 <Icon name="close" /> Remove
@@ -1430,7 +1434,9 @@ export default function BusinessSettingsPage({
                                 type="button"
                                 className="text-button"
                                 onClick={() =>
-                                  set({ lists: lists.map((x) => (x.id === l.id ? { ...x, archived: false } : x)) })
+                                  set({
+                                    lists: lists.map((x) => (x.id === l.id ? { ...x, archived: false } : x)),
+                                  })
                                 }
                               >
                                 <Icon name="undo" /> {l.name}
@@ -1447,7 +1453,14 @@ export default function BusinessSettingsPage({
                           set({
                             lists: [
                               ...lists,
-                              { id: listIdFor(name, lists.map((x) => x.id)), name, archived: false },
+                              {
+                                id: listIdFor(
+                                  name,
+                                  lists.map((x) => x.id),
+                                ),
+                                name,
+                                archived: false,
+                              },
                             ],
                           });
                         }}
@@ -1467,7 +1480,9 @@ export default function BusinessSettingsPage({
                             <option value={3}>Managers and above</option>
                             <option value={4}>General Managers and above</option>
                           </select>
-                          <small>They also set a customer's list. Others sell on the customer's own list.</small>
+                          <small>
+                            They also set a customer's list. Others sell on the customer's own list.
+                          </small>
                         </label>
                         <label>
                           Below a list's least quantity

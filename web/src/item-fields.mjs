@@ -108,7 +108,13 @@ export function displayEvent(
  * @param {string} [now]
  * @param {string} [priceList]
  */
-export function calledAsEvent(customer, calledAs, actor, now = new Date().toISOString(), priceList = undefined) {
+export function calledAsEvent(
+  customer,
+  calledAs,
+  actor,
+  now = new Date().toISOString(),
+  priceList = undefined,
+) {
   return {
     id: crypto.randomUUID(),
     kind: 'customer.called_as_set',

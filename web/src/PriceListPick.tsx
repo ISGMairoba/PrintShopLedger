@@ -27,9 +27,7 @@ export function PriceListPick({
         ))}
       </select>
       {!may && <small>The customer's price list. An Admin can change it.</small>}
-      {may && value !== own && (
-        <small className="stock-near-text">Not this customer's usual prices.</small>
-      )}
+      {may && value !== own && <small className="stock-near-text">Not this customer's usual prices.</small>}
     </label>
   );
 }

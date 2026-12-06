@@ -1,5 +1,11 @@
 import { currency } from './screen-money';
-import { CUSTOM_PRICE, CustomPriceDialog, CustomPriceLine, customPriceOption, useCustomPrice } from './CustomPrice';
+import {
+  CUSTOM_PRICE,
+  CustomPriceDialog,
+  CustomPriceLine,
+  customPriceOption,
+  useCustomPrice,
+} from './CustomPrice';
 import { listedService } from './price-lists.mjs';
 import { quoteServiceChange, serviceChangeEvent, isTemplate } from './service-change.mjs';
 import { editableInputs } from './pricing-templates.mjs';
@@ -967,7 +973,9 @@ export function SaleAdjustmentEditor({
                     placeholder={w('Choose a service')}
                     options={[
                       // Custom (build a price), for a job corrected on its own.
-                      ...(action === 'sale.details_corrected' && ledger.pricing?.enabled && customAccess.canBuild
+                      ...(action === 'sale.details_corrected' &&
+                      ledger.pricing?.enabled &&
+                      customAccess.canBuild
                         ? [customPriceOption()]
                         : []),
                       ...(custom ? [{ value: custom.id, label: `${w('Custom')}: ${custom.name}` }] : []),
@@ -1007,7 +1015,8 @@ export function SaleAdjustmentEditor({
                       // A job sold on a price list (Wholesale…) starts at the list's price.
                       let price = service.price;
                       try {
-                        price = listedService(service, job.priceList ?? '', Number(quantity) || 1).service.price;
+                        price = listedService(service, job.priceList ?? '', Number(quantity) || 1).service
+                          .price;
                       } catch {
                         // Below the list's minimum and refused: the retail price, to be typed over.
                       }

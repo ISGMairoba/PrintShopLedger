@@ -1131,7 +1131,9 @@ export default function CheckoutEditor({
                               {belowMinimum(service, item.quantity)}
                             </small>
                           )}
-                          {!template && saleList && <ListNote service={service} list={saleList} quantity={item.quantity} />}
+                          {!template && saleList && (
+                            <ListNote service={service} list={saleList} quantity={item.quantity} />
+                          )}
                         </label>
                         {service?.customPrice && (
                           <label>
@@ -1540,7 +1542,11 @@ export default function CheckoutEditor({
                     {customer.phone} · Wallet: {currency(walletBalance(working, customer.id))}
                   </p>
                 )}
-                <PriceListPick value={saleList} customerList={customerList(customer)} onChange={setSaleList} />
+                <PriceListPick
+                  value={saleList}
+                  customerList={customerList(customer)}
+                  onChange={setSaleList}
+                />
               </div>
             </section>
             <div className="form-grid">

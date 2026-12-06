@@ -219,7 +219,11 @@ export default function EditProductsPage({
                               className="text-button"
                               disabled={busy}
                               data-opens-dialog
-                              title={Object.keys(service.listPrices ?? {}).map(listName).join(', ') || 'Retail only'}
+                              title={
+                                Object.keys(service.listPrices ?? {})
+                                  .map(listName)
+                                  .join(', ') || 'Retail only'
+                              }
                               onClick={() => setListsFor(service)}
                             >
                               <Icon name="edit" /> Price lists

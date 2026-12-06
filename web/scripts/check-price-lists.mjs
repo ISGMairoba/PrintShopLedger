@@ -51,7 +51,10 @@ try {
   };
   await page.evaluate(
     async ({ ledger, settings }) => {
-      localStorage.setItem('printshopledger:branding:v1:local-trial', JSON.stringify({ settings, version: 1 }));
+      localStorage.setItem(
+        'printshopledger:branding:v1:local-trial',
+        JSON.stringify({ settings, version: 1 }),
+      );
       const db = await new Promise((resolve, reject) => {
         const r = indexedDB.open('printshopledger-v1', 1);
         r.onupgradeneeded = () => r.result.createObjectStore('ledgers');

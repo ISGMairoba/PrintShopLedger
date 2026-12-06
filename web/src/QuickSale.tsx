@@ -425,7 +425,12 @@ export default function QuickSale({
                 try {
                   const listed = listedService(svc, saleList, line.quantity).service;
                   if (retail && listed && listed !== svc)
-                    p = { ...retail, price: listed.price, priceTiers: listed.priceTiers, packPrices: listed.packPrices };
+                    p = {
+                      ...retail,
+                      price: listed.price,
+                      priceTiers: listed.priceTiers,
+                      packPrices: listed.packPrices,
+                    };
                 } catch {
                   // Refused below the list's minimum: the note under the line says so.
                 }

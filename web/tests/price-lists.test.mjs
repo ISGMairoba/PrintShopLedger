@@ -61,7 +61,11 @@ const line = (quantity, priceList = 'wholesale') => ({
 test('Price lists: off unless turned on; settings checked like the server', () => {
   assert.equal(featureOn({ businessType: 'both' }, 'Price lists'), false);
   assert.equal(featureOn({ businessType: 'both', features: { 'Price lists': true } }, 'Price lists'), true);
-  assert.deepEqual(validPriceLists(undefined).lists[0], { id: 'wholesale', name: 'Wholesale', archived: false });
+  assert.deepEqual(validPriceLists(undefined).lists[0], {
+    id: 'wholesale',
+    name: 'Wholesale',
+    archived: false,
+  });
   assert.throws(() => validPriceLists({ lists: [{ id: 'x', name: 'Retail' }] }), /Retail/);
   assert.throws(
     () =>
@@ -113,7 +117,12 @@ test('Price lists: quotations keep the list, and the order made from one stays o
   assert.equal(priced.total, 200 * 7000);
   assert.equal(priced.lines[0].priceList, 'wholesale');
   assert.deepEqual(listsUsed(priced.lines), ['wholesale']);
-  const start = quotationCheckout(ledger, { customerId: id(2), customerName: 'x', customerPhone: '', ...priced });
+  const start = quotationCheckout(ledger, {
+    customerId: id(2),
+    customerName: 'x',
+    customerPhone: '',
+    ...priced,
+  });
   assert.equal(start.changes.length, 0);
   assert.equal(start.lines[0].priceList, 'wholesale');
 });
@@ -138,7 +147,11 @@ test('Price lists: a template has its own profit rate on a list', () => {
 test('Price lists: set with the item and the customer fields, as the server takes them', () => {
   setPriceLists(settings(), 5);
   let ledger = ledgerWithFlyer();
-  const e = displayEvent(flyer, { listPrices: { wholesale: { price: 5000, tiers: [], packs: [], min: 0 } } }, actor);
+  const e = displayEvent(
+    flyer,
+    { listPrices: { wholesale: { price: 5000, tiers: [], packs: [], min: 0 } } },
+    actor,
+  );
   assert.deepEqual(e.data.listPrices, { wholesale: { price: 5000 } });
   ledger = applyFieldEvent(ledger, e);
   assert.equal(ledger.services.find((s) => s.id === id(50)).listPrices.wholesale.price, 5000);

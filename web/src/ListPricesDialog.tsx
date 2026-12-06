@@ -11,7 +11,13 @@ import { activeLists } from './price-lists.mjs';
 import { baseService } from './branches.mjs';
 import type { FieldEvent, ListPrice, Service } from './types';
 
-type Draft = { price: string; min: string; more: '' | 'ranges' | 'packs'; tiers: TierDraft; packs: PackDraft };
+type Draft = {
+  price: string;
+  min: string;
+  more: '' | 'ranges' | 'packs';
+  tiers: TierDraft;
+  packs: PackDraft;
+};
 const draftOf = (e: ListPrice | undefined): Draft => ({
   price: e ? (e.price / 100).toFixed(2) : '',
   min: e?.min ? String(e.min) : '',
@@ -52,7 +58,8 @@ export default function ListPricesDialog({
     Object.fromEntries(lists.map((l) => [l.id, draftOf(service.listPrices?.[l.id])])),
   );
   const [error, setError] = useState('');
-  const edit = (id: string, change: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...d[id], ...change } }));
+  const edit = (id: string, change: Partial<Draft>) =>
+    setDrafts((d) => ({ ...d, [id]: { ...d[id], ...change } }));
   return (
     <Modal
       title={`Price lists: ${service.description}`}
@@ -138,7 +145,9 @@ export default function ListPricesDialog({
                     placeholder="Any quantity"
                     onChange={(e) => edit(l.id, { min: e.target.value.replace(/[^0-9]/g, '') })}
                   />
-                  <small>Below it the retail price is used (or the sale is refused, as Business Settings say).</small>
+                  <small>
+                    Below it the retail price is used (or the sale is refused, as Business Settings say).
+                  </small>
                 </label>
                 <label>
                   Bigger orders
@@ -153,10 +162,18 @@ export default function ListPricesDialog({
                 </label>
               </div>
               {d.more === 'ranges' && (
-                <PriceTiersField value={d.tiers} onChange={(tiers) => edit(l.id, { tiers })} basePrice={kobo(d.price)} />
+                <PriceTiersField
+                  value={d.tiers}
+                  onChange={(tiers) => edit(l.id, { tiers })}
+                  basePrice={kobo(d.price)}
+                />
               )}
               {d.more === 'packs' && (
-                <PackPricesField value={d.packs} onChange={(packs) => edit(l.id, { packs })} unitPrice={kobo(d.price)} />
+                <PackPricesField
+                  value={d.packs}
+                  onChange={(packs) => edit(l.id, { packs })}
+                  unitPrice={kobo(d.price)}
+                />
               )}
             </fieldset>
           );

@@ -124,7 +124,12 @@ export function listedService(service, list, quantity) {
     return { service, below: min };
   }
   return {
-    service: /** @type {T} */ ({ ...s, price: e.price, priceTiers: e.tiers ?? [], packPrices: e.packs ?? [] }),
+    service: /** @type {T} */ ({
+      ...s,
+      price: e.price,
+      priceTiers: e.tiers ?? [],
+      packPrices: e.packs ?? [],
+    }),
     below: 0,
   };
 }

@@ -14,13 +14,20 @@ import { applyServiceEvent } from '../src/services.mjs';
 const src = readFileSync(here('../supabase/tests/pricing_templates.sql'), 'utf8').split('\n');
 const base = fixture();
 // Wholesale on; the book template has its own wholesale profit rate.
-const book = { ...bookTemplate(), pricing: { ...bookTemplate().pricing, listRates: { wholesale: { rate: 15, floor: 10 } } } };
+const book = {
+  ...bookTemplate(),
+  pricing: { ...bookTemplate().pricing, listRates: { wholesale: { rate: 15, floor: 10 } } },
+};
 const pricing = validatePricingSettings({ enabled: true, templates: [book] });
 const settings = {
   ...base.settings,
   pricing,
   features: { 'Price lists': true },
-  priceLists: { lists: [{ id: 'wholesale', name: 'Wholesale', archived: false }], switchRank: 2, belowMinimum: 'retail' },
+  priceLists: {
+    lists: [{ id: 'wholesale', name: 'Wholesale', archived: false }],
+    switchRank: 2,
+    belowMinimum: 'retail',
+  },
 };
 setPriceLists(settings, 5);
 let ledger = { ...base.ledger, pricing };
@@ -43,7 +50,13 @@ ledger = applyServiceEvent(ledger, flyerCreated);
 const flyer = () => ledger.services.find((s) => s.id === id(50));
 const lists = displayEvent(
   flyer(),
-  { icon: '', category: '', tags: [], minQuantity: 0, listPrices: { wholesale: { price: 7000, min: 100, tiers: [{ from: 500, price: 6000 }] } } },
+  {
+    icon: '',
+    category: '',
+    tags: [],
+    minQuantity: 0,
+    listPrices: { wholesale: { price: 7000, min: 100, tiers: [{ from: 500, price: 6000 }] } },
+  },
   actor,
   '2026-10-13T08:01:00Z',
 );
@@ -110,7 +123,8 @@ const retailBook = prepareCheckout(
   id(21),
   '2026-10-13T08:00:00Z',
 );
-if (bookSale.data.jobs[0].amount >= retailBook.data.jobs[0].amount) throw Error('wholesale book should cost less');
+if (bookSale.data.jobs[0].amount >= retailBook.data.jobs[0].amount)
+  throw Error('wholesale book should cost less');
 ledger = applyCheckout(ledger, bookSale);
 // 2. The cashier sells flyers on the customer's own list: 200 at ₦70; 600 at ₦60; 50 below the
 // minimum at retail.
@@ -124,27 +138,61 @@ delete tampered.data.jobs[0].priceList;
 // 4. The cashier choosing wholesale for the retail customer: refused.
 const retailLedger = (() => {
   const l = structuredClone(ledger);
-  l.customers.push({ ...retailCustomer.data, archived: false, version: 1, createdBy: actor.id, createdByLabel: actor.label, createdAt: retailCustomer.data.modifiedAt, lastEventId: retailCustomer.id });
+  l.customers.push({
+    ...retailCustomer.data,
+    archived: false,
+    version: 1,
+    createdBy: actor.id,
+    createdByLabel: actor.label,
+    createdAt: retailCustomer.data.modifiedAt,
+    lastEventId: retailCustomer.id,
+  });
   return l;
 })();
-const switched = prepareCheckout(retailLedger, input([flyerLine(121, 200)], id(3000)), cashier, id(122), stamp());
+const switched = prepareCheckout(
+  retailLedger,
+  input([flyerLine(121, 200)], id(3000)),
+  cashier,
+  id(122),
+  stamp(),
+);
 // 5. The owner may: allowed.
-const ownerSwitch = prepareCheckout(retailLedger, input([flyerLine(131, 200)], id(3000)), actor, id(132), stamp());
+const ownerSwitch = prepareCheckout(
+  retailLedger,
+  input([flyerLine(131, 200)], id(3000)),
+  actor,
+  id(132),
+  stamp(),
+);
 // 6. Below the minimum when the business refuses it.
 const blockedSale = sell(cashier, [flyerLine(141, 50)], 142);
 // Price lists turned off later: a sale on a list is refused.
 const listsOff = sell(cashier, [flyerLine(151, 200)], 150);
 // The cashier setting a customer's list: refused.
-const cashierList = calledAsEvent({ id: id(3000), version: 1 }, '', cashier, '2026-10-13T10:00:00Z', 'wholesale');
+const cashierList = calledAsEvent(
+  { id: id(3000), version: 1 },
+  '',
+  cashier,
+  '2026-10-13T10:00:00Z',
+  'wholesale',
+);
 
 const q = (o) => `$json$${JSON.stringify(o)}$json$::jsonb`;
 const head = src.slice(0, 13).join('\n');
-const declare = src[13].replace(/^declare shop uuid; changed jsonb;/, 'declare shop uuid; changed jsonb; refused text; l jsonb;');
+const declare = src[13].replace(
+  /^declare shop uuid; changed jsonb;/,
+  'declare shop uuid; changed jsonb; refused text; l jsonb;',
+);
 const setup = src
   .slice(14, 40)
   .filter((x) => !/^-- Decimal|^for p in|^ if private\.tpl_text|^end loop;/.test(x))
   .join('\n');
-const expectRefused = (what, event, like, as = cashier.id) => `perform set_config('request.jwt.claim.sub','${as}',true);
+const expectRefused = (
+  what,
+  event,
+  like,
+  as = cashier.id,
+) => `perform set_config('request.jwt.claim.sub','${as}',true);
 refused:='';
 begin perform test.checkout(shop,${q(event)}); exception when others then refused:=sqlerrm; end;
 if refused not like '${like}%' then raise exception '${what}: %',refused;end if;`;
