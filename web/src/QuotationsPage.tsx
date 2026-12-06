@@ -1,5 +1,5 @@
 import { money } from './domain.mjs';
-import { customerList } from './price-lists.mjs';
+import { customerList, listName, listsUsed } from './price-lists.mjs';
 import { PriceListPick } from './PriceListPick';
 import { currency, documentCurrency, maskAmounts } from './screen-money';
 import { useMessages } from './MessagesContext';
@@ -465,6 +465,7 @@ function QuotationSummary({ quote }: { quote: Quotation }) {
           <span className={`badge ${badge[state]}`}>{stateLabels[state]}</span>
           {quote.status === 'converted' &&
             ` · ${w('Turned into a job')} ${quote.convertedAt ? date(quote.convertedAt) : ''}${quote.convertedByLabel ? ` by ${quote.convertedByLabel}` : ''}`}
+          {listsUsed(quote.lines).length > 0 && ` · Prices: ${listsUsed(quote.lines).map(listName).join(', ')}`}
         </small>
       </p>
       <div className="table-wrap">
