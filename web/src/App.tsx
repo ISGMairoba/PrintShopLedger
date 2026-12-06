@@ -3123,6 +3123,7 @@ export default function App() {
                                   countReminderDue(ledger, branding.settings.production.stockCount)
                                 }
                                 onCount={() => setPage('Stock Count')}
+                                onPartners={allowed('Partners') ? () => setPage('Partners') : undefined}
                                 ledger={masterLedger}
                                 branchControl={branchControl}
                                 branches={masterBranches}
@@ -3836,6 +3837,18 @@ export default function App() {
                                           price === null
                                             ? `${activeBranch.name} now uses the business price.`
                                             : `Price saved for ${activeBranch.name}. It shows after the next sync.`,
+                                        );
+                                        syncNow();
+                                      },
+                                      setLists: async (serviceId, listPrices) => {
+                                        const { error } = await supabase!.rpc('set_branch_list_prices', {
+                                          p_shop: shop!.id,
+                                          p_service: serviceId,
+                                          p_list_prices: listPrices,
+                                        });
+                                        if (error) throw Error(error.message);
+                                        setMessage(
+                                          `List prices saved for ${activeBranch.name}. They show after the next sync.`,
                                         );
                                         syncNow();
                                       },

@@ -32,7 +32,9 @@ begin
   insert into public.services(id, shop_id, description, price, created_by, created_by_label, modified_by, modified_by_label, last_event_id,
       icon, category, code, tags, sold_at, min_quantity)
   values (svc, shop, 'Flyers', 5000, owner, 'Owner', owner, 'Owner', gen_random_uuid(), 'print', 'Paper', 'FL1', '["a"]', '["b-ikeja01"]', 10);
-  insert into public.branch_prices(shop_id, branch_id, service_id, price) values (shop, 'b-ikeja01', svc, 6500);
+  update public.services set list_prices = '{"wholesale":{"price":4500}}' where id = svc;
+  -- Ikeja prices Flyers itself, with its own Wholesale price.
+  insert into public.branch_prices(shop_id, branch_id, service_id, price, list_prices) values (shop, 'b-ikeja01', svc, 6500, '{"wholesale":{"price":6000}}');
   insert into public.materials(id, shop_id, name, measurement_unit, available, created_by, created_by_label, modified_by, modified_by_label, last_event_id)
   values (mat, shop, 'Paper', 'sheet', 100, owner, 'Owner', owner, 'Owner', gen_random_uuid());
   insert into public.location_stock(shop_id, location_id, material_id, available) values (shop, 'b-ikeja01', mat, 7), (shop, 'b-store01', mat, 40);
@@ -106,6 +108,10 @@ begin
   if (select string_agg(x->>'name', ',' order by x->>'name') from jsonb_array_elements(led->'customers') x)
      <> 'Ikeja customer,Linked customer,Served at Ikeja' then raise exception 'Own customers wrong: %', led->'customers'; end if;
   if led->'services'->0->>'price' <> '6500' or led->'services'->0->'base'->>'price' <> '5000' then raise exception 'Branch price not applied'; end if;
+  if led->'services'->0->'listPrices'->'wholesale'->>'price' <> '6000' or led->'services'->0->'base'->'listPrices'->'wholesale'->>'price' <> '4500' then
+    raise exception 'Branch list prices not applied: %', led->'services'->0; end if;
+  if (private.branch_service(shop, (select s from public.services s where s.id = svc))).list_prices->'wholesale'->>'price' <> '6000' then
+    raise exception 'Branch list price not used for sales'; end if;
   if led->'materials'->0->>'available' <> '7' then raise exception 'Branch stock not applied: %', led->'materials'; end if;
   if (select string_agg(x->>'name', ',') from jsonb_array_elements(led->'moneyAccounts') x) <> 'Ikeja till'
      or jsonb_array_length(led->'accountEntries') <> 1 then raise exception 'Other branches'' money shown: %', led->'moneyAccounts'; end if;
