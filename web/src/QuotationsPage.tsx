@@ -772,7 +772,7 @@ function QuotationEditor({
                           label: s.customPrice
                             ? `${s.description} — price entered at sale`
                             : maskAmounts(
- ·                              `${s.description} — ${currency(s.price)}${s.priceTiers?.length ? `   ${tierList(s.price, s.priceTiers)}` : ''}`,
+                                `${s.description} — ${currency(s.price)}${s.priceTiers?.length ? ` · ${tierList(s.price, s.priceTiers)}` : ''}`,
                               ),
                           group: ledger.pricing?.enabled ? w('Services') : undefined,
                         })),
