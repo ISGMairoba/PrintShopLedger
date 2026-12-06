@@ -1,4 +1,6 @@
 import { currency } from './screen-money';
+import { CUSTOM_PRICE, CustomPriceDialog, CustomPriceLine, customPriceOption, useCustomPrice } from './CustomPrice';
+import { listedService } from './price-lists.mjs';
 import { quoteServiceChange, serviceChangeEvent, isTemplate } from './service-change.mjs';
 import { editableInputs } from './pricing-templates.mjs';
 import { TemplateInputs } from './TemplateFields';
@@ -23,7 +25,7 @@ import { paymentCorrectionToken, quoteCorrectedJob } from './full-corrections.mj
 import { choiceUsed, hasMaterialChoice, serviceMaterial } from './material-choice.mjs';
 import { customerBalance, money } from './domain.mjs';
 import { saleDay, drawerSnapshot } from './my-sales.mjs';
-import type { Ledger, Job, SupervisedEvent, SaleAdjustment } from './types';
+import type { Ledger, Job, PricingTemplate, SupervisedEvent, SaleAdjustment } from './types';
 import { useWords } from './Words';
 import SearchSelect from './SearchSelect';
 export function AdjustmentHistory({ records }: { records: SaleAdjustment[] }) {
@@ -311,9 +313,20 @@ export function SaleAdjustmentEditor({
     [templateInputs, setTemplateInputs] = useState<Record<string, number | string>>(() =>
       job.templateSnapshot ? editableInputs(job.templateSnapshot) : {},
     );
-  const toTemplate = isTemplate(ledger, serviceId),
+  // Custom (build a price): a one-time template for this job, built here or kept from the sale.
+  const customAccess = useCustomPrice();
+  const [custom, setCustom] = useState<PricingTemplate | null>(() =>
+    job.templateSnapshot?.template.custom ? job.templateSnapshot.template : null,
+  );
+  const [building, setBuilding] = useState(false);
+  const onCustom = !!custom && serviceId === custom.id;
+  const toTemplate = onCustom || isTemplate(ledger, serviceId),
     templateChange = !!job.templateSnapshot || toTemplate,
-    chosenTemplate = toTemplate ? ledger.pricing?.templates.find((t) => t.id === serviceId) : undefined;
+    chosenTemplate = onCustom
+      ? custom
+      : toTemplate
+        ? ledger.pricing?.templates.find((t) => t.id === serviceId)
+        : undefined;
   const effective: SupervisedEvent['kind'] = isReturn
     ? backCount >= soldCount
       ? 'sale.cancelled'
@@ -500,6 +513,7 @@ export function SaleAdjustmentEditor({
           height: Number(height),
           materialId,
           templateInputs,
+          ...(onCustom ? { customTemplate: custom } : {}),
         },
         actor,
         expectedAccount,
@@ -952,6 +966,11 @@ export function SaleAdjustmentEditor({
                     required
                     placeholder={w('Choose a service')}
                     options={[
+                      // Custom (build a price), for a job corrected on its own.
+                      ...(action === 'sale.details_corrected' && ledger.pricing?.enabled && customAccess.canBuild
+                        ? [customPriceOption()]
+                        : []),
+                      ...(custom ? [{ value: custom.id, label: `${w('Custom')}: ${custom.name}` }] : []),
                       ...ledger.services
                         .filter((s) => !s.archived && !s.private)
                         .map((s) => ({ value: s.id, label: s.description })),
@@ -963,6 +982,15 @@ export function SaleAdjustmentEditor({
                         : []),
                     ]}
                     onChange={(next) => {
+                      if (next === CUSTOM_PRICE) {
+                        setBuilding(true);
+                        return;
+                      }
+                      if (custom && next === custom.id) {
+                        setServiceId(next);
+                        setMaterialId('');
+                        return;
+                      }
                       if (isTemplate(ledger, next)) {
                         setServiceId(next);
                         setMaterialId('');
@@ -976,10 +1004,36 @@ export function SaleAdjustmentEditor({
                       const service = ledger.services.find((s) => s.id === next)!;
                       setServiceId(service.id);
                       setMaterialId(service.materialId ?? '');
-                      setUnitPrice(String(service.price / 100));
+                      // A job sold on a price list (Wholesale…) starts at the list's price.
+                      let price = service.price;
+                      try {
+                        price = listedService(service, job.priceList ?? '', Number(quantity) || 1).service.price;
+                      } catch {
+                        // Below the list's minimum and refused: the retail price, to be typed over.
+                      }
+                      setUnitPrice(String(price / 100));
                     }}
                   />
                 </label>
+                {building && (
+                  <CustomPriceDialog
+                    ledger={ledger}
+                    editing={custom ?? undefined}
+                    onUse={(t) => {
+                      setCustom(t);
+                      setServiceId(t.id);
+                      setMaterialId('');
+                      setTemplateInputs({});
+                      setBuilding(false);
+                    }}
+                    onClose={() => setBuilding(false)}
+                  />
+                )}
+                {onCustom && custom && (
+                  <div className="full-width">
+                    <CustomPriceLine template={custom} onEdit={() => setBuilding(true)} />
+                  </div>
+                )}
                 {chosenTemplate ? (
                   <div className="full-width">
                     <TemplateInputs

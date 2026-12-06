@@ -35,6 +35,7 @@ import { recordProblem } from './problem-log.mjs';
 import { setMaterialsAtSale, setStockBelowZeroBlocked } from './stock-rule.mjs';
 import { countReminderDue, reservedMap } from './stock-count.mjs';
 import { setMinOrderRule } from './min-order.mjs';
+import { setPriceLists } from './price-lists.mjs';
 import useSyncConflicts from './app/useSyncConflicts';
 import BatchJobProgressDialog from './BatchJobProgressDialog';
 import PricingTemplatesPage from './PricingTemplatesPage';
@@ -1969,6 +1970,7 @@ export default function App() {
   setStockBelowZeroBlocked(branding.settings.jobs.stockBelowZero === 'block');
   setMaterialsAtSale(branding.settings.production.materialsAt);
   setMinOrderRule(branding.settings.jobs.minOrder);
+  setPriceLists(branding.settings, demo ? 5 : (shop?.accessLevel ?? 0));
   const lockMinutes = branding.settings.security.autoLockMinutes;
   const lockChoices = lockSettings(branding.settings);
   // The settings kept on the device are enough to decide; the server's copy isn't waited for.

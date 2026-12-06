@@ -1,7 +1,9 @@
 // Small fields set with their own operations (server: migration 20261116190000_item_fields.sql):
 // * an item's icon, category, code and tags, for the Quick sale screen (service.display_set; code and
 //   tags: migration 20261117090000_item_codes_tags.sql);
-// * a customer's "Called as" name, used to greet them in messages (customer.called_as_set).
+// * a customer's "Called as" name, used to greet them in messages (customer.called_as_set), and their
+//   price list (migration 20261206010000_price_lists.sql), as is an item's prices on each list.
+import { cleanListPrices } from './price-lists.mjs';
 
 const control = /[\x00-\x1f\x7f]/;
 
@@ -67,11 +69,14 @@ export function cleanMinQuantity(value) {
 
 /**
  * The event setting an item's icon (a name from the icon set, or ''), category, code, tags and
- * minimum order (0: none).
+ * minimum order (0: none). listPrices: its prices on each price list (left out = unchanged).
+ * @param {any} service
+ * @param {{ icon?: string, category?: string, code?: string, tags?: string[], minQuantity?: number | string, listPrices?: Record<string, any> }} look
+ * @param {{ id: string, label: string }} actor
  */
 export function displayEvent(
   service,
-  { icon, category, code, tags, minQuantity },
+  { icon, category, code, tags, minQuantity, listPrices },
   actor,
   now = new Date().toISOString(),
 ) {
@@ -86,6 +91,7 @@ export function displayEvent(
       code: cleanCode(code ?? service.code ?? ''),
       tags: cleanTags(tags ?? service.tags ?? []),
       minQuantity: cleanMinQuantity(minQuantity ?? service.minQuantity ?? 0),
+      ...(listPrices !== undefined ? { listPrices: cleanListPrices(listPrices) } : {}),
       modifiedBy: actor.id,
       modifiedByLabel: actor.label,
       modifiedAt: now,
@@ -93,8 +99,16 @@ export function displayEvent(
   };
 }
 
-/** The event setting a customer's "Called as" name ('' to greet them by their first name). */
-export function calledAsEvent(customer, calledAs, actor, now = new Date().toISOString()) {
+/**
+ * The event setting a customer's "Called as" name ('' to greet them by their first name), and their
+ * price list when given ('' = retail; only the rank allowed to switch lists may change it).
+ * @param {any} customer
+ * @param {string} calledAs
+ * @param {{ id: string, label: string }} actor
+ * @param {string} [now]
+ * @param {string} [priceList]
+ */
+export function calledAsEvent(customer, calledAs, actor, now = new Date().toISOString(), priceList = undefined) {
   return {
     id: crypto.randomUUID(),
     kind: 'customer.called_as_set',
@@ -102,6 +116,7 @@ export function calledAsEvent(customer, calledAs, actor, now = new Date().toISOS
       id: customer.id,
       baseVersion: customer.version ?? 1,
       calledAs: String(calledAs ?? '').trim(),
+      ...(priceList !== undefined ? { priceList: String(priceList) } : {}),
       modifiedBy: actor.id,
       modifiedByLabel: actor.label,
       modifiedAt: now,
@@ -139,7 +154,16 @@ export function applyFieldEvent(ledger, event) {
     )
       throw Error(`Another item already has the code ${code}.`);
     const minQuantity = d.minQuantity === undefined ? (s.minQuantity ?? 0) : cleanMinQuantity(d.minQuantity);
-    const next = { ...bump(s, d, event.id), icon: d.icon, category: d.category, code, tags, minQuantity };
+    const listPrices = d.listPrices === undefined ? (s.listPrices ?? {}) : cleanListPrices(d.listPrices);
+    const next = {
+      ...bump(s, d, event.id),
+      icon: d.icon,
+      category: d.category,
+      code,
+      tags,
+      minQuantity,
+      listPrices,
+    };
     return { ...ledger, services: ledger.services.map((x) => (x.id === s.id ? next : x)) };
   }
   if (event.kind === 'customer.called_as_set') {
@@ -149,7 +173,13 @@ export function applyFieldEvent(ledger, event) {
     if ((c.version ?? 1) !== d.baseVersion)
       throw Error('Customer changed elsewhere. Review the latest version.');
     if (d.calledAs.length > 80 || control.test(d.calledAs)) throw Error('Keep "Called as" to 80 characters.');
-    const next = { ...bump(c, d, event.id), calledAs: d.calledAs };
+    if (d.priceList !== undefined && (typeof d.priceList !== 'string' || d.priceList.length > 30))
+      throw Error('Invalid price list.');
+    const next = {
+      ...bump(c, d, event.id),
+      calledAs: d.calledAs,
+      ...(d.priceList !== undefined ? { priceList: d.priceList } : {}),
+    };
     return { ...ledger, customers: ledger.customers.map((x) => (x.id === c.id ? next : x)) };
   }
   throw Error('Unknown operation.');

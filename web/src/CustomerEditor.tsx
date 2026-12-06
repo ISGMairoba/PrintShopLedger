@@ -1,4 +1,5 @@
 import { money } from './domain.mjs';
+import { activeLists, maySwitchList } from './price-lists.mjs';
 import DialogActions from './DialogActions';
 import { MAIN, localBranchId } from './branches.mjs';
 import { phoneProblem } from './input-guard.mjs';
@@ -127,10 +128,15 @@ export default function CustomerEditor({
         );
       await onSave(operation);
       const calledAs = String(form.get('calledAs') ?? '').trim();
-      if (onSaveCalledAs && calledAs !== (customer?.calledAs ?? '')) {
+      // Their price list (Wholesale…), set with "Called as" by the rank allowed to switch lists.
+      const list = form.has('priceList') ? String(form.get('priceList') ?? '') : undefined;
+      const listChanged = list !== undefined && list !== (customer?.priceList ?? '');
+      if (onSaveCalledAs && (calledAs !== (customer?.calledAs ?? '') || listChanged)) {
         // After the save above the customer is one version on (a new one starts at 1).
         const saved = { id: operation.data.id, version: customer ? customer.version + 1 : 1 };
-        await onSaveCalledAs(calledAsEvent(saved, calledAs, actor) as FieldEvent);
+        await onSaveCalledAs(
+          calledAsEvent(saved, calledAs, actor, undefined, listChanged ? list : undefined) as FieldEvent,
+        );
       }
       onSaved?.(operation.data.id);
       onClose();
@@ -178,6 +184,20 @@ export default function CustomerEditor({
                   placeholder="Optional, e.g. Baban Suhaila"
                 />
                 <small>The name messages greet them by. Empty: their first name.</small>
+              </label>
+            )}
+            {onSaveCalledAs && activeLists().length > 0 && maySwitchList() && (
+              <label>
+                Price list
+                <select name="priceList" defaultValue={customer?.priceList ?? ''}>
+                  <option value="">Retail</option>
+                  {activeLists().map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+                <small>Their sales start on these prices.</small>
               </label>
             )}
             <label>

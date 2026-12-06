@@ -39,6 +39,7 @@ import type { Branding } from './useBusinessBranding';
 import type { Service } from './types';
 import { termPresets } from './terms.mjs';
 import { businessTypes, featureOn, optionalFeatures, typeFeatures } from './business-type.mjs';
+import { BELOW_MINIMUM, PRICE_LISTS, listIdFor } from './price-lists.mjs';
 import { useWords } from './Words';
 import MessagesSettings from './MessagesSettings';
 import { KEEP_CHOICES } from './history-keep.mjs';
@@ -1371,6 +1372,122 @@ export default function BusinessSettingsPage({
                   ))}
                 </div>
                 {sectionSave('Discount limits', ['discounts'])}
+              </fieldset>
+              <fieldset
+                hidden={tab !== 'Jobs & payments' || !featureOn(draft, PRICE_LISTS)}
+                disabled={busy || !ready}
+              >
+                <legend>Price lists</legend>
+                <p>
+                  Prices beside retail, such as Wholesale. Set each item's prices under Price lists on Products
+                  and Services, and a customer's list on their record; their sales start on it.
+                </p>
+                {(() => {
+                  const pl = draft.priceLists;
+                  const set = (patch: Partial<typeof pl>) => field('priceLists', { ...pl, ...patch });
+                  const lists = pl.lists;
+                  return (
+                    <>
+                      <ul className="price-list-names" aria-label="Price lists">
+                        <li>
+                          <input value="Retail" disabled aria-label="Retail (the usual prices)" />
+                        </li>
+                        {lists.map((l, index) =>
+                          l.archived ? null : (
+                            <li key={l.id}>
+                              <input
+                                aria-label={`Price list ${index + 1} name`}
+                                maxLength={30}
+                                value={l.name}
+                                onChange={(e) =>
+                                  set({
+                                    lists: lists.map((x) => (x.id === l.id ? { ...x, name: e.target.value } : x)),
+                                  })
+                                }
+                              />
+                              <button
+                                type="button"
+                                className="text-button"
+                                title="Stop using this list. Prices already given to items are kept."
+                                onClick={() =>
+                                  set({ lists: lists.map((x) => (x.id === l.id ? { ...x, archived: true } : x)) })
+                                }
+                              >
+                                <Icon name="close" /> Remove
+                              </button>
+                            </li>
+                          ),
+                        )}
+                      </ul>
+                      {lists.filter((l) => l.archived).length > 0 && (
+                        <p className="muted">
+                          Removed:{' '}
+                          {lists
+                            .filter((l) => l.archived)
+                            .map((l) => (
+                              <button
+                                key={l.id}
+                                type="button"
+                                className="text-button"
+                                onClick={() =>
+                                  set({ lists: lists.map((x) => (x.id === l.id ? { ...x, archived: false } : x)) })
+                                }
+                              >
+                                <Icon name="undo" /> {l.name}
+                              </button>
+                            ))}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={lists.length >= 10}
+                        onClick={() => {
+                          const name = `List ${lists.length + 1}`;
+                          set({
+                            lists: [
+                              ...lists,
+                              { id: listIdFor(name, lists.map((x) => x.id)), name, archived: false },
+                            ],
+                          });
+                        }}
+                      >
+                        <Icon name="add" /> Add a price list
+                      </button>
+                      <div className="form-grid">
+                        <label>
+                          Who may change a sale's price list
+                          <select
+                            aria-label="Who may change a sale's price list"
+                            value={pl.switchRank}
+                            onChange={(e) => set({ switchRank: Number(e.target.value) })}
+                          >
+                            <option value={1}>Everyone</option>
+                            <option value={2}>Admins and above</option>
+                            <option value={3}>Managers and above</option>
+                            <option value={4}>General Managers and above</option>
+                          </select>
+                          <small>They also set a customer's list. Others sell on the customer's own list.</small>
+                        </label>
+                        <label>
+                          Below a list's least quantity
+                          <select
+                            aria-label="Below a list's least quantity"
+                            value={pl.belowMinimum}
+                            onChange={(e) => set({ belowMinimum: e.target.value as typeof pl.belowMinimum })}
+                          >
+                            {BELOW_MINIMUM.map(([k, label]) => (
+                              <option key={k} value={k}>
+                                {label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    </>
+                  );
+                })()}
+                {sectionSave('Price lists', ['priceLists'])}
               </fieldset>
               <fieldset hidden={tab !== 'Jobs & payments'} disabled={busy || !ready}>
                 <legend>Paying payees</legend>

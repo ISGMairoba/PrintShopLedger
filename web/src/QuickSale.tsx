@@ -1,5 +1,7 @@
-import { currency } from './screen-money';
+import { currency, maskAmounts } from './screen-money';
 import { minOrderRule } from './min-order.mjs';
+import { customerList, listedService } from './price-lists.mjs';
+import { ListNote, PriceListPick } from './PriceListPick';
 import SearchSelect from './SearchSelect';
 import DefaultTermsButton from './DefaultTermsButton';
 import { stockBelowZeroBlocked } from './stock-rule.mjs';
@@ -118,6 +120,7 @@ export default function QuickSale({
           customerText: string;
           discount: DiscountDraft;
           newCustomer?: CustomerEvent | null;
+          priceList?: string;
         })
       : null;
   const { w, stage } = useWords();
@@ -134,6 +137,12 @@ export default function QuickSale({
   const [discount, setDiscount] = useState<DiscountDraft>(resumed?.discount ?? noDiscount());
   const [customerText, setCustomerText] = useState(resumed?.customerText ?? WALK_IN_NAME);
   const [newCustomer, setNewCustomer] = useState<CustomerEvent | null>(resumed?.newCustomer ?? null);
+  // The price list (Wholesale…): the chosen customer's own, unless someone allowed changed it for them.
+  const textCustomer = ledger.customers.find((c) => !c.archived && label(c) === customerText);
+  const [listPick, setListPick] = useState<{ customer: string; list: string } | null>(() =>
+    resumed?.priceList !== undefined ? { customer: resumed.customerText, list: resumed.priceList } : null,
+  );
+  const saleList = listPick?.customer === customerText ? listPick.list : customerList(textCustomer);
   const [paying, setPaying] = useState(false);
   const [picking, setPicking] = useState<{ name: string; variants: Product[] } | null>(null);
   const [showHeld, setShowHeld] = useState(false);
@@ -152,6 +161,7 @@ export default function QuickSale({
       discount: discountSpec(discount),
       policy: discountPolicy,
       source: defaultSource(options),
+      priceList: saleList,
     });
   } catch (cause) {
     priceError = cause instanceof Error ? cause.message : String(cause);
@@ -205,6 +215,7 @@ export default function QuickSale({
     setDiscount(noDiscount());
     setCustomerText(WALK_IN_NAME);
     setNewCustomer(null);
+    setListPick(null);
     setBasketOpen(false);
   };
   const hold = () => {
@@ -219,7 +230,7 @@ export default function QuickSale({
         return `${l.quantity} × ${p?.name ?? 'Item'}`;
       }),
       total: priced ? total : null,
-      data: { cart, customerText, discount, newCustomer },
+      data: { cart, customerText, discount, newCustomer, ...(saleList ? { priceList: saleList } : {}) },
     });
     // Embedded (retail Point of Service) the screen stays: start a fresh basket.
     if (embedded) reset();
@@ -398,14 +409,28 @@ export default function QuickSale({
               <Icon name="close" />
             </button>
           </div>
+          <PriceListPick
+            value={saleList}
+            customerList={customerList(textCustomer)}
+            onChange={(list) => setListPick({ customer: customerText, list })}
+          />
           {!cart.length ? (
             <p className="muted pos-basket-empty">Tap an item to add it to the basket.</p>
           ) : (
             <ul className="pos-lines">
               {cart.map((line) => {
-                const p = products.find((x) => x.id === line.serviceId);
+                const retail = products.find((x) => x.id === line.serviceId);
+                const svc = ledger.services.find((x) => x.id === line.serviceId);
+                let p = retail;
+                try {
+                  const listed = listedService(svc, saleList, line.quantity).service;
+                  if (retail && listed && listed !== svc)
+                    p = { ...retail, price: listed.price, priceTiers: listed.priceTiers, packPrices: listed.packPrices };
+                } catch {
+                  // Refused below the list's minimum: the note under the line says so.
+                }
                 const short = p?.stock != null && line.quantity > p.stock;
-                const pack = p ? packSummary(p.price, p.packPrices, line.quantity) : '';
+                const pack = p ? maskAmounts(packSummary(p.price, p.packPrices, line.quantity)) : '';
                 return (
                   <li key={line.serviceId}>
                     <span className="pos-line-icon" aria-hidden="true">
@@ -422,6 +447,7 @@ export default function QuickSale({
                           {`Minimum order is ${p.minOrder}.`}
                         </small>
                       )}
+                      {saleList && <ListNote service={svc} list={saleList} quantity={line.quantity} />}
                       {short && (
                         <small className={blocked ? 'danger-text' : 'stock-near-text'}>
                           More than the {p!.stock} in stock
@@ -566,8 +592,8 @@ export default function QuickSale({
                 >
                   <strong>{v.variantName}</strong>
                   <span>{currency(v.price)}</span>
-                  {v.packPrices.length > 0 && <small>{packList(v.packPrices)}</small>}
-                  {v.priceTiers.length > 0 && <small>{tierList(v.price, v.priceTiers)}</small>}
+                  {v.packPrices.length > 0 && <small>{maskAmounts(packList(v.packPrices))}</small>}
+                  {v.priceTiers.length > 0 && <small>{maskAmounts(tierList(v.price, v.priceTiers))}</small>}
                   <small>
                     {n === null ? 'Not stock-tracked' : n <= 0 ? 'Out of stock' : `${n} left`}
                     {inCart ? ` · ${inCart} in the cart` : ''}
@@ -602,6 +628,7 @@ export default function QuickSale({
           busy={busy}
           cart={cart}
           priced={priced}
+          priceList={saleList}
           discount={discount}
           onDiscount={setDiscount}
           discountPolicy={discountPolicy}
@@ -637,6 +664,7 @@ function PayDialog({
   busy,
   cart,
   priced,
+  priceList,
   discount,
   onDiscount,
   discountPolicy,
@@ -658,6 +686,7 @@ function PayDialog({
   busy: boolean;
   cart: Cart;
   priced: ReturnType<typeof pricedCart>;
+  priceList: string;
   discount: DiscountDraft;
   onDiscount: (d: DiscountDraft) => void;
   discountPolicy: { maxPercent: number; canFlat: boolean };
@@ -745,6 +774,7 @@ function PayDialog({
         reference,
         splits: parts,
         termsAndConditions: terms === defaultTerms ? undefined : terms,
+        priceList,
       });
       await onComplete(prepareCheckout(ledger, input, actor) as CheckoutEvent);
     } catch (cause) {

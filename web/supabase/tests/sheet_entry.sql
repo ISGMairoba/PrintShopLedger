@@ -29,6 +29,7 @@ begin
     raise exception 'Paper time not kept: %', m; end if;
   if not exists(select 1 from public.ledger_events where shop_id = shop and payload->'data'->>'sheet' = 'JS-TEST') then
     raise exception 'Sheet number not kept'; end if;
+  if m->>'lastSheet' is distinct from 'JS-TEST' then raise exception 'Job lacks its list number: %', m; end if;
   -- Before the stage before it, or more than 7 days back: refused.
   set local role authenticated;
   refused := '';

@@ -1,8 +1,10 @@
-import { currency } from './screen-money';
+import { currency, maskAmounts } from './screen-money';
 import { partnerItem, partnerSplit } from './partners.mjs';
 import { useTeam } from './TeamContext';
 import { AssignDraftButton, assignDraft, type AssignDraft, type AssignVendors } from './TeamAssign';
 import { belowMinimum, minOrderRule } from './min-order.mjs';
+import { customerList } from './price-lists.mjs';
+import { ListNote, PriceListPick } from './PriceListPick';
 import DefaultTermsButton from './DefaultTermsButton';
 import TemplateDiscountWarning from './TemplateDiscountWarning';
 import { defaultMethod, defaultSource } from './business-options.mjs';
@@ -100,6 +102,8 @@ type HeldCheckout = {
   newCustomer: CustomerEvent | null;
   orderDiscount: DiscountDraft;
   termsAndConditions: string;
+  /** The price list the sale is on ('' = retail). */
+  priceList?: string;
   /** An order from a quotation keeps its quotation while held. */
   fromQuotation?: QuotationStart;
 };
@@ -124,6 +128,8 @@ export type QuotationStart = {
     discount?: { kind: string; value: number; reason?: string };
     /** The price entered on the quotation, for a custom-price service. */
     unitPrice?: number;
+    /** The price list it was quoted on (left out = retail). */
+    priceList?: string;
   }[];
   orderDiscount: { kind: string; value: number; reason?: string } | null;
   changes: string[];
@@ -511,6 +517,13 @@ export default function CheckoutEditor({
           fromQuotation?.customerName ??
           ''),
   );
+  // The price list the sale is on (Wholesale…): the customer's own, unless someone allowed changed it.
+  const [saleList, setSaleList] = useState<string>(() => {
+    if (resumed) return resumed.priceList ?? '';
+    if (initialCheckout) return initialCheckout.jobs.find((j) => j.priceList)?.priceList ?? '';
+    if (fromQuotation) return fromQuotation.lines.find((l) => l.priceList)?.priceList ?? '';
+    return customerList(ledger.customers.find((c) => c.id === (initialCustomer || '')));
+  });
   const [suggest, setSuggest] = useState(false),
     [active, setActive] = useState(0),
     [addingCustomer, setAddingCustomer] = useState(false);
@@ -591,6 +604,8 @@ export default function CheckoutEditor({
   const choose = (id: string, name: string) => {
     if (!initialCheckout && id !== customerId) setCashOverride(null);
     setCustomerId(id);
+    // A different customer: the sale moves to their price list.
+    if (id !== customerId) setSaleList(customerList(working.customers.find((c) => c.id === id)));
     setNewCustomer((current) => (current && current.data.id !== id ? null : current));
     setQuery(name);
     setSuggest(false);
@@ -606,7 +621,7 @@ export default function CheckoutEditor({
   );
   const cartLines = lines.map((line) =>
     lineWithDescription(
-      toLine(line),
+      { ...toLine(line), priceList: saleList || undefined },
       [
         ...working.services,
         ...(working.pricing?.templates ?? []).map((t) => ({ id: t.id, description: t.name })),
@@ -806,6 +821,7 @@ export default function CheckoutEditor({
                       newCustomer,
                       orderDiscount,
                       termsAndConditions,
+                      ...(saleList ? { priceList: saleList } : {}),
                       ...(fromQuotation ? { fromQuotation } : {}),
                     };
                     onHold({
@@ -1025,7 +1041,9 @@ export default function CheckoutEditor({
                                   value: s.id,
                                   label: s.customPrice
                                     ? `${s.description} — price entered at sale`
-                                    : `${s.description} — ${currency(s.price)}${s.packPrices?.length ? ` · ${packList(s.packPrices)}` : ''}${s.priceTiers?.length ? ` · ${tierList(s.price, s.priceTiers)}` : ''}`,
+                                    : maskAmounts(
+                                        `${s.description} — ${currency(s.price)}${s.packPrices?.length ? ` · ${packList(s.packPrices)}` : ''}${s.priceTiers?.length ? ` · ${tierList(s.price, s.priceTiers)}` : ''}`,
+                                      ),
                                   group: working.pricing?.enabled ? w('Services') : undefined,
                                 })),
                             ]}
@@ -1113,6 +1131,7 @@ export default function CheckoutEditor({
                               {belowMinimum(service, item.quantity)}
                             </small>
                           )}
+                          {!template && saleList && <ListNote service={service} list={saleList} quantity={item.quantity} />}
                         </label>
                         {service?.customPrice && (
                           <label>
@@ -1354,13 +1373,15 @@ export default function CheckoutEditor({
                             <small>
                               {' '}
                               {quote.quantity} × {currency(quote.unitPrice)} (range price:{' '}
-                              {tierList(service.price, service.priceTiers)})
+                              {maskAmounts(tierList(service.price, service.priceTiers))})
                             </small>
                           ) : null}
                           {service?.packPrices?.length && !quote.requireSize ? (
                             <small>
-                              {packSummary(service.price, service.packPrices, quote.quantity) ||
-                                `Pack prices: ${packList(service.packPrices)}`}
+                              {maskAmounts(
+                                packSummary(service.price, service.packPrices, quote.quantity) ||
+                                  `Pack prices: ${packList(service.packPrices)}`,
+                              )}
                             </small>
                           ) : null}
                         </p>
@@ -1519,6 +1540,7 @@ export default function CheckoutEditor({
                     {customer.phone} · Wallet: {currency(walletBalance(working, customer.id))}
                   </p>
                 )}
+                <PriceListPick value={saleList} customerList={customerList(customer)} onChange={setSaleList} />
               </div>
             </section>
             <div className="form-grid">
@@ -1759,3 +1781,4 @@ export default function CheckoutEditor({
     </>
   );
 }
+

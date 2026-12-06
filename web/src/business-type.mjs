@@ -24,9 +24,13 @@ export const optionalFeatures = /** @type {const} */ ([
     'Partners',
     'Partners: finished stock kept for regular clients, at a fixed price, made in batches (off unless turned on)',
   ],
+  [
+    'Price lists',
+    'Price lists: other prices beside retail, such as Wholesale, for chosen customers or bigger orders (off unless turned on)',
+  ],
 ]);
 /** Parts that stay off until a business turns them on, whatever its type. */
-const offByDefault = ['Partners'];
+const offByDefault = ['Partners', 'Price lists'];
 
 /** Which parts a type shows before any are changed. */
 export function typeFeatures(type) {

@@ -24,6 +24,7 @@ import {
 } from './page-access.mjs';
 import { defaultOptions, validateOptions } from './business-options.mjs';
 import { discountDefaults, validateDiscountSettings } from './discounts.mjs';
+import { priceListDefaults, validPriceLists } from './price-lists.mjs';
 import { termDefaults, validateTerms } from './terms.mjs';
 import {
   BRANCH_SETTING_GROUPS,
@@ -237,6 +238,8 @@ export const defaultBranding = () => ({
   pricing: pricingDefaults(),
   periods: defaultPeriods(),
   discounts: discountDefaults(),
+  /** Price lists beside retail, such as Wholesale (price-lists.mjs; on under Features). */
+  priceLists: priceListDefaults(),
   terms: termDefaults(),
   pageAccess: defaultPageAccess(),
   pageAccessVersion: PAGE_ACCESS_VERSION,
@@ -375,6 +378,7 @@ export function validateBranding(input) {
   value.jobs = validateJobSettings(value.jobs);
   value.pricing = validatePricingSettings(value.pricing);
   value.discounts = validateDiscountSettings(value.discounts);
+  value.priceLists = validPriceLists(value.priceLists);
   value.terms = validateTerms(value.terms);
   value.branches = validateBranches(value.branches);
   value.branchAccess = validateBranchAccess(value.branchAccess, value.branches);

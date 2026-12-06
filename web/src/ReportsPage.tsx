@@ -1,4 +1,5 @@
 import { currency, documentCurrency } from './screen-money';
+import { RETAIL_ONLY, activeLists, onPriceList, priceListFilterNote } from './price-lists.mjs';
 import { useMessages } from './MessagesContext';
 import {
   createContext,
@@ -1701,8 +1702,11 @@ function TeamTab({ freshness, busy, error, pdf, csv }: TabProps) {
     </>
   );
 }
-function ProfitTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
+function ProfitTab({ ledger: all, freshness, busy, error, pdf, csv }: TabProps) {
   const { range, valid, controls } = useRange();
+  // Prices: every sale, or those on one price list (Wholesale…).
+  const [list, setList] = useState('');
+  const ledger = useMemo(() => onPriceList(all, list), [all, list]);
   // Actual figures only for a business on the Actual cost method.
   const actual = useCostMethod() === 'actual';
   const report = useMemo(
@@ -1715,6 +1719,7 @@ function ProfitTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
     ? [
         `Period: ${report.from} to ${report.to}`,
         'Estimated from the costs set in Pricing Templates; jobs with no cost set are counted separately.',
+        ...(list ? [priceListFilterNote(list)] : []),
       ]
     : [];
   const file = report ? reportFileName('Profit', `${report.from} to ${report.to}`) : '';
@@ -1723,6 +1728,7 @@ function ProfitTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
     <>
       <section className="panel dashboard-filters report-filters">
         {controls}
+        <PriceListFilter value={list} onChange={setList} />
         <small>
           Dates use Africa/Lagos. Jobs count on the day they were sold; cancelled jobs are left out.
         </small>
@@ -2178,7 +2184,7 @@ type ProfitReport = {
 };
 
 function SummaryTab({
-  ledger,
+  ledger: all,
   freshness,
   busy,
   error,
@@ -2188,6 +2194,9 @@ function SummaryTab({
 }: TabProps & { access: ReportAccess }) {
   const { range, valid, controls } = useRange();
   const [compare, setCompare] = useState(false);
+  // Prices: every sale, or those on one price list (Wholesale…).
+  const [list, setList] = useState('');
+  const ledger = useMemo(() => onPriceList(all, list), [all, list]);
   const summary = useMemo(
     () => (valid ? summaryReport(ledger, range.from, range.to, access, { compare }) : null),
     [
@@ -2215,6 +2224,7 @@ function SummaryTab({
         `Period: ${summary.from} to ${summary.to}`,
         ...(summary.previous ? [`Compared with ${summary.previous.from} to ${summary.previous.to}`] : []),
         'Sales use job dates; money received uses payment dates.',
+        ...(list ? [`${priceListFilterNote(list)} Money received is every payment.`] : []),
       ]
     : [];
   const file = summary ? reportFileName('Summary', `${summary.from} to ${summary.to}`) : '';
@@ -2226,6 +2236,7 @@ function SummaryTab({
     <>
       <section className="panel dashboard-filters report-filters">
         {controls}
+        <PriceListFilter value={list} onChange={setList} />
         <label className="checkbox">
           <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
           Compare with previous period
@@ -2340,5 +2351,25 @@ function SummaryTab({
         </>
       )}
     </>
+  );
+}
+
+/** Reports → Prices: every sale, retail sales, or one price list's (when price lists are on). */
+function PriceListFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const lists = activeLists();
+  if (!lists.length) return null;
+  return (
+    <label>
+      Prices
+      <select aria-label="Prices" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Every sale</option>
+        <option value={RETAIL_ONLY}>Retail</option>
+        {lists.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

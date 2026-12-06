@@ -3791,6 +3791,35 @@ textarea {
   background: color-mix(in srgb, var(--accent, #b4532a) 18%, transparent);
   border-color: var(--accent, #b4532a);
 }
+/* Amounts typed in boxes are blurred too, until the box is being typed in. */
+html[data-hide-amounts] input.currency-input:not(:focus) {
+  filter: blur(5px);
+}
+/* Price lists (price-lists.mjs): the sale's list beside the customer, and each list's prices. */
+.price-list-pick {
+  display: grid;
+  gap: 4px;
+  max-width: 320px;
+  margin-top: 10px;
+}
+.price-list-names {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+  display: grid;
+  gap: 8px;
+}
+.price-list-names li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.price-list-names input {
+  max-width: 260px;
+}
+.list-prices fieldset.list-price {
+  margin-top: 12px;
+}
 .header-tools .sync-status {
   display: inline-flex;
   align-items: center;

@@ -97,7 +97,7 @@ export const settingsTabKeys = {
   Receipts: ['receipt', 'receiptPage', 'documents'],
   'Payment methods': ['options'],
   'Dropdowns & workflow': ['options'],
-  'Jobs & payments': ['jobs', 'discounts', 'costMethod'],
+  'Jobs & payments': ['jobs', 'discounts', 'costMethod', 'priceLists'],
   'Default time frames': ['periods'],
   Words: ['terms'],
   Messages: ['messages'],

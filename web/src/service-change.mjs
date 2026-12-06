@@ -42,12 +42,19 @@ export function quoteServiceChange(ledger, job, d) {
     throw Error('Enter a job description (up to 500 characters).');
   const base = Object.fromEntries(Object.entries(job).filter(([k]) => !TEMPLATE_KEYS.includes(k)));
   if (d.target === 'template') {
-    if (!isTemplate(ledger, d.serviceId)) throw Error('This pricing template is unavailable.');
+    // Custom (build a price): a one-time template, carried in the change (and in its snapshot after).
+    const custom =
+      d.customTemplate ?? (d.templateSnapshot?.template?.custom ? d.templateSnapshot.template : null);
+    if (custom ? custom.id !== d.serviceId : !isTemplate(ledger, d.serviceId))
+      throw Error('This pricing template is unavailable.');
     const priced = quoteTemplate(ledger, {
       serviceId: d.serviceId,
       quantity: d.quantity,
       templateInputs: d.templateInputs,
       templateStockIds: d.stockIds,
+      ...(custom ? { customTemplate: custom } : {}),
+      // A job sold on a price list stays on it.
+      ...(job.priceList ? { priceList: job.priceList } : {}),
     });
     if (d.templateSnapshot && JSON.stringify(d.templateSnapshot) !== JSON.stringify(priced.templateSnapshot))
       throw Error('Template price, costs, inputs or stock changed. Reopen the correction.');
@@ -132,7 +139,7 @@ export function serviceChangePlan(ledger, job, after, mode) {
 
 /**
  * The sale.service_changed event. change: { target, serviceId, quantity, description, unitPrice,
- * width, height, materialId, templateInputs, stockMode, reason }.
+ * width, height, materialId, templateInputs, stockMode, reason, customTemplate? (a custom price) }.
  */
 export function serviceChangeEvent(
   ledger,
@@ -174,7 +181,11 @@ export function serviceChangeEvent(
           height: Number(change.height ?? 1),
         }),
   };
-  const after = quoteServiceChange(ledger, job, { ...data, stockIds });
+  const after = quoteServiceChange(ledger, job, {
+    ...data,
+    stockIds,
+    ...(change.customTemplate ? { customTemplate: change.customTemplate } : {}),
+  });
   const plan = serviceChangePlan(ledger, job, after, data.stockMode);
   const used = new Set([
     ...plan.map((p) => p.materialId),

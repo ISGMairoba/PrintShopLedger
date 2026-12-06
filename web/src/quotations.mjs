@@ -1,4 +1,5 @@
 import { validDocumentTerms } from './document-terms.mjs';
+import { listName, listedService, listsUsed } from './price-lists.mjs';
 import { resolveWatermark, logoPosition, documentHeaderHtml } from './document-logos.mjs';
 import { tierPrice } from './price-tiers.mjs';
 // Quotations: priced offers for a customer. Saving one never touches stock, jobs or money.
@@ -71,6 +72,8 @@ export function priceQuotation(ledger, lines, orderDiscount = null, policy = nul
     discountAmount: j.discountAmount ?? 0,
     amount: j.amount,
     ...(j.templateSnapshot ? { templateInputs: j.templateInputs, templateSnapshot: j.templateSnapshot } : {}),
+    // On a price list (Wholesale…): the receipt says so, and an order made from it stays on it.
+    ...(lines[index].priceList ? { priceList: lines[index].priceList } : {}),
   }));
   const subtotal = out.reduce((n, l) => n + l.grossAmount, 0),
     total = out.reduce((n, l) => n + l.amount, 0);
@@ -210,7 +213,14 @@ export function quotationCheckout(ledger, quote) {
       null);
   const changes = [];
   const lines = quote.lines.map((l) => {
-    const service = ledger.services.find((s) => s.id === l.serviceId);
+    const retail = ledger.services.find((s) => s.id === l.serviceId);
+    // On a price list: compared with the list's price now (retail below its minimum).
+    let service = retail;
+    try {
+      service = listedService(retail, l.priceList ?? '', l.quantity).service;
+    } catch (e) {
+      changes.push(`${l.description}: ${e.message}`);
+    }
     if (l.templateSnapshot) {
       try {
         const priced = quoteLine(ledger, {
@@ -240,6 +250,7 @@ export function quotationCheckout(ledger, quote) {
       quantity: l.quantity,
       width: l.width,
       height: l.height,
+      ...(l.priceList ? { priceList: l.priceList } : {}),
       ...(l.discount ? { discount: l.discount } : {}),
       // A custom-price service keeps the price entered on the quotation.
       ...(service?.customPrice ? { unitPrice: l.unitPrice } : {}),
@@ -311,6 +322,7 @@ export function quotationModel(quote, business, layout = 'page', now = new Date(
     ['Customer', quote.customerName],
     quote.customerPhone ? ['Phone', quote.customerPhone] : null,
     ['Prepared by', quote.modifiedByLabel ?? quote.createdByLabel],
+    listsUsed(quote.lines).length ? ['Prices', listsUsed(quote.lines).map(listName).join(', ')] : null,
   ].filter(Boolean);
   return {
     business: {
