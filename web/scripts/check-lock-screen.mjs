@@ -138,6 +138,7 @@ try {
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.text().startsWith('[people]') && console.log(m.text().slice(0, 600)));
   await page.clock.install();
   await page.goto(`http://127.0.0.1:${port}`);
   await page.getByLabel('Business email', { exact: true }).fill('shop@example.invalid');
@@ -208,6 +209,7 @@ try {
   await lockButton.click();
   await page.getByText('Locked', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Switch user', exact: true }).click();
+  console.log('[test] switch user clicked');
   await page.getByRole('heading', { name: 'Who is using the app?' }).waitFor();
   await page.screenshot({ path: '/tmp/lock-switch-user.png' });
   await page.getByRole('button', { name: /Ada Owner/ }).click();

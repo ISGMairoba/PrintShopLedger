@@ -26,6 +26,7 @@ export function listPeople(shopId: string, days: number, max: number, now = new 
 async function readPeople(shopId: string, days: number, max: number, now: Date) {
   const all = (await readSealed<RememberedPerson[]>(name(shopId))) ?? [];
   const kept = keepPeople(all, { days, max, now: now.toISOString() });
+  console.log('[people] read', JSON.stringify({ all: all.map((p) => [p.username, p.passwordAt, p.seenAt]), kept: kept.map((p) => p.username), days, max, now: now.toISOString() }));
   if (kept.length !== all.length) await writeSealed(name(shopId), kept);
   return kept;
 }
@@ -57,6 +58,7 @@ async function keepPerson(
     seenAt: seen || !before ? at : before.seenAt,
   };
   const kept = keepPeople([next, ...all.filter((p) => p.userId !== person.userId)], { days, max, now: at });
+  console.log('[people] keep', person.username, JSON.stringify({ before: all.map((p) => p.username), kept: kept.map((p) => p.username), password, days, max }));
   await writeSealed(name(shopId), kept);
 }
 
@@ -64,6 +66,7 @@ export function forgetPerson(shopId: string, userId: string) {
   return inTurn(() => dropPerson(shopId, userId));
 }
 async function dropPerson(shopId: string, userId: string) {
+  console.log('[people] drop', userId);
   const all = (await readSealed<RememberedPerson[]>(name(shopId))) ?? [];
   await writeSealed(
     name(shopId),
@@ -71,4 +74,7 @@ async function dropPerson(shopId: string, userId: string) {
   );
 }
 
-export const forgetEveryone = (shopId: string) => inTurn(() => writeSealed(name(shopId), null));
+export const forgetEveryone = (shopId: string) => {
+  console.log('[people] forget everyone', new Error().stack);
+  return inTurn(() => writeSealed(name(shopId), null));
+};
