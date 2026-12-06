@@ -189,7 +189,7 @@ export default function CustomerEditor({
             {onSaveCalledAs && activeLists().length > 0 && maySwitchList() && (
               <label>
                 Price list
-                <select name="priceList" defaultValue={customer?.priceList ?? ''}>
+                <select name="priceList" aria-label="Price list" defaultValue={customer?.priceList ?? ''}>
                   <option value="">Retail</option>
                   {activeLists().map((l) => (
                     <option key={l.id} value={l.id}>
