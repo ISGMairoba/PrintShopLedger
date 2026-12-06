@@ -209,7 +209,7 @@ export function cartTotal(ledger, cart) {
  * Returns { lines, orderDiscount, gross, total, discountTotal }.
  * @param {any} ledger
  * @param {{ serviceId: string, quantity: number, id?: string }[]} cart
- * @param {{ discount?: { kind: string, value: number, reason?: string } | null, policy?: { maxPercent: number, canFlat: boolean } | null, source?: string }} [options]
+ * @param {{ discount?: { kind: string, value: number, reason?: string } | null, policy?: { maxPercent: number, canFlat: boolean } | null, source?: string, priceList?: string }} [options]
  */
 export function pricedCart(
   ledger,
