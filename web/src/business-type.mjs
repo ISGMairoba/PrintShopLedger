@@ -11,7 +11,7 @@ export const businessTypes = /** @type {const} */ ([
 
 /** The parts that can be turned off, with what they cover. */
 export const optionalFeatures = /** @type {const} */ ([
-  ['Jobs', 'Jobs and production: Add job on Point of Service, stages, the Jobs page'],
+  ['Jobs', 'Jobs and production: Add job on the Counter, stages, the Jobs page'],
   ['Services', 'Services: work done to order, and linking items to stock'],
   [
     'Materials',

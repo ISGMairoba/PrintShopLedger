@@ -29,20 +29,50 @@ export const pages = [
   'Partners',
 ];
 export const navigationPages = pages;
-/** Menu sections: each page's group heading. */
-export const pageGroups = [
-  ['Selling', ['Dashboard', 'Reports', 'Point of Service', 'Quotations', 'Pricing Templates', 'My Sales']],
-  ['Jobs & money', ['Jobs', 'Customers', 'Payment Reminders', 'Payments', 'Expenses', 'Payees', 'Accounts']],
-  [
-    'Stock & catalogue',
-    ['Materials', 'Material Waste', 'Stock Count', 'Partners', 'Services', 'Edit Products', 'Stock History'],
-  ],
-  [
-    'Settings & control',
-    ['Print Settings', 'Users', 'My Account', 'Business Settings', 'Conflict Inbox', 'Sale Adjustments'],
-  ],
+/**
+ * The main menu, top to bottom. Insights first (owners look there; staff usually can't see it),
+ * then the two pages open all day, pinned with no heading, then the groups. Settings sit at the
+ * bottom of the sidebar. A group with no page left disappears; a group with one page left shows
+ * that page without its heading. Material Waste and Stock Count are tabs of the main stock page
+ * (Materials, or Products when there is no Materials page), so they are listed here only for
+ * someone who can open neither.
+ */
+export const menuLayout = [
+  { group: 'Insights', pages: ['Dashboard', 'Reports'] },
+  { group: '', pages: ['Point of Service', 'Jobs'] },
+  { group: 'Sell', pages: ['Quotations', 'My Sales', 'Partners'] },
+  { group: 'People', pages: ['Customers', 'Payees', 'Payment Reminders'] },
+  { group: 'Money', pages: ['Payments', 'Expenses', 'Accounts', 'Sale Adjustments'] },
+  {
+    group: 'Stock',
+    pages: [
+      'Materials',
+      'Edit Products',
+      'Services',
+      'Pricing Templates',
+      'Stock History',
+      'Stock Count',
+      'Material Waste',
+    ],
+  },
+  { group: 'Settings', pages: ['Business Settings', 'Users', 'Print Settings', 'Conflict Inbox', 'My Account'] },
 ];
+/** Menu sections: each page's group heading. */
+export const pageGroups = menuLayout.map(({ group, pages: list }) => [group, list]);
 export const pageGroup = (page) => pageGroups.find(([, list]) => list.includes(page))?.[0] ?? '';
+/**
+ * The menu someone sees: the sections of menuLayout with only the pages `shown` lets through. Each
+ * section is { group, pages }; `group` is '' when the section shows without a heading (the pinned
+ * pages, or a group with a single page left).
+ */
+export function menuSections(shown) {
+  return menuLayout
+    .map(({ group, pages: list }) => ({ group, pages: list.filter(shown) }))
+    .filter((section) => section.pages.length)
+    .map((section) => (section.pages.length === 1 ? { ...section, group: '' } : section));
+}
+/** Pages in menu order (for checks that compare against the menu). */
+export const menuOrder = menuLayout.flatMap(({ pages: list }) => list);
 // Before every page could be set separately, these pages followed another page. Settings saved
 // then (pageAccessVersion missing) are upgraded once by giving each one its old page's access.
 export const formerParents = {

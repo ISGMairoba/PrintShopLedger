@@ -237,9 +237,9 @@ try {
     await dialog.getByLabel('Price (₦)').fill('45000');
     await dialog.getByRole('button', { name: 'Save service', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    dialog = page.getByRole('dialog', { name: 'New checkout' });
+    dialog = page.getByRole('dialog', { name: 'Add job' });
     await dialog.getByRole('button', { name: 'Add new customer', exact: true }).click();
     let customer = page.getByRole('dialog', { name: 'Add customer' });
     await customer.getByLabel('Full name').fill('Branding Customer');
@@ -286,7 +286,7 @@ try {
     await choose(page, 'Usual steps', 'Added');
     await page.getByRole('button', { name: 'Save business settings', exact: true }).click();
     await page.getByText('Business settings saved.', { exact: true }).waitFor();
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Next: Approval', exact: true }).waitFor();
     await (await openMore(page)).getByRole('button', { name: 'Receipts', exact: true }).click();
     await page.getByRole('button', { name: 'Receipt', exact: true }).click();

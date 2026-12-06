@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { defaultBranding } from '../src/business-branding.mjs';
-import { navigationPages, canAccessPage } from '../src/page-access.mjs';
+import { menuOrder, canAccessPage } from '../src/page-access.mjs';
 import { pageName } from '../src/terms.mjs';
 const server = spawn(
   process.execPath,
@@ -142,22 +142,29 @@ try {
         workspaceFailure = false;
         await page.getByRole('button', { name: 'Retry workspace lookup', exact: true }).click();
       }
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      // The first sign-in on a device opens the first page of the person's menu.
+      const home = pageName(
+        menuOrder.find((p) => p !== 'Partners' && p !== 'Pricing Templates' && canAccessPage(p, rank)),
+      );
+      await page.getByRole('heading', { name: home, exact: true }).waitFor();
       const open = async () => {
         if (mobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
       };
       await open();
       const nav = page.getByRole('navigation', { name: 'Main' });
-      await nav.getByRole('button', { name: 'Point of Service', exact: true }).waitFor();
+      await nav.getByRole('button', { name: 'Counter', exact: true }).waitFor();
       assert.deepEqual(
-        await nav.getByRole('button').allTextContents(),
-        // Material Waste and Stock Count are tabs inside Materials when it is allowed.
-        navigationPages
+        await nav.locator('button.nav-page').allTextContents(),
+        // Material Waste and Stock Count are tabs of Materials (or Products) when either is allowed.
+        menuOrder
           .filter(
             (p) =>
               p !== 'Pricing Templates' &&
               canAccessPage(p, rank) &&
-              !((p === 'Material Waste' || p === 'Stock Count') && canAccessPage('Materials', rank)) &&
+              !(
+                (p === 'Material Waste' || p === 'Stock Count') &&
+                (canAccessPage('Materials', rank) || canAccessPage('Edit Products', rank))
+              ) &&
               // Partners is a feature that starts off.
               p !== 'Partners',
           )
@@ -210,19 +217,21 @@ try {
         settingsTabs: { 2: ['Profile & logo'], 3: ['Receipts'] },
       };
       await page.reload();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      // After that, the app opens where the person left off.
+      const left = rank === 5 ? 'Business Settings' : 'My Account';
+      await page.getByRole('heading', { name: left, exact: true }).waitFor();
       await delay(150);
       await open();
       assert.deepEqual(
-        await nav.getByRole('button').allTextContents(),
-        navigationPages
+        await nav.locator('button.nav-page').allTextContents(),
+        menuOrder
           .filter(
             (p) =>
               canAccessPage(p, rank, customSettings.pageAccess) &&
               !(
                 (p === 'Material Waste' || p === 'Stock Count') &&
-                canAccessPage('Materials', rank, customSettings.pageAccess)
+                (canAccessPage('Materials', rank, customSettings.pageAccess) ||
+                  canAccessPage('Edit Products', rank, customSettings.pageAccess))
               ) &&
               p !== 'Partners',
           )

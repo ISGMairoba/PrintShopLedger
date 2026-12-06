@@ -131,7 +131,9 @@ try {
       else if (path.endsWith('/my_subscription')) result = { state: 'none' };
       else if (path.endsWith('/get_notices')) result = [];
       else if (path.endsWith('/my_pin')) result = null;
-      else if (path.endsWith('/my_page_limits') || path.endsWith('/customer_phone_elsewhere')) result = null;
+      else if (path.endsWith('/my_page_limits') ||
+        path.endsWith('/customer_phone_elsewhere') ||
+        path.endsWith('/list_correction_requests')) result = null;
       else if (path.endsWith('/report_device') || path.endsWith('/ack_device_sign_out'))
         result = { signOut: false };
       else if (/\/get_ledger(_changes)?$/.test(path)) result = cloud;
@@ -213,14 +215,14 @@ try {
     await page.getByRole('heading', { name: 'Could not load your business', exact: true }).waitFor();
     holdLookup = false;
     await page.getByRole('button', { name: 'Retry workspace lookup', exact: true }).click();
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.locator('main header h1').waitFor();
     for (const route of held)
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }).catch(() => {});
     // A late empty response from the old lookup must not replace the successful retry.
     await page.clock.runFor(1000);
     assert.equal(await page.getByRole('heading', { name: 'Create your business workspace' }).count(), 0);
     await page.reload();
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.locator('main header h1').waitFor();
     const openMenu = async () => {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.clock.runFor(100);
@@ -273,7 +275,7 @@ try {
       await page.waitForFunction(() => !document.body.innerText.includes('pending operations await review.'));
       cashierMode = false;
       await page.reload();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      await page.locator('main header h1').waitFor();
       assert.equal((await saved()).pending.length, 0);
       assert.equal((await saved()).ledger.materials[0].name, 'Business paper ' + writes);
     }
@@ -283,7 +285,7 @@ try {
     await page.getByLabel('Username', { exact: true }).fill('manager');
     await page.getByLabel('Password', { exact: true }).fill('correct-password');
     await page.getByRole('button', { name: 'Sign in user', exact: true }).click();
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.locator('main header h1').waitFor();
     // A successful create followed by a failed read must offer lookup retry,
     // and must not invite a second workspace creation.
     if (mobile) await openMenu();
@@ -305,7 +307,7 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Create workspace', exact: true }).count(), 0);
     failBusiness = false;
     await page.getByRole('button', { name: 'Retry workspace lookup', exact: true }).click();
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.locator('main header h1').waitFor();
     assert.equal(creations, 1);
     assert.deepEqual(errors, []);
     await context.close();

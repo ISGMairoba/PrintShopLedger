@@ -54,9 +54,9 @@ try {
   assert.equal(await d.getByLabel('Price (₦)').inputValue(), '100.00');
   await d.getByRole('button', { name: 'Save service', exact: true }).click();
   await d.waitFor({ state: 'detached' });
-  await nav('Point of Service');
+  await nav('Counter');
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
-  d = page.getByRole('dialog', { name: 'New checkout' });
+  d = page.getByRole('dialog', { name: 'Add job' });
   assert.equal(await d.locator('.customer-section-toggle').count(), 0);
   assert.equal(await d.getByRole('combobox', { name: 'Customer name or phone' }).count(), 1);
   await d.getByRole('button', { name: 'Add new customer', exact: true }).click();
@@ -89,6 +89,8 @@ try {
     await pick(line, 'Service', { index: 0 });
     await line.getByLabel('Job description').fill(description);
     await line.getByLabel('Quantity', { exact: true }).fill(String(quantity));
+    // Received through is folded under the job's More options (it follows the order's otherwise).
+    await line.locator('.line-more > summary').click();
     await choose(line, 'Job received through', 'WhatsApp');
   }
   let pdfChecked = false;
@@ -166,9 +168,9 @@ try {
     assert.match(await option.innerText(), /080111/);
     await option.click();
   }
-  await nav('Point of Service');
+  await nav('Counter');
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
-  d = page.getByRole('dialog', { name: 'New checkout' });
+  d = page.getByRole('dialog', { name: 'Add job' });
   await pickCustomer();
   await fillLine(0, 3, 'Wallet print');
   assert.equal(await d.getByLabel('Money received (₦)').inputValue(), '0.00', 'Wallet covers the whole job');
@@ -181,7 +183,7 @@ try {
   assert.equal(saved.ledger.payments[1].amount, 0);
   assert.equal(saved.ledger.payments[1].walletUsed, 30000);
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
-  d = page.getByRole('dialog', { name: 'New checkout' });
+  d = page.getByRole('dialog', { name: 'Add job' });
   await pickCustomer();
   await fillLine(0, 4, 'Unpaid first');
   await d.getByRole('button', { name: 'Add another service', exact: true }).click();
@@ -314,7 +316,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Point of Service', exact: true }).click();
+  await page.getByRole('button', { name: 'Counter', exact: true }).click();
   await page.locator('.mobile-list').waitFor();
   assert.equal(await page.locator('.mobile-list thead th').count(), 3);
   assert.ok(
@@ -322,7 +324,7 @@ try {
     'Mobile Point of Service list fits',
   );
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
-  d = page.getByRole('dialog', { name: 'New checkout' });
+  d = page.getByRole('dialog', { name: 'Add job' });
   await pickCustomer();
   await fillLine(0, 1, 'Mobile checkout');
   assert.equal(

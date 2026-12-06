@@ -149,7 +149,7 @@ try {
   await fits('Customers audit');
   await navigate('Jobs');
   await page.getByRole('button', { name: 'New job', exact: true }).click();
-  dialog = page.getByRole('dialog', { name: 'New checkout' });
+  dialog = page.getByRole('dialog', { name: 'Add job' });
   await dialog.waitFor();
   await dialog.getByRole('combobox', { name: 'Customer name or phone' }).fill('Customer');
   await dialog.getByRole('listbox', { name: 'Customer suggestions' }).getByRole('option').first().tap();

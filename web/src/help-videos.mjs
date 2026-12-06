@@ -5,7 +5,7 @@
 /** @type {Record<string, { title: string, topics: string[], youtube: string }>} */
 export const helpVideos = {
   '01-getting-started': { title: 'Getting started', topics: ['sign-in', 'menu', 'auto-lock'], youtube: '' },
-  '02-taking-a-job': { title: 'Taking a job at Point of Service', topics: ['new-job'], youtube: '' },
+  '02-taking-a-job': { title: 'Taking a job at the Counter', topics: ['new-job'], youtube: '' },
   '03-quick-sale': { title: 'Quick sale', topics: ['quick-sale', 'packs-colours'], youtube: '' },
   '04-taking-a-payment': { title: 'Taking a payment for earlier jobs', topics: ['payment'], youtube: '' },
   '05-receipts': { title: 'Receipts: print, PDF and share', topics: ['receipts'], youtube: '' },

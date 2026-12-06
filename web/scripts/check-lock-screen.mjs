@@ -174,9 +174,9 @@ try {
   await page.getByLabel('Remember each person for').waitFor();
 
   // Work open when the app locks is still there after unlocking.
-  await nav('Point of Service');
+  await nav('Counter');
   await page.getByRole('button', { name: 'Add job', exact: true }).click();
-  const sale = page.getByRole('dialog', { name: 'New checkout' });
+  const sale = page.getByRole('dialog', { name: 'Add job' });
   await sale.getByLabel('Money received (₦)').fill('777');
   await page.clock.runFor(6 * 60_000);
   await page.getByText('Locked', { exact: true }).waitFor();

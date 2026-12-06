@@ -154,7 +154,7 @@ async function run(mode, port) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(base, { timeout: 300000 });
     await page.getByRole('button', { name: 'Explore demo' }).click({ timeout: 300000 });
-    await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
     const limit = (what, ms, promise) =>
       Promise.race([promise, delay(ms).then(() => Promise.reject(Error(`${what} took over ${ms} ms`)))]);
     // Read and replace the saved copy while the app is not running (a blank page on the same site).
@@ -237,12 +237,12 @@ async function run(mode, port) {
         await page.goto(base);
         // Reopening shows the start screen first: go back into the trial (now with the large records).
         const trial = page.getByRole('button', { name: 'Explore demo' });
-        const pos = page.getByRole('heading', { name: 'Point of Service', exact: true });
+        const pos = page.getByRole('heading', { name: 'Counter', exact: true });
         await trial.or(pos).first().waitFor();
         if (await trial.isVisible()) await trial.click();
       },
       async () => {
-        await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+        await page.getByRole('heading', { name: 'Counter', exact: true }).waitFor();
         const jobs = await page.evaluate(() => document.body.innerText.length);
         console.log(`[${mode}] page text length after opening: ${jobs}`);
       },
@@ -259,7 +259,7 @@ async function run(mode, port) {
       'Materials',
       'Stock History',
       'My Sales',
-      'Point of Service',
+      'Counter',
     ]) {
       const button = nav.getByRole('button', { name, exact: true });
       if (!(await button.count())) {

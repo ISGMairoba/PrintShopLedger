@@ -77,9 +77,9 @@ try {
     await page.getByLabel('Search services').fill('No material');
     assert.equal(await page.locator('tbody tr').count(), 1);
     await page.getByLabel('Search services').fill('');
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'New checkout' });
+    d = page.getByRole('dialog', { name: 'Add job' });
     const line = d.locator('.cart-line').first();
     await pick(line, 'Service', { text: 'Cap pressing' });
     await line.getByLabel('Job description').fill('Customer caps');

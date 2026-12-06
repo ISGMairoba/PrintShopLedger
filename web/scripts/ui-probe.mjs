@@ -252,11 +252,11 @@ try {
       await close();
     };
     await step('pos', async () => {
-      await nav('Point of Service');
+      await nav('Counter');
       await shot('01-pos');
     });
     await step('quick sale', async () => {
-      await nav('Point of Service');
+      await nav('Counter');
       await page
         .getByRole('button', { name: /Quick sale/ })
         .first()
@@ -283,7 +283,7 @@ try {
       );
     });
     await step('receive payment', async () => {
-      await nav('Point of Service');
+      await nav('Counter');
       await page
         .getByRole('button', { name: /Receive payment/ })
         .first()
@@ -292,7 +292,7 @@ try {
       await shot('03-receive-payment');
     });
     await step('checkout', async () => {
-      await nav('Point of Service');
+      await nav('Counter');
       await page
         .getByRole('button', { name: /Add job/ })
         .first()
@@ -303,7 +303,7 @@ try {
       await shot('04-checkout-customer');
     });
     await step('search select', async () => {
-      await nav('Point of Service');
+      await nav('Counter');
       await page
         .getByRole('button', { name: /Add job/ })
         .first()

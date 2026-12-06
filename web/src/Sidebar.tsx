@@ -8,6 +8,8 @@ export default function Sidebar({
   children,
   footer,
   trailing,
+  phoneBar,
+  phoneBarHasPage = false,
 }: {
   title: string;
   header: ReactNode;
@@ -15,6 +17,10 @@ export default function Sidebar({
   footer: ReactNode;
   /** Shown at the right end of the phone title bar (the sync state). */
   trailing?: ReactNode;
+  /** Phones: page buttons for the bar along the bottom; Menu is added after them. */
+  phoneBar?: ReactNode;
+  /** The page on screen is one of the bar's: otherwise Menu is the one lit. */
+  phoneBarHasPage?: boolean;
 }) {
   const mobile = useMobileLayout();
   const [open, setOpen] = useState(false);
@@ -80,13 +86,35 @@ export default function Sidebar({
             aria-label="Workspace navigation"
             id="mobile-navigation"
             onClick={(event) => {
-              if (event.target instanceof Element && event.target.closest('button:not(:disabled)'))
-                setOpen(false);
+              // Opening a page closes the menu; folding a group open or shut does not.
+              const button =
+                event.target instanceof Element ? event.target.closest('button:not(:disabled)') : null;
+              if (button && !button.classList.contains('nav-group-toggle')) setOpen(false);
             }}
           >
             {content}
           </aside>
         </Modal>
+      )}
+      {phoneBar && (
+        <>
+          <nav className="phone-bar" aria-label="Shortcuts">
+            {phoneBar}
+            <button
+              type="button"
+              className={phoneBarHasPage ? '' : 'active'}
+              aria-label="Menu, all pages"
+              aria-expanded={open}
+              aria-controls="mobile-navigation"
+              onClick={() => setOpen(true)}
+            >
+              <span className="phone-bar-icon" aria-hidden="true">
+                ☰
+              </span>
+              <span>Menu</span>
+            </button>
+          </nav>
+        </>
       )}
     </>
   );

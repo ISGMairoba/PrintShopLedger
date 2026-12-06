@@ -113,7 +113,7 @@ try {
           'Materials',
           'Services',
           'Customers',
-          'Point of Service',
+          'Counter',
           'Jobs',
           'Payments',
           'Stock History',
@@ -121,12 +121,14 @@ try {
           await nav(name);
           await fits(name);
         }
-        await nav('Point of Service');
+        await nav('Counter');
         await page.getByRole('button', { name: 'Add job', exact: true }).click();
-        const checkout = page.getByRole('dialog', { name: 'New checkout', exact: true });
+        const checkout = page.getByRole('dialog', { name: 'Add job', exact: true });
         await checkout.waitFor();
-        const source = await checkout.getByPlaceholder('Optional sender, device or reference').boundingBox();
-        const deadline = await checkout.getByLabel('Deadline', { exact: true }).boundingBox();
+        // Received through, source details and deadline are set once for the whole order.
+        await checkout.locator('.order-details > summary').click();
+        const source = await checkout.getByLabel('Order source details', { exact: true }).boundingBox();
+        const deadline = await checkout.getByLabel('Order deadline', { exact: true }).boundingBox();
         if (!mobile)
           assert.ok(Math.abs(source.y - deadline.y) <= 2, 'A deadline hint does not move its neighbour');
         assert.equal(Math.round(source.height), 44, 'Shared control height');

@@ -14,7 +14,16 @@ import Icon from './Icon';
  * Less-used actions behind one "More" button. The items are ordinary buttons (toggles keep
  * aria-pressed); choosing one closes the menu. Escape or a click outside also closes it.
  */
-export function MoreMenu({ children, label = 'More' }: { children: ReactNode; label?: string }) {
+export function MoreMenu({
+  children,
+  label = 'More',
+  active = false,
+}: {
+  children: ReactNode;
+  label?: string;
+  /** Something inside is switched on (a view): a dot on the button says so while the menu is shut. */
+  active?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -49,7 +58,9 @@ export function MoreMenu({ children, label = 'More' }: { children: ReactNode; la
         aria-label={`${label} options`}
         onClick={() => setOpen((value) => !value)}
       >
-        {label} <span aria-hidden="true">▾</span>
+        {label}
+        {active && <span className="menu-active-dot" aria-hidden="true" />}{' '}
+        <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <div
@@ -70,21 +81,40 @@ export function MoreMenu({ children, label = 'More' }: { children: ReactNode; la
 }
 
 /**
- * The right-hand side of a list page's toolbar: More menu, then secondary actions, then the one
- * main (filled) action last. Search and filters stay on the left as the toolbar's other children.
+ * The right-hand side of a list page's toolbar: the View menu, pinned view buttons, More menu, then
+ * secondary actions, then the one main (filled) action last. Search and filters stay on the left as
+ * the toolbar's other children.
+ *
+ * View switches (MenuToggle) are words, not bare icons: two or more go in one labelled "View" menu
+ * with a tick on each one that is on; a single one is a button with its label. A toggle marked
+ * `pinned` stays an icon button beside the menu (Select).
  */
 export default function ToolbarActions({ more, children }: { more?: ReactNode; children?: ReactNode }) {
-  // A menu with a single item is just an extra click: show that item as a button instead.
   const items = flatten(more);
-  const views = items.filter((item) => isValidElement(item) && item.type === MenuToggle);
-  const other = items.filter((item) => !views.includes(item));
+  const toggle = (item: ReactNode) => isValidElement(item) && item.type === MenuToggle;
+  const isPinned = (item: ReactNode) =>
+    toggle(item) && !!(item as { props: { pinned?: boolean } }).props.pinned;
+  const views = items.filter((item) => toggle(item) && !isPinned(item));
+  const pinned = items.filter(isPinned);
+  const other = items.filter((item) => !toggle(item));
+  const viewsOn = views.filter(
+    (item) => isValidElement(item) && (item.props as { pressed?: boolean }).pressed,
+  ).length;
   return (
     <div className="toolbar-actions">
-      {views.length > 0 && (
-        <div className="toolbar-view-controls" role="group" aria-label="List view">
+      {views.length > 1 ? (
+        <MoreMenu label="View" active={viewsOn > 0}>
           {views}
+        </MoreMenu>
+      ) : (
+        views
+      )}
+      {pinned.length > 0 && (
+        <div className="toolbar-view-controls" role="group" aria-label="List view">
+          {pinned}
         </div>
       )}
+      {/* A menu with a single item is just an extra click: show that item as a button instead. */}
       {other.length > 1 ? <MoreMenu>{other}</MoreMenu> : other}
       {children}
     </div>
@@ -111,6 +141,8 @@ export function MenuToggle({
   icon?: Parameters<typeof Icon>[0]['name'];
   children: ReactNode;
   onClick: () => void;
+  /** Stays an icon button beside the View menu instead of going in it (ToolbarActions reads it). */
+  pinned?: boolean;
 }) {
   return (
     <button

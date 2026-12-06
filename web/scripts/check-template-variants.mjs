@@ -140,7 +140,7 @@ try {
 
     // Checkout carries the pick and takes the envelopes from the White variant's stock.
     await c.getByRole('button', { name: 'Start checkout', exact: true }).click();
-    const d = page.getByRole('dialog', { name: 'New checkout' });
+    const d = page.getByRole('dialog', { name: 'Add job' });
     assert.equal(await d.getByLabel('Envelope variant', { exact: true }).inputValue(), id(72));
     await d.getByLabel('Customer name or phone', { exact: true }).fill('Book');
     await d.getByRole('option', { name: /Book customer/ }).click();
