@@ -243,6 +243,8 @@ export interface Job {
   partnerBuild?: { itemId: string; quantity: number; design: number };
   partnerTaken?: boolean;
   partnerCredited?: boolean;
+  /** A partner's item sold to someone else by an Admin or higher: the reason given. */
+  partnerOverride?: string;
   /** Timed by ratio: each stage's share (%) of the job's time (stage-time.mjs). */
   stageShares?: Record<string, number>;
   /** On hold: what it waits for, who held it and at which stage. */

@@ -241,6 +241,8 @@ function balanceDraft(
   return JSON.stringify(next) === JSON.stringify(state) ? state : next;
 }
 type CartLine = {
+  /** A partner's item sold to someone else (Admins and above): the reason. */
+  partnerOverride?: string;
   templateInputs?: Record<string, number | string>;
   templateSnapshot?: TemplateSnapshot;
   /** Custom (build a price): the line's one-time template (plans/custom-service.md). */
@@ -1449,6 +1451,27 @@ export default function CheckoutEditor({
                           </>
                         )}
                         {service?.production?.partnerOf &&
+                          customerId &&
+                          service.production.partnerOf !== customerId && (
+                            <PartnerOverride
+                              partner={
+                                ledger.customers.find((c) => c.id === service.production?.partnerOf)?.name ??
+                                'a partner'
+                              }
+                              allowed={discountPolicy.canFlat}
+                              value={item.partnerOverride ?? ''}
+                              onChange={(partnerOverride) =>
+                                setLines((items) =>
+                                  items.map((l) =>
+                                    l.id === item.id
+                                      ? { ...l, partnerOverride: partnerOverride || undefined }
+                                      : l,
+                                  ),
+                                )
+                              }
+                            />
+                          )}
+                        {service?.production?.partnerOf &&
                           (() => {
                             const split = partnerSplit(partnerItem(ledger, service.id), item.quantity);
                             return (
@@ -1966,5 +1989,37 @@ export default function CheckoutEditor({
         />
       )}
     </>
+  );
+}
+
+/** A partner's item for another customer: refused, unless an Admin or higher gives a reason. */
+function PartnerOverride({
+  partner,
+  allowed,
+  value,
+  onChange,
+}: {
+  partner: string;
+  allowed: boolean;
+  value: string;
+  onChange: (reason: string) => void;
+}) {
+  if (!allowed)
+    return (
+      <p className="danger-text" role="alert">
+        Made for {partner}. Sell it to them, or ask an Admin to sell it to this customer.
+      </p>
+    );
+  return (
+    <label>
+      Made for {partner}: reason to sell it to this customer
+      <input
+        aria-label="Reason to sell a partner's item"
+        maxLength={200}
+        value={value}
+        placeholder="Required. Their stock is used first."
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
   );
 }

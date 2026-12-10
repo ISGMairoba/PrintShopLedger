@@ -11,6 +11,7 @@ import {
   doneEvent,
   doneProblem,
   handoverEvent,
+  collectsTogether,
   handoverProblem,
   hasParts,
   jobParts,
@@ -104,7 +105,7 @@ export default function JobParts({
     dialog === 'done'
       ? doneProblem(job, count === '' ? NaN : quantity)
       : dialog === 'handover'
-        ? handoverProblem(job, count === '' ? NaN : quantity)
+        ? handoverProblem(job, count === '' ? NaN : quantity, collectsTogether(ledger, job))
         : '';
   const open = (kind: 'done' | 'handover') => {
     setCount(kind === 'done' ? String(p.done || '') : String(p.ready || ''));

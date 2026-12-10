@@ -4,6 +4,7 @@ import DialogActions from './DialogActions';
 import Icon from './Icon';
 import Modal from './Modal';
 import { END_RULES, readyToStock, refillNeeded, stockFrom } from './partners.mjs';
+import { collectingInParts, costAbovePrice } from './partner-report.mjs';
 import type { Customer, Job, Ledger, PartnerItem, Service } from './types';
 
 type Save = (kind: string, data: Record<string, unknown>) => Promise<void>;
@@ -51,6 +52,8 @@ export default function PartnersPage({
       name(ledger, a).localeCompare(name(ledger, b)),
   );
   const ready = readyToStock(ledger) as Job[];
+  // Partner jobs being collected in parts ("200 of 300 collected").
+  const parts = collectingInParts(ledger);
   const off = busy || !canSave;
   const run = async (action: () => Promise<void>, done: string) => {
     setError('');
@@ -123,6 +126,8 @@ export default function PartnersPage({
             const service = ledger.services.find((s) => s.id === item.id);
             const refill = refillNeeded(item);
             const low = item.status === 'active' && item.onHand < item.refillAt;
+            const above = item.status === 'active' ? costAbovePrice(ledger, item) : null;
+            const collecting = parts.filter((p) => p.job.partner?.itemId === item.id);
             return (
               <article key={item.id} className={`card${item.status === 'ended' ? ' muted' : ''}`}>
                 <h3>{name(ledger, item)}</h3>
@@ -139,6 +144,17 @@ export default function PartnersPage({
                   {item.status === 'ended' ? ` · ended (${endLabel(item.endRule)})` : ''}
                   {item.reviewOn ? ` · price review ${item.reviewOn}` : ''}
                 </small>
+                {above && (
+                  <p className="danger-text" role="alert" data-partner-cost>
+                    One now costs {currency(above.cost)} to make, above its price of {currency(above.price)}.
+                    Review the price with the partner.
+                  </p>
+                )}
+                {collecting.map((p) => (
+                  <small key={p.job.id} className="stock-near-text">
+                    {p.job.description}: {p.collected} of {p.total} collected
+                  </small>
+                ))}
                 {item.status === 'active' && (
                   <div className="material-actions">
                     {onSell && (

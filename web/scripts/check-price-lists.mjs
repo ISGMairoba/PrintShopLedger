@@ -1,5 +1,6 @@
 // Price lists (plans/wholesale-prices.md): the settings, an item's wholesale price, a customer on
-// wholesale, a quotation for them on their list and its "Prices: Wholesale" line (local trial).
+// wholesale, a quotation for them on their list and its "Prices: Wholesale" line; partners' low stock
+// on the Dashboard, the Customers badge, Reports → Partners and partner stock on Stock → Count (local trial).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -43,7 +44,36 @@ try {
     listPrices: { wholesale: { price: 7000, min: 100 } },
   });
   ledger.customers[0] = { ...ledger.customers[0], priceList: 'wholesale' };
-  settings.features = { 'Price lists': true };
+  // Partners (step 5): jotters kept for the book customer, below their refill point.
+  ledger.services.push({
+    ...ledger.services[3],
+    id: id(51),
+    description: 'Jotters',
+    price: 50000,
+    private: false,
+    costing: { amount: 30000, per: 1 },
+    production: { partnerOf: id(2), materialsAt: 'production' },
+  });
+  ledger.partnerItems = [
+    {
+      id: id(51),
+      customerId: id(2),
+      agreedStock: 200,
+      refillAt: 80,
+      batchSize: 250,
+      endRule: 'partnerPays',
+      collectRule: 'together',
+      refillPrompt: 'ask',
+      notes: '',
+      design: 1,
+      onHand: 50,
+      status: 'active',
+      version: 1,
+      createdAt: '2026-11-01T08:00:00Z',
+      moves: [{ kind: 'set', quantity: 50, reason: 'Opening', onHand: 50, at: '2026-11-01T08:00:00Z' }],
+    },
+  ];
+  settings.features = { 'Price lists': true, Partners: true };
   settings.priceLists = {
     lists: [{ id: 'wholesale', name: 'Wholesale', archived: false }],
     switchRank: 2,
@@ -132,8 +162,32 @@ try {
   assert.equal(await d.getByLabel('Price list', { exact: true }).inputValue(), 'wholesale');
   await d.getByRole('button', { name: 'Cancel', exact: true }).click();
 
+  // Partners: the Dashboard's low stock, the Customers badge, Reports → Partners and the Count page.
+  await nav('Dashboard');
+  await page.getByText('Partner stock below its refill point: 1 item.').waitFor();
+  await nav('Customers');
+  const row = page.getByRole('row', { name: /Book customer/ });
+  await row.getByText('Partner', { exact: true }).waitFor();
+  await row.getByText('Wholesale', { exact: true }).waitFor();
+  await nav('Reports');
+  await page.getByRole('tab', { name: 'Partners', exact: true }).click();
+  const partnerTable = page.getByRole('table', { name: 'Partner items' });
+  await partnerTable.getByText('Jotters').waitFor();
+  assert.match(await partnerTable.innerText(), /50 \/ 200/);
+  await nav('Materials');
+  await page.getByRole('button', { name: 'Count', exact: true }).click();
+  const partnerCount = page.getByRole('region', { name: 'Partner stock' });
+  await partnerCount.getByLabel('Counted Book customer: Jotters').fill('48');
+  await partnerCount.getByRole('button', { name: 'Save partner counts (1)' }).click();
+  try {
+    await partnerCount.getByRole('cell', { name: '48', exact: true }).waitFor();
+  } catch (cause) {
+    const alerts = await page.locator('[role=alert], [role=status]').allInnerTexts();
+    throw Error(`Partner count not saved: ${alerts.join(' | ')}`, { cause });
+  }
+
   assert.deepEqual(errors, []);
-  console.log('Price lists passed');
+  console.log('Price lists and partners passed');
 } finally {
   await browser?.close();
   server.kill();

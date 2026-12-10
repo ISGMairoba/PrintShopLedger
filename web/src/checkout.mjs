@@ -680,9 +680,11 @@ export function applyCheckout(ledger, event) {
         }))
       : [{ ...job, stockEventId: job.id }];
     const partnerOf = ledger.services.find((s) => s.id === job.serviceId)?.production?.partnerOf;
-    if (partnerOf && partnerOf !== data.customerId) {
+    // A partner's item for someone else: an Admin or higher, with a reason (the server checks the rank).
+    const override = String(job.partnerOverride ?? '').trim();
+    if (partnerOf && partnerOf !== data.customerId && (!override || override.length > 200)) {
       const name = next.customers.find((c) => c.id === partnerOf)?.name ?? 'a partner';
-      throw Error(`${job.service} is made for ${name}: sell it to them, or choose another item.`);
+      throw Error(`${job.service} is made for ${name}: sell it to them, or an Admin can give a reason.`);
     }
     if (job.materialsAt === 'production') {
       // Taken by its materials check; with "Stock below zero: block", what is free must cover it.

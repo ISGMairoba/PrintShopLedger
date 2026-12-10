@@ -36,6 +36,7 @@ const kobo = (text: string) => {
 /**
  * Products / Services → Price lists: the item's price on each list (Wholesale…), with its own
  * quantity ranges or packs and a minimum quantity. A list left without a price sells at retail.
+ * At a branch with its own price for the item, the branch's own list prices (branch).
  */
 export default function ListPricesDialog({
   service: shown,
@@ -43,21 +44,26 @@ export default function ListPricesDialog({
   busy,
   onSave,
   onClose,
+  branch,
 }: {
+  /** A branch with its own prices: saves the branch's list prices for an item it prices itself. */
+  branch?: { name: string; save: (serviceId: string, listPrices: Record<string, unknown>) => Promise<void> };
   service: Service;
   actor: { id: string; label: string };
   busy: boolean;
   onSave: (events: FieldEvent[]) => Promise<void>;
   onClose: () => void;
 }) {
-  // A branch with its own prices sees its own price; the lists are the business's.
-  const service = baseService(shown);
+  // A branch with its own price for the item sets its own list prices; otherwise the business's.
+  const atBranch = !!branch && !!shown.branchPriced;
+  const service = atBranch ? shown : baseService(shown);
   const formId = useId();
   const lists = activeLists();
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(lists.map((l) => [l.id, draftOf(service.listPrices?.[l.id])])),
   );
   const [error, setError] = useState('');
+  const note = `${atBranch && branch ? `${branch.name} price` : 'Retail price'} ${currency(service.price)}. A list left without a price sells at that price.`;
   const edit = (id: string, change: Partial<Draft>) =>
     setDrafts((d) => ({ ...d, [id]: { ...d[id], ...change } }));
   return (
@@ -94,6 +100,11 @@ export default function ListPricesDialog({
                 packs: d.more === 'packs' ? packPricesFrom(d.packs) : [],
               };
             }
+            if (atBranch && branch) {
+              await branch.save(service.id, listPrices);
+              onClose();
+              return;
+            }
             await onSave([
               displayEvent(
                 service,
@@ -118,9 +129,7 @@ export default function ListPricesDialog({
             {error}
           </p>
         )}
-        <p className="muted">
-          Retail price {currency(service.price)}. A list left without a price sells at the retail price.
-        </p>
+        <p className="muted">{note}</p>
         {lists.map((l) => {
           const d = drafts[l.id];
           return (

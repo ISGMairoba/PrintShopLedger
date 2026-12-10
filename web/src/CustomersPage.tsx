@@ -1,4 +1,6 @@
 import { currency } from './screen-money';
+import { partnerCustomers } from './partner-report.mjs';
+import { customerList, listName } from './price-lists.mjs';
 import { customerBalanceFast } from './balances.mjs';
 import { useFeedbackMessage } from './Feedback';
 import { counts } from './branches.mjs';
@@ -122,6 +124,8 @@ export default function CustomersPage({
       modifiedAt: (item) => Date.parse(item.modifiedAt),
     },
   );
+  // Partners (plans/partners.md) and customers on a price list carry a badge.
+  const partners = partnerCustomers(ledger);
   const pagedCustomers = useShowMore(visible);
   const heading = (column: string, label: string) => (
     <SortHeader column={column} label={w(label)} sort={sorting} />
@@ -281,6 +285,10 @@ export default function CustomersPage({
                     <tr key={customer.id}>
                       <td>
                         <strong>{customer.name}</strong>
+                        {partners.has(customer.id) && <span className="badge badge-branch">Partner</span>}
+                        {customerList(customer) && (
+                          <span className="badge badge-branch">{listName(customerList(customer))}</span>
+                        )}
                         {customer.phone && customer.phone !== customer.name && (
                           <small>{customer.phone}</small>
                         )}

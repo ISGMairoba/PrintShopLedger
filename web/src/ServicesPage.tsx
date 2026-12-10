@@ -41,7 +41,12 @@ type Props = {
   /** Open the product editor ('' to choose a product). */
   onEditProduct?: (serviceId: string) => void;
   /** Branch prices on, and this device works in a branch other than the main one. */
-  branchPrice?: { branchName: string; set: (serviceId: string, price: number | null) => Promise<void> };
+  branchPrice?: {
+    branchName: string;
+    set: (serviceId: string, price: number | null) => Promise<void>;
+    /** The branch's own list prices (Wholesale…) for an item it prices itself. */
+    setLists?: (serviceId: string, listPrices: Record<string, unknown>) => Promise<void>;
+  };
   /**
    * General Manager and Developer: the branches that sell only chosen items, and saving which of
    * them sell an item. current: this device's branch.
@@ -763,6 +768,9 @@ export default function ServicesPage({
           onSave={async (events) => {
             await onSaveMany(events);
           }}
+          branch={
+            branchPrice?.setLists ? { name: branchPrice.branchName, save: branchPrice.setLists } : undefined
+          }
           onClose={() => setListsFor(null)}
         />
       )}
