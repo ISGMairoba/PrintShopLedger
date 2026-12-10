@@ -1,3 +1,4 @@
+import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { currency, maskAmounts } from './screen-money';
 import { partnerItem, partnerSplit } from './partners.mjs';
 import { useTeam } from './TeamContext';
@@ -1090,7 +1091,11 @@ export default function CheckoutEditor({
                       }
                       value={query}
                       autoComplete="off"
+                      // Entering the box highlights the name shown (Walk-in customer), so typing replaces it.
+                      onFocus={selectOnFocus}
+                      onMouseUp={keepSelectionOnEntry}
                       onChange={(e) => {
+                        endEntry();
                         setQuery(e.target.value);
                         setCustomerId('');
                         setSuggest(!!e.target.value.trim());

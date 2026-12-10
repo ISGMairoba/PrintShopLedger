@@ -1,3 +1,4 @@
+import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { useId, useState } from 'react';
 import { recentCorrectionJobs, jobChoiceLabel } from './job-search.mjs';
 import type { Ledger, Job } from './types';
@@ -46,17 +47,23 @@ export default function JobCorrectionPicker({
           value={text}
           autoComplete="off"
           onChange={(e) => {
+            endEntry();
             setText(e.target.value);
             onChange('');
             setAll(false);
             setOpen(true);
             setActive(0);
           }}
-          onFocus={() => {
+          onFocus={(e) => {
+            selectOnFocus(e);
             setAll(!!selected);
             setOpen(true);
           }}
-          onBlur={() => setTimeout(() => setOpen(false), 200)}
+          onMouseUp={keepSelectionOnEntry}
+          onBlur={() => {
+            endEntry();
+            setTimeout(() => setOpen(false), 200);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();

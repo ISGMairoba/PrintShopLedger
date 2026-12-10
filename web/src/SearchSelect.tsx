@@ -1,3 +1,4 @@
+import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export type SearchOption = {
@@ -140,9 +141,11 @@ export default function SearchSelect({
           disabled={disabled}
           // Focus (including a dialog opening) only selects the text; a click, typing or the
           // down arrow opens the list.
-          onFocus={(e) => e.currentTarget.select()}
+          onFocus={selectOnFocus}
+          onMouseUp={keepSelectionOnEntry}
           onClick={() => !open && show()}
           onChange={(e) => {
+            endEntry();
             const typed = e.target.value;
             setTypedText(typed);
             setOpen(true);
