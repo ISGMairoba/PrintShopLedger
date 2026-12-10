@@ -76,7 +76,7 @@ try {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }).click();
     };
     // Point of Service is for selling: no catalogue editing there.
-    await nav('Point of Service');
+    await nav('Counter');
     assert.equal(await page.getByRole('button', { name: 'Edit product', exact: true }).count(), 0);
     await nav('Products');
     await page.getByLabel('Search products', { exact: true }).fill('art');

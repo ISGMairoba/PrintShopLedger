@@ -171,7 +171,11 @@ try {
         else if (path.endsWith('/my_subscription')) result = { state: 'none' };
         else if (path.endsWith('/get_notices')) result = [];
         else if (path.endsWith('/my_pin')) result = null;
-        else if (path.endsWith('/my_page_limits') || path.endsWith('/customer_phone_elsewhere'))
+        else if (
+          path.endsWith('/my_page_limits') ||
+          path.endsWith('/customer_phone_elsewhere') ||
+          path.endsWith('/list_correction_requests')
+        )
           result = null;
         else if (path.endsWith('/report_device') || path.endsWith('/ack_device_sign_out'))
           result = { signOut: false };
@@ -244,7 +248,7 @@ try {
       await page.getByLabel('Business email', { exact: true }).fill(user(id).email);
       await page.getByLabel('Business password', { exact: true }).fill('synthetic-password');
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      await page.locator('main header h1').waitFor();
       await page.locator('.sync-status').getByText('Saved', { exact: false }).waitFor();
       return page;
     }
@@ -282,7 +286,7 @@ try {
     assert.equal(cloud.materials.find((m) => m.id === paper).available, 90);
     assert.equal(cloud.materials.find((m) => m.id === film).available, 95);
     await till.getByRole('button', { name: 'Add job', exact: true }).click();
-    let d = till.getByRole('dialog', { name: 'New checkout' });
+    let d = till.getByRole('dialog', { name: 'Add job' });
     await pick(d, 'Service', print);
     await d.getByLabel('Job description').fill('Depends on disputed paper');
     await d.getByLabel('Quantity', { exact: true }).fill('1');

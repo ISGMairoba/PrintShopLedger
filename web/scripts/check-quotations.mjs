@@ -137,7 +137,7 @@ try {
 
   // Create the order: checkout opens filled from the quote.
   await d.getByRole('button', { name: 'Create job', exact: true }).click();
-  d = page.getByRole('dialog', { name: 'New checkout' });
+  d = page.getByRole('dialog', { name: 'Add job' });
   await d.getByText(/From quotation Q-/).waitFor();
   assert.equal(await d.locator('.cart-line').count(), 1);
   assert.equal(await d.getByLabel('Quantity', { exact: true }).inputValue(), '3');

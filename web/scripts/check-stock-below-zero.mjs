@@ -81,9 +81,9 @@ try {
     assert.equal(await rule.inputValue(), 'block');
 
     // 120 art cards with 100 in stock: checkout explains and cannot be completed.
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    const d = page.getByRole('dialog', { name: 'New checkout' });
+    const d = page.getByRole('dialog', { name: 'Add job' });
     const line = d.locator('.cart-line').first();
     await pick(line, 'Service', { text: 'Art card' });
     if (await line.getByLabel('Job description').count())

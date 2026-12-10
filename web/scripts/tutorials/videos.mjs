@@ -58,20 +58,20 @@ export const videos = [
   },
   {
     id: '02-taking-a-job',
-    title: 'Taking a job at Point of Service',
+    title: 'Taking a job at the Counter',
     description: 'Adding a job, choosing the customer, taking the payment and printing the receipt.',
     steps: [
       {
-        say: 'To take a job, open Point of Service and press Add job.',
+        say: 'To take a job, open the Counter and press Add job.',
         do: async ({ page, nav, tap }) => {
-          await nav('Point of Service');
+          await nav('Counter');
           await tap(page.getByRole('button', { name: 'Add job', exact: true }));
         },
       },
       {
         say: 'Choose the service, and enter how many.',
         do: async ({ page, choose, type }) => {
-          const line = page.getByRole('dialog', { name: 'New checkout' }).locator('.cart-line').first();
+          const line = page.getByRole('dialog', { name: 'Add job' }).locator('.cart-line').first();
           await choose(line.getByLabel('Service', { exact: true }), 'A4 printing (colour)');
           await type(line.getByLabel('Quantity', { exact: true }), '20');
         },
@@ -79,14 +79,14 @@ export const videos = [
       {
         say: 'Add a short description, so the team knows what to make.',
         do: async ({ page, type }) => {
-          const line = page.getByRole('dialog', { name: 'New checkout' }).locator('.cart-line').first();
+          const line = page.getByRole('dialog', { name: 'Add job' }).locator('.cart-line').first();
           await type(line.getByLabel('Job description'), 'Event flyers');
         },
       },
       {
         say: 'Under Payment, find the customer by name or phone number.',
         do: async ({ page, type, tap }) => {
-          const d = page.getByRole('dialog', { name: 'New checkout' });
+          const d = page.getByRole('dialog', { name: 'Add job' });
           await type(d.getByRole('combobox', { name: 'Customer name or phone' }), 'Bello');
           await tap(d.getByRole('listbox', { name: 'Customer suggestions' }).getByRole('option').first());
         },
@@ -94,7 +94,7 @@ export const videos = [
       {
         say: 'Enter the money received. It can be nothing, part, or all of the total.',
         do: async ({ page, type, show }) => {
-          const d = page.getByRole('dialog', { name: 'New checkout' });
+          const d = page.getByRole('dialog', { name: 'Add job' });
           await type(d.getByLabel('Money received (₦)'), '3000');
           await show(d.locator('.cart-total'));
         },
@@ -103,9 +103,7 @@ export const videos = [
         say: 'Press Complete checkout. The receipt opens, ready to print or share.',
         do: async ({ page, tap }) =>
           tap(
-            page
-              .getByRole('dialog', { name: 'New checkout' })
-              .getByRole('button', { name: 'Complete checkout' }),
+            page.getByRole('dialog', { name: 'Add job' }).getByRole('button', { name: 'Complete checkout' }),
           ),
         min: 4,
       },
@@ -118,9 +116,9 @@ export const videos = [
     description: 'Selling shelf items in a few taps: search, colours, pack prices, payment and change.',
     steps: [
       {
-        say: 'For items off the shelf, use Quick sale on Point of Service.',
+        say: 'For items off the shelf, use Quick sale on the Counter.',
         do: async ({ page, nav, tap }) => {
-          await nav('Point of Service');
+          await nav('Counter');
           await tap(page.getByRole('button', { name: 'Quick sale', exact: true }));
         },
       },
@@ -196,9 +194,9 @@ export const videos = [
     description: 'Recording money from a customer who owes, and how it is shared across their jobs.',
     steps: [
       {
-        say: 'When a customer pays for earlier jobs, press Receive payment on Point of Service.',
+        say: 'When a customer pays for earlier jobs, press Receive payment on the Counter.',
         do: async ({ page, nav, tap }) => {
-          await nav('Point of Service');
+          await nav('Counter');
           await tap(page.getByRole('button', { name: 'Receive payment', exact: true }));
         },
       },
@@ -246,7 +244,7 @@ export const videos = [
     setup: async ({ page }) => {
       await page
         .getByRole('navigation', { name: 'Main' })
-        .getByRole('button', { name: 'Point of Service', exact: true })
+        .getByRole('button', { name: 'Counter', exact: true })
         .click();
       await page.getByRole('button', { name: 'Quick sale', exact: true }).click();
       const q = page.getByRole('dialog', { name: 'Quick sale' });
@@ -318,7 +316,7 @@ export const videos = [
       {
         say: 'You can give a discount in Quick sale, or on a job in a checkout.',
         do: async ({ page, nav, tap }) => {
-          await nav('Point of Service');
+          await nav('Counter');
           await tap(page.getByRole('button', { name: 'Quick sale', exact: true }));
           const q = page.getByRole('dialog', { name: 'Quick sale' });
           await tap(q.locator('.quick-product', { hasText: 'Ballpoint pen' }));
@@ -372,7 +370,7 @@ export const videos = [
       {
         say: 'Sales, payments and jobs are saved on this device.',
         do: async ({ page, nav, tap, type }) => {
-          await nav('Point of Service');
+          await nav('Counter');
           await tap(page.getByRole('button', { name: 'Quick sale', exact: true }));
           const q = page.getByRole('dialog', { name: 'Quick sale' });
           await tap(q.locator('.quick-product', { hasText: 'Art card' }));
@@ -905,7 +903,7 @@ export const videos = [
         min: 4,
       },
       {
-        say: 'Tick or untick a page for each rank. A cashier may only need Point of Service, My Sales and Customers.',
+        say: 'Tick or untick a page for each rank. A cashier may only need the Counter, My Sales and Customers.',
         do: async ({ page, show }) => show(page.getByRole('main').locator('table').first(), 2500),
         min: 5,
       },

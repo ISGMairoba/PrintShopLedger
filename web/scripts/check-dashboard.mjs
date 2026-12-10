@@ -169,7 +169,11 @@ try {
         else if (path.endsWith('/my_subscription')) result = { state: 'none' };
         else if (path.endsWith('/get_notices')) result = [];
         else if (path.endsWith('/my_pin')) result = null;
-        else if (path.endsWith('/my_page_limits') || path.endsWith('/customer_phone_elsewhere'))
+        else if (
+          path.endsWith('/my_page_limits') ||
+          path.endsWith('/customer_phone_elsewhere') ||
+          path.endsWith('/list_correction_requests')
+        )
           result = null;
         else if (path.endsWith('/report_device') || path.endsWith('/ack_device_sign_out'))
           result = { signOut: false };
@@ -186,7 +190,7 @@ try {
       await page.getByLabel('Business email', { exact: true }).fill('test@example.invalid');
       await page.getByLabel('Business password', { exact: true }).fill('test-password');
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      await page.getByRole('heading', { name: 'Point of Service', exact: true }).waitFor();
+      await page.locator('main header h1').waitFor();
       const open = async () => {
         if (mobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
       };

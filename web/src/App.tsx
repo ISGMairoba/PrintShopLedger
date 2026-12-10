@@ -58,10 +58,10 @@ import {
   allowedSettingsTabs,
   canAccessPage,
   limitedPageAccess,
-  pageGroup,
-  pages,
-  navigationPages,
+  menuOrder,
+  menuSections,
 } from './page-access.mjs';
+import MainMenu, { phoneBarPages, type MenuSection } from './app/MainMenu';
 import ExpensesPage from './ExpensesPage';
 import DrawerReviews from './DrawerReviews';
 import { setBusinessKeep, setKeepChoice } from './history-keep.mjs';
@@ -99,7 +99,6 @@ import Sidebar from './Sidebar';
 import Icon from './Icon';
 import PrintSettingsPage from './PrintSettingsPage';
 import {
-  Fragment,
   lazy,
   Suspense,
   useCallback,
@@ -415,7 +414,7 @@ export default function App() {
       setMessage(
         sale.kind === 'quick'
           ? `Cart held${sale.customerName ? ` for ${sale.customerName}` : ''}. Resume it from Held on Quick sale.`
-          : `Sale held${sale.customerName ? ` for ${sale.customerName}` : ''}. Resume it from Point of Service.`,
+          : `Sale held${sale.customerName ? ` for ${sale.customerName}` : ''}. Resume it from the Counter.`,
         'success',
       );
     } catch (cause) {
@@ -490,15 +489,24 @@ export default function App() {
     featureOn(branding.settings, item) &&
     (item !== 'Edit Products' || demo || (!!shop && shop.role !== 'cashier' && shop.accessLevel >= 2)) &&
     (demo || canAccessPage(item, shop?.accessLevel ?? 0, pageAccess));
-  // Stock and waste share one screen with two tabs when the user may see both.
+  // Stock, count and waste share one screen with tabs. Their home is Materials, or Products when a
+  // shop has no Materials page (retail), so a shop never sees "Material Waste" on its own.
+  const stockHome: 'Materials' | 'Edit Products' | null = allowed('Materials')
+    ? 'Materials'
+    : allowed('Edit Products')
+      ? 'Edit Products'
+      : null;
+  const stockTabs = stockHome
+    ? ([stockHome, 'Stock Count', 'Material Waste'] as const).filter((item) => allowed(item))
+    : [];
   const materialTabs =
-    allowed('Materials') && (allowed('Material Waste') || allowed('Stock Count')) ? (
+    stockHome && stockTabs.length > 1 ? (
       <div
         className="settings-tabs material-tabs"
         role="group"
-        aria-label={pageName('Materials', branding.settings.terms) + ' sections'}
+        aria-label={pageName(stockHome, branding.settings.terms) + ' sections'}
       >
-        {(['Materials', 'Material Waste', 'Stock Count'] as const).filter(allowed).map((item) => (
+        {stockTabs.map((item) => (
           <button
             key={item}
             type="button"
@@ -506,15 +514,28 @@ export default function App() {
             aria-pressed={page === item}
             onClick={() => setPage(item)}
           >
-            {item === 'Materials' ? 'Stock' : item === 'Stock Count' ? 'Count' : 'Waste & reprints'}
+            {item === 'Materials'
+              ? 'Stock'
+              : item === 'Edit Products'
+                ? pageName('Edit Products', branding.settings.terms)
+                : item === 'Stock Count'
+                  ? 'Count'
+                  : stockHome === 'Materials'
+                    ? 'Waste & reprints'
+                    : 'Waste'}
           </button>
         ))}
       </div>
     ) : null;
   const pageAllowed = (page === 'Conflict Inbox' && !!supervisor) || allowed(page);
+  // Pages in the menu, and the first of them: where someone lands the first time on a device.
+  const inMenu = (item: Page) =>
+    !(stockHome && (item === 'Material Waste' || item === 'Stock Count')) &&
+    (allowed(item) || (item === 'Conflict Inbox' && !!supervisor));
+  const firstPage = () => ((menuOrder as Page[]).find((item) => allowed(item)) ?? 'My Account') as Page;
   useEffect(() => {
     if (branding.ready && (demo || (session && shop?.userId === session.user.id)) && !pageAllowed) {
-      setPage((pages.find((item) => allowed(item as Page)) ?? 'My Account') as Page);
+      setPage(firstPage());
       setForm(null);
       setSelectedJob(null);
       setBatchToAdvance(null);
@@ -525,6 +546,39 @@ export default function App() {
     }
   }, [pageAllowed, branding.ready, demo, session?.user.id, shop?.userId]);
   const businessName = branding.settings.businessName || shop?.name || 'Business';
+  // The browser tab names the page and the business ("Customers · Mairoba Studio").
+  const signedIn = !!shop || demo;
+  useEffect(() => {
+    document.title = signedIn
+      ? `${pageName(page, branding.settings.terms)} · ${businessName}`
+      : 'PrintShopLedger';
+  }, [signedIn, page, branding.settings.terms, businessName]);
+  // Home page. The first time someone signs in on a device they land on the first page of their own
+  // menu (owners and managers on the Dashboard, cashiers on the Counter); after that, wherever they
+  // left off on this device. The local trial always opens on the Counter.
+  const person = demo ? 'demo' : scope && shop?.userId ? `${scope}:${shop.userId}` : '';
+  const landed = useRef('');
+  useEffect(() => {
+    if (!person || !branding.ready || landed.current === person) return;
+    if (!demo && shop?.userId !== session?.user.id) return;
+    landed.current = person;
+    let last = '';
+    try {
+      if (!demo) last = localStorage.getItem(`psl-last-page:${person}`) ?? '';
+    } catch {
+      // No storage: use the first page.
+    }
+    const known = !demo && (menuOrder as string[]).includes(last) && allowed(last as Page);
+    setPage(known ? (last as Page) : demo && allowed('Point of Service') ? 'Point of Service' : firstPage());
+  }, [person, branding.ready, session?.user.id]);
+  useEffect(() => {
+    if (!person || demo || landed.current !== person) return;
+    try {
+      localStorage.setItem(`psl-last-page:${person}`, page);
+    } catch {
+      // No storage: the next sign-in starts on the first page.
+    }
+  }, [person, page]);
   const activeScope = useRef(scope);
   activeScope.current = scope;
   const channel = useRef<BroadcastChannel | null>(null);
@@ -1508,6 +1562,38 @@ export default function App() {
     setNoticesOpen(false);
     setPage(target);
   };
+  /** Open a page from the menu or the phone bar. */
+  const openPage = (item: Page) => {
+    setPage(item);
+    setSelectedJob(null);
+    setForm(null);
+    setQuery('');
+  };
+  // Correction requests waiting for an Admin: counted beside Sale Adjustments in the menu. Checked
+  // when the app opens, every five minutes, and on leaving Sale Adjustments.
+  const [waitingRequests, setWaitingRequests] = useState(0);
+  const checksRequests =
+    !demo && !!shop && online && (shop.accessLevel ?? 0) >= 2 && allowed('Sale Adjustments');
+  useEffect(() => {
+    if (!checksRequests || !shop || page === 'Sale Adjustments') return;
+    let current = true;
+    const check = () =>
+      listCorrectionRequests(shop.id)
+        .then((list) => current && setWaitingRequests(list.filter((r) => r.status === 'pending').length))
+        .catch(() => undefined);
+    void check();
+    const timer = setInterval(check, 5 * 60 * 1000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [checksRequests, shop?.id, page === 'Sale Adjustments']);
+  const menuAttention: Partial<Record<Page, number>> = {
+    'Sale Adjustments': checksRequests ? waitingRequests : 0,
+    'Conflict Inbox':
+      autoClosedDrawers + (canReviewConflicts ? Object.keys(state.syncConflicts ?? {}).length : 0),
+  };
+  const barPages = phoneBarPages((item) => inMenu(item));
   // Team work: a Manager corrected one of my entries (owner's rule): I am told, until I dismiss it.
   const teamAlerts = [
     ...(session && teamOn(ledger, branding.settings)
@@ -2555,6 +2641,21 @@ export default function App() {
                     <Sidebar
                       title={businessName}
                       trailing={mobileLayout ? headerTools : null}
+                      phoneBarHasPage={barPages.includes(page)}
+                      phoneBar={barPages.map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          className={page === item ? 'active' : ''}
+                          aria-current={page === item ? 'page' : undefined}
+                          onClick={() => openPage(item)}
+                        >
+                          <span className="phone-bar-icon" aria-hidden="true">
+                            <Icon name={pageIcons[item]} />
+                          </span>
+                          <span>{pageName(item, branding.settings.terms)}</span>
+                        </button>
+                      ))}
                       header={
                         <div className="brand">
                           {branding.sidebarLogo ? (
@@ -2652,53 +2753,27 @@ export default function App() {
                         </div>
                       }
                     >
-                      <nav aria-label="Main">
-                        {(navigationPages as Page[])
-                          .filter(
-                            (item) =>
-                              // Material Waste lives inside Materials; it has its own menu entry only for
-                              // someone who can record waste but not open Materials.
-                              !(
-                                (item === 'Material Waste' || item === 'Stock Count') &&
-                                allowed('Materials')
-                              ) &&
-                              (allowed(item) || (item === 'Conflict Inbox' && !!supervisor)),
-                          )
-                          .map((item, index, shown) => (
-                            <Fragment key={item}>
-                              {pageGroup(item) !== pageGroup(shown[index - 1]) && (
-                                <p className="nav-group" aria-hidden="true">
-                                  {pageGroup(item)}
-                                </p>
-                              )}
-                              <button
-                                className={
-                                  page === item ||
-                                  (item === 'Materials' &&
-                                    (page === 'Material Waste' || page === 'Stock Count'))
-                                    ? 'active'
-                                    : ''
-                                }
-                                onClick={() => {
-                                  setPage(item);
-                                  setSelectedJob(null);
-                                  setForm(null);
-                                  setQuery('');
-                                }}
-                              >
-                                <Icon name={pageIcons[item]} />
-                                {pageName(item, branding.settings.terms)}
-                              </button>
-                            </Fragment>
-                          ))}
+                      <MainMenu
+                        sections={menuSections(inMenu) as MenuSection[]}
+                        page={page}
+                        active={(item) =>
+                          page === item ||
+                          (item === stockHome && (page === 'Material Waste' || page === 'Stock Count'))
+                        }
+                        label={(item) => pageName(item, branding.settings.terms)}
+                        attention={menuAttention}
+                        storageKey={`psl-menu-folded:${person || 'signed-out'}`}
+                        onOpen={openPage}
+                      >
                         <button
-                          className={helpFor !== undefined ? 'active' : ''}
+                          type="button"
+                          className={`nav-page nav-help${helpFor !== undefined ? ' active' : ''}`}
                           onClick={() => setHelpFor(null)}
                         >
                           <Icon name="help" />
                           Help
                         </button>
-                      </nav>
+                      </MainMenu>
                     </Sidebar>
                     <main>
                       <header>
@@ -3350,19 +3425,22 @@ export default function App() {
                               />
                             </>
                           ) : page === 'Edit Products' ? (
-                            <EditProductsPage
-                              key={scope}
-                              ledger={ledger}
-                              ready={ready}
-                              busy={busy || hasConflict}
-                              onEdit={(id) => setProductEdit(id)}
-                              actor={catalogueActor}
-                              onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
-                              onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
-                              businessName={businessName}
-                              canRecordPurchase={demo || allowed('Expenses')}
-                              onSaveExpense={saveCatalogue}
-                            />
+                            <>
+                              {materialTabs}
+                              <EditProductsPage
+                                key={scope}
+                                ledger={ledger}
+                                ready={ready}
+                                busy={busy || hasConflict}
+                                onEdit={(id) => setProductEdit(id)}
+                                actor={catalogueActor}
+                                onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
+                                onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
+                                businessName={businessName}
+                                canRecordPurchase={demo || allowed('Expenses')}
+                                onSaveExpense={saveCatalogue}
+                              />
+                            </>
                           ) : page === 'Pricing Templates' ? (
                             <PricingTemplatesPage
                               key={scope}
@@ -3574,6 +3652,7 @@ export default function App() {
                             <QuickSale
                               key={resuming?.kind === 'quick' ? resuming.id : 'pos'}
                               embedded
+                              servicesOn={featureOn(branding.settings, 'Services')}
                               ledger={ledger}
                               actor={salesActor}
                               busy={busy || legacyConflict}
@@ -4060,6 +4139,7 @@ export default function App() {
                       {quickSale && (
                         <QuickSale
                           key={resuming?.kind === 'quick' ? resuming.id : 'new'}
+                          servicesOn={featureOn(branding.settings, 'Services')}
                           ledger={ledger}
                           actor={salesActor}
                           busy={busy}

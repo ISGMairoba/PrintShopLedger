@@ -91,9 +91,9 @@ try {
     await d.getByLabel('Price (₦)').fill('100');
     await d.getByRole('button', { name: 'Save service', exact: true }).click();
     await d.waitFor({ state: 'detached' });
-    await nav('Point of Service');
+    await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
-    d = page.getByRole('dialog', { name: 'New checkout' });
+    d = page.getByRole('dialog', { name: 'Add job' });
     await d.getByRole('button', { name: 'Add new customer', exact: true }).click();
     const cd = page.getByRole('dialog', { name: 'Add customer' });
     await cd.getByLabel('Full name').fill('Material customer');

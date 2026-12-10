@@ -67,7 +67,8 @@ try {
       .getByRole('region', { name: 'Price and compare' })
       .getByRole('button', { name: 'Start checkout', exact: true })
       .click();
-    const d = page.getByRole('dialog', { name: 'New checkout' });
+    const d = page.getByRole('dialog', { name: 'Add job' });
+    await d.locator('.line-more > summary').first().click();
     await d.getByLabel('Job discount', { exact: true }).selectOption('percent');
     await d.getByLabel('Job discount percentage', { exact: true }).fill('100');
     const warning = d.locator('.notice-warning').filter({ hasText: 'item discount limit exceeded' });

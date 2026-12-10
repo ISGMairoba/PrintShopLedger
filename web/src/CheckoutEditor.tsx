@@ -55,6 +55,7 @@ import { packList, packSummary } from './pack-prices.mjs';
 import { tierList } from './price-tiers.mjs';
 import { useWords } from './Words';
 import { alphabetical } from './alphabetical.mjs';
+import { WALK_IN_NAME, walkInCustomer, walkInEvent } from './quick-sale.mjs';
 type JobSettings = ReturnType<typeof jobSettingsDefaults>;
 type Props = {
   ledger: Ledger;
@@ -257,6 +258,11 @@ type CartLine = {
   sourceNote: string;
   /** Deadline as an ISO time, or '' for none. */
   dueAt?: string;
+  /**
+   * Fields this job set for itself instead of following the order's (Received through, Source
+   * details, Deadline). Without a mark, a value different from the order's counts as its own.
+   */
+  own?: Partial<Record<OrderField, boolean>>;
   workflow?: string[];
   /** Older: the saved workflow it followed. */
   workflowId?: string;
@@ -347,6 +353,24 @@ const priceTextFor = (ledger: Ledger, serviceId: string, unitPrice?: number) =>
   ledger.services.find((s) => s.id === serviceId)?.customPrice
     ? { priceText: ((unitPrice ?? 0) / 100).toFixed(2) }
     : {};
+/** Set once for the whole order; each job follows them unless it sets its own. */
+type OrderField = 'source' | 'sourceNote' | 'dueAt';
+type OrderFields = Record<OrderField, string>;
+const orderFieldKeys: OrderField[] = ['source', 'sourceNote', 'dueAt'];
+/** A job's value differs from the order's on purpose (marked) or because it was saved that way. */
+const ownsField = (item: CartLine, key: OrderField, order: OrderFields) =>
+  item.own?.[key] ?? (item[key] ?? '') !== order[key];
+const deadlineLabel = (iso: string) =>
+  iso
+    ? new Date(iso).toLocaleString('en-NG', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: 'Africa/Lagos',
+      })
+    : 'none';
 const line = (): CartLine => ({
   id: crypto.randomUUID(),
   serviceId: '',
@@ -435,11 +459,17 @@ export default function CheckoutEditor({
         };
       }),
     );
-  const newLine = () => ({
-    ...line(),
+  const orderDefaults = (): OrderFields => ({
     source: defaultSource(options),
-    workflow: [...options.jobStages],
+    sourceNote: '',
     dueAt: defaultDueAt(jobSettings.defaultDuration),
+  });
+  const newLine = (order: OrderFields = orderDefaults()) => ({
+    ...line(),
+    source: order.source,
+    sourceNote: order.sourceNote,
+    workflow: [...options.jobStages],
+    dueAt: order.dueAt,
   });
   const [lines, setLines] = useState<CartLine[]>(() =>
     resumed
@@ -492,6 +522,28 @@ export default function CheckoutEditor({
                 ]
               : [newLine()],
   );
+  // Received through, Source details and Deadline for the whole order: from the first job when an
+  // order is reopened, else the business defaults. Jobs that follow the order change with it.
+  const [orderFields, setOrderFields] = useState<OrderFields>(() =>
+    lines[0]
+      ? { source: lines[0].source, sourceNote: lines[0].sourceNote, dueAt: lines[0].dueAt ?? '' }
+      : orderDefaults(),
+  );
+  const setOrderField = (key: OrderField, value: string) => {
+    setLines((items) =>
+      items.map((item) => (ownsField(item, key, orderFields) ? item : { ...item, [key]: value })),
+    );
+    setOrderFields((current) => ({ ...current, [key]: value }));
+  };
+  /** A job's own value for an order field (or back to following the order with `follow`). */
+  const setOwnField = (id: string, key: OrderField, value: string, follow = false) =>
+    setLines((items) =>
+      items.map((item) =>
+        item.id === id
+          ? { ...item, [key]: follow ? orderFields[key] : value, own: { ...item.own, [key]: !follow } }
+          : item,
+      ),
+    );
   // A customer added offline can clash with one created elsewhere in the meantime (for
   // example the same phone number). Detect it once so the reviewer picks a customer instead
   // of the editor failing while it tries to apply the offline customer.
@@ -500,24 +552,34 @@ export default function CheckoutEditor({
     return { event, clash: offlineCustomerClash(ledger, event) };
   });
   const clash = offlineCustomer.clash;
+  // A new sale starts on the walk-in customer: the cashier types a name only when there is one. The
+  // shared "Walk-in customer" record is made with the first walk-in sale, as on Quick sale.
+  const [walkIn] = useState(() => {
+    if (paymentOnly || resumed || initialCheckout || fromQuotation || initialCustomer) return null;
+    const saved = walkInCustomer(ledger) as { id: string } | null;
+    const event = saved ? null : (walkInEvent(actor) as unknown as CustomerEvent);
+    return { id: saved?.id ?? event!.data.id, event };
+  });
   const [customerId, setCustomerId] = useState(
     resumed
       ? resumed.customerId
       : clash
         ? ''
-        : (initialCheckout?.customerId ?? (initialCustomer || fromQuotation?.customerId || '')),
+        : (walkIn?.id ?? initialCheckout?.customerId ?? (initialCustomer || fromQuotation?.customerId || '')),
   );
   const [query, setQuery] = useState(
     resumed
       ? resumed.query
       : clash
         ? ''
-        : (ledger.customers.find(
-            (c) => c.id === (initialCheckout?.customerId ?? (initialCustomer || fromQuotation?.customerId)),
-          )?.name ??
-          offlineCustomer.event?.data.name ??
-          fromQuotation?.customerName ??
-          ''),
+        : walkIn
+          ? WALK_IN_NAME
+          : (ledger.customers.find(
+              (c) => c.id === (initialCheckout?.customerId ?? (initialCustomer || fromQuotation?.customerId)),
+            )?.name ??
+            offlineCustomer.event?.data.name ??
+            fromQuotation?.customerName ??
+            ''),
   );
   // The price list the sale is on (Wholesale…): the customer's own, unless someone allowed changed it.
   const [saleList, setSaleList] = useState<string>(() => {
@@ -530,7 +592,7 @@ export default function CheckoutEditor({
     [active, setActive] = useState(0),
     [addingCustomer, setAddingCustomer] = useState(false);
   const [newCustomer, setNewCustomer] = useState<CustomerEvent | null>(
-    resumed ? resumed.newCustomer : clash ? null : offlineCustomer.event,
+    resumed ? resumed.newCustomer : clash ? null : (offlineCustomer.event ?? walkIn?.event ?? null),
   );
   const [cashOverride, setCashOverride] = useState<string | null>(
     initialCheckout ? (initialCheckout.cashReceived / 100).toFixed(2) : null,
@@ -732,6 +794,16 @@ export default function CheckoutEditor({
   } catch (cause) {
     previewError = cause instanceof Error ? cause.message : String(cause);
   }
+  // A walk-in buyer cannot be followed up for money: they pay in full, as on Quick sale.
+  const walkInShort =
+    !!customer &&
+    !paymentOnly &&
+    customer.name.trim().toLowerCase() === WALK_IN_NAME.toLowerCase() &&
+    !/\d/.test(customer.phone ?? '') &&
+    !!preview &&
+    preview.data.outstandingAfter > 0;
+  const walkInShortMessage =
+    'A walk-in customer pays in full. Take the full amount, or choose or add a customer who can owe a balance.';
   const outstanding = customer ? unpaidJobs(paymentLedger, customer.id) : [];
   function override() {
     try {
@@ -796,7 +868,7 @@ export default function CheckoutEditor({
   return (
     <>
       <Modal
-        title={initialCheckout ? 'Review pending checkout' : paymentOnly ? 'Receive payment' : 'New checkout'}
+        title={initialCheckout ? 'Review pending checkout' : paymentOnly ? 'Receive payment' : w('Add job')}
         wide
         busy={busy}
         onClose={onClose}
@@ -912,6 +984,7 @@ export default function CheckoutEditor({
                 if (!customer) document.getElementById('checkout-customer-input')?.focus();
                 throw Error(previewError || 'Select a customer.');
               }
+              if (walkInShort) throw Error(walkInShortMessage);
               const event = prepareCheckout(
                 ledger,
                 {
@@ -970,6 +1043,175 @@ export default function CheckoutEditor({
                   </>
                 )}
               </div>
+            )}
+            <h3>Customer</h3>
+            {clash && !customer && offlineCustomer.event && (
+              <div className="notice notice-warning" role="alert">
+                <strong>
+                  The customer added offline ({offlineCustomer.event.data.name}
+                  {offlineCustomer.event.data.phone ? `, ${offlineCustomer.event.data.phone}` : ''}) cannot be
+                  created.
+                </strong>
+                <p>{clash.message}</p>
+                <p>
+                  Choose the existing customer if it is the same person, or add the customer again with a
+                  different phone number.
+                </p>
+                {clash.owner && !clash.owner.archived && (
+                  <button type="button" onClick={() => choose(clash.owner!.id, clash.owner!.name)}>
+                    <Icon name="customers" /> Use {clash.owner.name}
+                  </button>
+                )}
+              </div>
+            )}
+            <section className="checkout-customer" data-selected={!!customer} aria-label="Customer">
+              <div id="checkout-customer-fields">
+                {' '}
+                <div
+                  className="customer-picker"
+                  onBlur={(event) => {
+                    // iOS Safari blurs the field before the tapped suggestion's click arrives, and
+                    // reports no relatedTarget; close a moment later unless focus stayed inside.
+                    const picker = event.currentTarget;
+                    if (picker.contains(event.relatedTarget as Node | null)) return;
+                    setTimeout(() => {
+                      if (!picker.contains(document.activeElement)) setSuggest(false);
+                    }, 200);
+                  }}
+                >
+                  <label>
+                    Customer name or phone
+                    <input
+                      id="checkout-customer-input"
+                      role="combobox"
+                      aria-expanded={suggest}
+                      aria-controls="customer-matches"
+                      aria-autocomplete="list"
+                      aria-activedescendant={
+                        suggest && matches[active] ? `customer-option-${active}` : undefined
+                      }
+                      value={query}
+                      autoComplete="off"
+                      onChange={(e) => {
+                        setQuery(e.target.value);
+                        setCustomerId('');
+                        setSuggest(!!e.target.value.trim());
+                        setActive(0);
+                        setManual(false);
+                        setManualAllocations({ amounts: {}, editedOrder: [] });
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowDown' && suggest) {
+                          e.preventDefault();
+                          setActive((n) => Math.min(n + 1, matches.length - 1));
+                        } else if (e.key === 'ArrowUp' && suggest) {
+                          e.preventDefault();
+                          setActive((n) => Math.max(0, n - 1));
+                        } else if (e.key === 'Enter' && suggest && matches[active]) {
+                          e.preventDefault();
+                          choose(matches[active].id, matches[active].name);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setSuggest(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {suggest && (
+                    <div id="customer-matches" role="listbox" aria-label="Customer suggestions">
+                      {matches.map((c, index) => (
+                        <button
+                          key={c.id}
+                          id={`customer-option-${index}`}
+                          type="button"
+                          role="option"
+                          aria-selected={index === active}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => choose(c.id, c.name)}
+                        >
+                          <strong>{c.name}</strong> <span>{c.phone || 'No phone recorded'}</span>
+                        </button>
+                      ))}
+                      {!matches.length && <p>No matching customer.</p>}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setSuggest(false);
+                      setAddingCustomer(true);
+                    }}
+                  >
+                    <Icon name="add" /> Add new customer
+                  </button>
+                </div>
+                {customer && (
+                  <p className="muted">
+                    {customer.phone} · Wallet: {currency(walletBalance(working, customer.id))}
+                  </p>
+                )}
+                <PriceListPick
+                  value={saleList}
+                  customerList={customerList(customer)}
+                  onChange={setSaleList}
+                />
+              </div>
+            </section>
+            {!paymentOnly && (
+              <details className="order-details">
+                <summary>
+                  <span>{w('Order details')}</span>
+                  <span className="muted">
+                    {orderFields.source}
+                    {orderFields.sourceNote ? ` · ${orderFields.sourceNote}` : ''} · Deadline:{' '}
+                    {deadlineLabel(orderFields.dueAt)}
+                  </span>
+                </summary>
+                <p className="muted">
+                  {w(
+                    'Set once for the whole order. Each job follows these unless you give it its own under More options.',
+                  )}
+                </p>
+                <div className="form-grid">
+                  <label>
+                    Received through
+                    <SearchSelect
+                      label="Order received through"
+                      value={orderFields.source}
+                      onChange={(next) => setOrderField('source', next)}
+                      options={[...new Set([...jobSources, orderFields.source])].map((s) => ({
+                        value: s,
+                        label: s,
+                      }))}
+                    />
+                  </label>
+                  <label>
+                    Deadline
+                    <input
+                      type="datetime-local"
+                      aria-label="Order deadline"
+                      value={toLocalInput(orderFields.dueAt)}
+                      onChange={(e) => setOrderField('dueAt', fromLocalInput(e.target.value))}
+                    />
+                    <small>
+                      {orderFields.dueAt ? 'Clear it for no deadline. ' : 'No deadline. '}
+                      Business default: {durationLabel(jobSettings.defaultDuration).toLowerCase()}.
+                    </small>
+                  </label>
+                  <label>
+                    Source details
+                    <input
+                      aria-label="Order source details"
+                      maxLength={200}
+                      placeholder="Optional sender, device or reference"
+                      value={orderFields.sourceNote}
+                      onChange={(e) => setOrderField('sourceNote', e.target.value)}
+                    />
+                  </label>
+                </div>
+              </details>
             )}
             {!paymentOnly && (
               <>
@@ -1208,47 +1450,6 @@ export default function CheckoutEditor({
                             </label>
                           </>
                         )}
-                        <label>
-                          {w('Job received through')}
-                          <SearchSelect
-                            label={w('Job received through')}
-                            value={item.source}
-                            onChange={(next) => editLine(item.id, 'source', next)}
-                            options={[...new Set([...jobSources, item.source])].map((s) => ({
-                              value: s,
-                              label: s,
-                            }))}
-                          />
-                        </label>
-                        <label>
-                          Source details
-                          <input
-                            maxLength={200}
-                            placeholder="Optional sender, device or reference"
-                            value={item.sourceNote}
-                            onChange={(e) => editLine(item.id, 'sourceNote', e.target.value)}
-                          />
-                        </label>
-                        {!service?.shelfItem && (
-                          <label>
-                            Deadline
-                            <input
-                              type="datetime-local"
-                              aria-label="Deadline"
-                              value={toLocalInput(item.dueAt ?? '')}
-                              onChange={(e) => editLine(item.id, 'dueAt', fromLocalInput(e.target.value))}
-                            />
-                            <small>
-                              {item.dueAt ? 'Clear it for no deadline. ' : 'No deadline. '}
-                              Business default: {durationLabel(jobSettings.defaultDuration).toLowerCase()}.
-                            </small>
-                            <TightDeadline
-                              line={toLine(item)}
-                              jobStages={options.jobStages}
-                              stageHours={options.stageHours}
-                            />
-                          </label>
-                        )}
                         {service?.production?.partnerOf &&
                           customerId &&
                           service.production.partnerOf !== customerId && (
@@ -1283,73 +1484,162 @@ export default function CheckoutEditor({
                               </p>
                             );
                           })()}
-                        {!service?.shelfItem && team?.on && team.actor.level >= team.settings.assignRank && (
-                          <AssignDraftButton
-                            stages={toLine(item).workflow ?? options.jobStages}
-                            value={assignDraft(item.assignTo)}
-                            vendors={item.assignVendors}
-                            onChange={(next, vendors) =>
-                              setLines((items) =>
-                                items.map((l) =>
-                                  l.id === item.id ? { ...l, assignTo: next, assignVendors: vendors } : l,
-                                ),
-                              )
-                            }
-                          />
-                        )}
                       </div>
-                      {!service?.shelfItem && (
-                        <div className="job-steps">
-                          <span>
-                            {w('Steps')}:{' '}
-                            {(item.steps
-                              ? stepsWorkflow(item.steps).stages
-                              : (item.workflow ?? options.jobStages)
-                            )
-                              .map((s) => stage(s))
-                              .join(' → ')}
-                          </span>
-                          {canChooseWorkflow && (
+                      {(() => {
+                        const own = (key: OrderField) => ownsField(item, key, orderFields);
+                        const tags = [
+                          ...(own('source') ? [`Received through: ${item.source}`] : []),
+                          ...(own('sourceNote') && item.sourceNote ? [`Source: ${item.sourceNote}`] : []),
+                          ...(!service?.shelfItem && own('dueAt')
+                            ? [`Deadline: ${deadlineLabel(item.dueAt ?? '')}`]
+                            : []),
+                          ...(item.discountDraft?.kind ? [w('Job discount')] : []),
+                          ...(item.steps ? [w('Own steps')] : []),
+                        ];
+                        const follow = (key: OrderField) =>
+                          own(key) && (
                             <button
                               type="button"
                               className="text-button"
-                              data-opens-dialog
-                              onClick={() => setStepsFor(item.id)}
+                              onClick={() => setOwnField(item.id, key, '', true)}
                             >
-                              <Icon name="edit" /> Edit steps
+                              Use the order's
                             </button>
-                          )}
-                          {canChooseWorkflow && stepsFor === item.id && (
-                            <StepsDialog
-                              title={`${w('Job')} ${index + 1} steps`}
-                              steps={
-                                item.steps ??
-                                stagesToSteps(item.workflow ?? options.jobStages, item.stageHours)
-                              }
-                              copyFrom={options.workflows ?? []}
-                              onSave={(steps) =>
-                                setLines((items) =>
-                                  items.map((l) => (l.id === item.id ? { ...l, steps } : l)),
-                                )
-                              }
-                              onClose={() => setStepsFor(null)}
-                            />
-                          )}
-                        </div>
-                      )}
-                      {(discountPolicy.maxPercent > 0 || item.discountDraft?.kind) && (
-                        <DiscountFields
-                          label={w('Job discount')}
-                          value={item.discountDraft ?? noDiscount()}
-                          allowFlat={discountPolicy.canFlat}
-                          maxPercent={discountPolicy.maxPercent}
-                          onChange={(value) =>
-                            setLines((items) =>
-                              items.map((line) =>
-                                line.id === item.id ? { ...line, discountDraft: value } : line,
-                              ),
-                            )
-                          }
+                          );
+                        return (
+                          <details className="line-more">
+                            <summary>
+                              <span>More options</span>
+                              {tags.map((tag) => (
+                                <span key={tag} className="badge line-own">
+                                  {tag} (own)
+                                </span>
+                              ))}
+                            </summary>
+                            <div className="form-grid">
+                              <label>
+                                {w('Job received through')}
+                                <SearchSelect
+                                  label={w('Job received through')}
+                                  value={item.source}
+                                  onChange={(next) => setOwnField(item.id, 'source', next)}
+                                  options={[...new Set([...jobSources, item.source])].map((s) => ({
+                                    value: s,
+                                    label: s,
+                                  }))}
+                                />
+                                {follow('source')}
+                              </label>
+                              <label>
+                                Source details
+                                <input
+                                  maxLength={200}
+                                  placeholder="Optional sender, device or reference"
+                                  value={item.sourceNote}
+                                  onChange={(e) => setOwnField(item.id, 'sourceNote', e.target.value)}
+                                />
+                                {follow('sourceNote')}
+                              </label>
+                              {!service?.shelfItem && (
+                                <label>
+                                  Deadline
+                                  <input
+                                    type="datetime-local"
+                                    aria-label="Deadline"
+                                    value={toLocalInput(item.dueAt ?? '')}
+                                    onChange={(e) =>
+                                      setOwnField(item.id, 'dueAt', fromLocalInput(e.target.value))
+                                    }
+                                  />
+                                  <small>
+                                    {item.dueAt ? 'Clear it for no deadline. ' : 'No deadline. '}
+                                    Business default:{' '}
+                                    {durationLabel(jobSettings.defaultDuration).toLowerCase()}.
+                                  </small>
+                                  {follow('dueAt')}
+                                </label>
+                              )}
+                              {!service?.shelfItem &&
+                                team?.on &&
+                                team.actor.level >= team.settings.assignRank && (
+                                  <AssignDraftButton
+                                    stages={toLine(item).workflow ?? options.jobStages}
+                                    value={assignDraft(item.assignTo)}
+                                    vendors={item.assignVendors}
+                                    onChange={(next, vendors) =>
+                                      setLines((items) =>
+                                        items.map((l) =>
+                                          l.id === item.id
+                                            ? { ...l, assignTo: next, assignVendors: vendors }
+                                            : l,
+                                        ),
+                                      )
+                                    }
+                                  />
+                                )}
+                            </div>
+                            {!service?.shelfItem && (
+                              <div className="job-steps">
+                                <span>
+                                  {w('Steps')}:{' '}
+                                  {(item.steps
+                                    ? stepsWorkflow(item.steps).stages
+                                    : (item.workflow ?? options.jobStages)
+                                  )
+                                    .map((s) => stage(s))
+                                    .join(' → ')}
+                                </span>
+                                {canChooseWorkflow && (
+                                  <button
+                                    type="button"
+                                    className="text-button"
+                                    data-opens-dialog
+                                    onClick={() => setStepsFor(item.id)}
+                                  >
+                                    <Icon name="edit" /> Edit steps
+                                  </button>
+                                )}
+                                {canChooseWorkflow && stepsFor === item.id && (
+                                  <StepsDialog
+                                    title={`${w('Job')} ${index + 1} steps`}
+                                    steps={
+                                      item.steps ??
+                                      stagesToSteps(item.workflow ?? options.jobStages, item.stageHours)
+                                    }
+                                    copyFrom={options.workflows ?? []}
+                                    onSave={(steps) =>
+                                      setLines((items) =>
+                                        items.map((l) => (l.id === item.id ? { ...l, steps } : l)),
+                                      )
+                                    }
+                                    onClose={() => setStepsFor(null)}
+                                  />
+                                )}
+                              </div>
+                            )}
+                            {(discountPolicy.maxPercent > 0 || item.discountDraft?.kind) && (
+                              <DiscountFields
+                                label={w('Job discount')}
+                                value={item.discountDraft ?? noDiscount()}
+                                allowFlat={discountPolicy.canFlat}
+                                maxPercent={discountPolicy.maxPercent}
+                                onChange={(value) =>
+                                  setLines((items) =>
+                                    items.map((line) =>
+                                      line.id === item.id ? { ...line, discountDraft: value } : line,
+                                    ),
+                                  )
+                                }
+                              />
+                            )}
+                          </details>
+                        );
+                      })()}
+                      {!service?.shelfItem && (
+                        <TightDeadline
+                          line={toLine(item)}
+                          jobStages={options.jobStages}
+                          stageHours={options.stageHours}
                         />
                       )}
                       {!orderDiscount.kind && (
@@ -1428,7 +1718,7 @@ export default function CheckoutEditor({
                   type="button"
                   className="secondary"
                   disabled={lines.length >= 50}
-                  onClick={() => setLines((v) => [...v, newLine()])}
+                  onClick={() => setLines((v) => [...v, newLine(orderFields)])}
                 >
                   <Icon name="add" /> {w('Add another service')}
                 </button>
@@ -1458,120 +1748,6 @@ export default function CheckoutEditor({
               </>
             )}
             <h3>Payment</h3>
-            {clash && !customer && offlineCustomer.event && (
-              <div className="notice notice-warning" role="alert">
-                <strong>
-                  The customer added offline ({offlineCustomer.event.data.name}
-                  {offlineCustomer.event.data.phone ? `, ${offlineCustomer.event.data.phone}` : ''}) cannot be
-                  created.
-                </strong>
-                <p>{clash.message}</p>
-                <p>
-                  Choose the existing customer if it is the same person, or add the customer again with a
-                  different phone number.
-                </p>
-                {clash.owner && !clash.owner.archived && (
-                  <button type="button" onClick={() => choose(clash.owner!.id, clash.owner!.name)}>
-                    <Icon name="customers" /> Use {clash.owner.name}
-                  </button>
-                )}
-              </div>
-            )}
-            <section className="checkout-customer" data-selected={!!customer} aria-label="Customer">
-              <div id="checkout-customer-fields">
-                {' '}
-                <div
-                  className="customer-picker"
-                  onBlur={(event) => {
-                    // iOS Safari blurs the field before the tapped suggestion's click arrives, and
-                    // reports no relatedTarget; close a moment later unless focus stayed inside.
-                    const picker = event.currentTarget;
-                    if (picker.contains(event.relatedTarget as Node | null)) return;
-                    setTimeout(() => {
-                      if (!picker.contains(document.activeElement)) setSuggest(false);
-                    }, 200);
-                  }}
-                >
-                  <label>
-                    Customer name or phone
-                    <input
-                      id="checkout-customer-input"
-                      role="combobox"
-                      aria-expanded={suggest}
-                      aria-controls="customer-matches"
-                      aria-autocomplete="list"
-                      aria-activedescendant={
-                        suggest && matches[active] ? `customer-option-${active}` : undefined
-                      }
-                      value={query}
-                      autoComplete="off"
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                        setCustomerId('');
-                        setSuggest(!!e.target.value.trim());
-                        setActive(0);
-                        setManual(false);
-                        setManualAllocations({ amounts: {}, editedOrder: [] });
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'ArrowDown' && suggest) {
-                          e.preventDefault();
-                          setActive((n) => Math.min(n + 1, matches.length - 1));
-                        } else if (e.key === 'ArrowUp' && suggest) {
-                          e.preventDefault();
-                          setActive((n) => Math.max(0, n - 1));
-                        } else if (e.key === 'Enter' && suggest && matches[active]) {
-                          e.preventDefault();
-                          choose(matches[active].id, matches[active].name);
-                        } else if (e.key === 'Escape') {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setSuggest(false);
-                        }
-                      }}
-                    />
-                  </label>
-                  {suggest && (
-                    <div id="customer-matches" role="listbox" aria-label="Customer suggestions">
-                      {matches.map((c, index) => (
-                        <button
-                          key={c.id}
-                          id={`customer-option-${index}`}
-                          type="button"
-                          role="option"
-                          aria-selected={index === active}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => choose(c.id, c.name)}
-                        >
-                          <strong>{c.name}</strong> <span>{c.phone || 'No phone recorded'}</span>
-                        </button>
-                      ))}
-                      {!matches.length && <p>No matching customer.</p>}
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => {
-                      setSuggest(false);
-                      setAddingCustomer(true);
-                    }}
-                  >
-                    <Icon name="add" /> Add new customer
-                  </button>
-                </div>
-                {customer && (
-                  <p className="muted">
-                    {customer.phone} · Wallet: {currency(walletBalance(working, customer.id))}
-                  </p>
-                )}
-                <PriceListPick
-                  value={saleList}
-                  customerList={customerList(customer)}
-                  onChange={setSaleList}
-                />
-              </div>
-            </section>
             <div className="form-grid">
               <label>
                 Money received (₦)
@@ -1778,6 +1954,11 @@ export default function CheckoutEditor({
               ),
             )}
             {previewError && customer && <p className="muted">{previewError}</p>}
+            {walkInShort && (
+              <p className="notice notice-warning" role="status">
+                {walkInShortMessage}
+              </p>
+            )}
           </fieldset>
         </form>
       </Modal>

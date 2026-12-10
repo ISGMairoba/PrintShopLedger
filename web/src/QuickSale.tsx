@@ -60,7 +60,7 @@ type Product = ReturnType<typeof shelfProducts>[number];
 /**
  * Quick sale, the selling screen: search, category chips and a grid of items; the basket beside it
  * (a bar at the bottom on phones) with Clear and Hold; Pay opens the payment pop-up.
- * A retail shop uses it as Point of Service (`embedded`); elsewhere it opens full-page over the app.
+ * A retail shop uses it as the Counter (`embedded`); elsewhere it opens full-page over the app.
  */
 export default function QuickSale({
   ledger,
@@ -76,6 +76,7 @@ export default function QuickSale({
   onResumeHeld,
   onDiscardHeld,
   embedded = false,
+  servicesOn = true,
   onOrders,
   jobSettings = jobSettingsDefaults(),
   canChooseWorkflow = false,
@@ -102,6 +103,8 @@ export default function QuickSale({
   onDiscardHeld?: (sale: HeldSale) => void;
   /** Shown as the page itself (retail shops' Point of Service), not over the app. */
   embedded?: boolean;
+  /** The Services page is on: the empty message can point there (retail shops add products on Products). */
+  servicesOn?: boolean;
   /** Retail Point of Service: open the orders list. */
   onOrders?: () => void;
   jobSettings?: { defaultDuration: { value: number; unit: string } };
@@ -311,9 +314,11 @@ export default function QuickSale({
           )}
           {!products.length ? (
             <p className="empty">
-              {w(
-                'No shelf items yet. Tick “Sold off the shelf” on a service, or use Add product on the Services page.',
-              )}
+              {servicesOn
+                ? w(
+                    'No shelf items yet. Tick “Sold off the shelf” on a service, or use Add product on the Services page.',
+                  )
+                : 'No products yet. Add your first one on the Products page.'}
             </p>
           ) : !tiles.length ? (
             <p className="empty">No items match. Try another word or category.</p>
@@ -415,7 +420,7 @@ export default function QuickSale({
             onChange={(list) => setListPick({ customer: customerText, list })}
           />
           {!cart.length ? (
-            <p className="muted pos-basket-empty">Tap an item to add it to the basket.</p>
+            <p className="muted pos-basket-empty">Tap an item to add it to the cart.</p>
           ) : (
             <ul className="pos-lines">
               {cart.map((line) => {
@@ -583,7 +588,7 @@ export default function QuickSale({
             </button>
           }
         >
-          <p className="muted">Choose one to add it to the basket.</p>
+          <p className="muted">Choose one to add it to the cart.</p>
           <div className="pos-variant-list">
             {picking.variants.map((v) => {
               const n = left(v);
@@ -622,7 +627,7 @@ export default function QuickSale({
               onDiscard={onDiscardHeld}
             />
           ) : (
-            <p className="muted">No baskets held on this device.</p>
+            <p className="muted">No carts held on this device.</p>
           )}
         </Modal>
       )}
