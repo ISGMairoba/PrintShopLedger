@@ -1,5 +1,6 @@
 -- Rollback-only fixture. Partners: an agreement, preparing stock, a sale that takes from stock and makes
--- a batch, the leftover back into stock, counts, a design change and ending the agreement.
+-- a batch, the leftover back into stock, counts, a design change and ending the agreement; collection all
+-- together; the item sold to someone else only with a reason.
 begin;
 do $test$
 declare owner uuid := gen_random_uuid(); shop uuid; sara uuid := gen_random_uuid(); svc uuid := gen_random_uuid();
@@ -48,6 +49,20 @@ begin
   exception when others then refused := sqlerrm; end;
   if refused not like 'Already taken%' then raise exception 'Taken twice: %', refused; end if;
   update public.jobs set production_status = 'Completed' where id = sale;
+  -- Collected all together (the agreement's rule): a handover in parts is refused.
+  refused := '';
+  begin perform public.apply_job_handover_event(shop, jsonb_build_object('id', gen_random_uuid(), 'kind', 'job.handed_over', 'data', jsonb_build_object(
+    'id', sale, 'baseVersion', (select version from public.jobs where id = sale), 'handoverId', gen_random_uuid(), 'quantity', 100,
+    'collectedBy', 'Sara', 'note', '', 'modifiedBy', owner, 'modifiedByLabel', 'Owner', 'modifiedAt', now())));
+  exception when others then refused := sqlerrm; end;
+  if refused not like 'This partner collects everything together%' then raise exception 'Part handover: %', refused; end if;
+  -- Sara's item for someone else: refused without a reason; the owner may, with one.
+  refused := '';
+  begin perform private.check_partner_sale(shop, jsonb_build_object('serviceId', svc), gen_random_uuid());
+  exception when others then refused := sqlerrm; end;
+  if refused not like 'A6 jotter, 60 pages is made for a partner%' then raise exception 'Partner item to others: %', refused; end if;
+  perform private.check_partner_sale(shop, jsonb_build_object('serviceId', svc, 'partnerOverride', 'Sara agreed'), gen_random_uuid());
+  perform private.check_partner_sale(shop, jsonb_build_object('serviceId', svc), sara);
   perform public.apply_partner_event(shop, jsonb_build_object('id', gen_random_uuid(), 'kind', 'partner.stock_built', 'data', jsonb_build_object('id', svc, 'jobId', sale, 'modifiedBy', owner)));
   select data into item from public.stock_records where id = svc;
   if (item->>'onHand')::numeric <> 200 then raise exception 'Leftover: %', item->>'onHand'; end if;

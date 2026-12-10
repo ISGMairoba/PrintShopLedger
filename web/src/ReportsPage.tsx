@@ -1,4 +1,5 @@
 import { currency, documentCurrency } from './screen-money';
+import { partnerReport, partnerSections } from './partner-report.mjs';
 import { RETAIL_ONLY, activeLists, onPriceList, priceListFilterNote } from './price-lists.mjs';
 import { useMessages } from './MessagesContext';
 import {
@@ -93,6 +94,7 @@ type Tab =
   | 'Summary'
   | 'Profit'
   | 'Profit & loss'
+  | 'Partners'
   | 'Team';
 type StatementJob = {
   id: string;
@@ -366,11 +368,13 @@ export default function ReportsPage({
       'Summary',
       'Profit',
       'Profit & loss',
+      'Partners',
       'Team',
     ] as Tab[]
   ).filter(
     (t) =>
       (t !== 'Team' || (!!team && access.jobs)) &&
+      (t !== 'Partners' || (!!props.partnerItems?.length && !!access.costs && access.jobs)) &&
       (t !== 'Customer statement' || (access.customers && access.jobs && access.payments)) &&
       (t !== 'Payee statement' || access.expenses) &&
       (t !== 'Account statement' || !!access.accounts) &&
@@ -543,6 +547,8 @@ export default function ReportsPage({
           <AccountStatementTab {...shared} />
         ) : tab === 'Team' ? (
           <TeamTab {...shared} />
+        ) : tab === 'Partners' ? (
+          <PartnersTab {...shared} />
         ) : tab === 'Transactions' ? (
           <TransactionsTab {...shared} access={access} />
         ) : (
@@ -2371,5 +2377,112 @@ function PriceListFilter({ value, onChange }: { value: string; onChange: (v: str
         ))}
       </select>
     </label>
+  );
+}
+
+/** Reports → Partners (plans/partners.md, step 5): sales, cost, profit and stock held per partner item. */
+function PartnersTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
+  const { range, valid, controls } = useRange();
+  const report = useMemo(
+    () => (valid ? partnerReport(ledger, range.from, range.to) : null),
+    [ledger, range.from, range.to, valid],
+  );
+  if (!report) return null;
+  const title = 'Partners';
+  const subtitle = [
+    `Period: ${report.from} to ${report.to}`,
+    'Sales and cost of the period; stock held, its value and age as of now.',
+    'Cost counts when stock is made; * some costs were not set.',
+  ];
+  const file = reportFileName('Partners', `${report.from} to ${report.to}`);
+  return (
+    <>
+      <section className="panel dashboard-filters report-filters">
+        {controls}
+        <small>Dates use Africa/Lagos. Stock made in the period counts in its cost.</small>
+      </section>
+      {freshness}
+      <section className="panel report-header">
+        <div>
+          <h2>
+            {report.from} to {report.to}
+          </h2>
+          <small>
+            Sales {currency(report.totals.sales)} · cost {currency(report.totals.cost)} · profit{' '}
+            {currency(report.totals.profit)} · stock held {currency(report.totals.value)}
+          </small>
+        </div>
+        <Exports
+          busy={busy}
+          onCsv={() =>
+            csv(
+              file,
+              title,
+              subtitle,
+              partnerSections(report, { money: (k: number) => (k / 100).toFixed(2) }),
+            )
+          }
+          onPdf={() => void pdf(file, title, subtitle, partnerSections(report, { money: documentCurrency }))}
+        />
+      </section>
+      {error && (
+        <p role="alert" className="dashboard-warning">
+          {error}
+        </p>
+      )}
+      {!report.rows.length ? (
+        <div className="empty">No partner items yet.</div>
+      ) : (
+        <div className="table-wrap">
+          <table aria-label="Partner items">
+            <thead>
+              <tr>
+                <th>Partner · item</th>
+                <th className="numeric">Sold</th>
+                <th className="numeric">Sales</th>
+                <th className="numeric">Cost</th>
+                <th className="numeric">Profit</th>
+                <th className="numeric">On hand</th>
+                <th className="numeric">Stock value</th>
+                <th className="numeric">Oldest (days)</th>
+                <th className="numeric">Written off</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.rows.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <strong>{r.partner}</strong> · {r.item}
+                    {r.status === 'ended' && <small> (ended)</small>}
+                    {r.costAbove && r.unitCost !== null && (
+                      <small className="danger-text">
+                        One costs {currency(r.unitCost)} to make, above its price of {currency(r.price)}.
+                      </small>
+                    )}
+                    {r.low && <small className="stock-near-text">Below its refill point.</small>}
+                  </td>
+                  <td className="numeric">{r.sold}</td>
+                  <td className="numeric">{currency(r.sales)}</td>
+                  <td className="numeric">
+                    {currency(r.cost)}
+                    {r.known ? '' : ' *'}
+                  </td>
+                  <td className="numeric">{currency(r.profit)}</td>
+                  <td className="numeric">
+                    {r.onHand} / {r.agreed}
+                  </td>
+                  <td className="numeric">{r.value === null ? '—' : currency(r.value)}</td>
+                  <td className="numeric">{r.ageDays ?? '—'}</td>
+                  <td className="numeric">
+                    {r.writtenOff}
+                    {r.writtenOff && r.writtenOffValue !== null ? ` (${currency(r.writtenOffValue)})` : ''}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
   );
 }

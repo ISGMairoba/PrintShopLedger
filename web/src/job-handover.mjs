@@ -80,10 +80,27 @@ export function handoverEvent(job, { quantity, collectedBy, note }, actor, now =
   };
 }
 
-/** Why a handover of this many cannot happen now ('' when it can). Payment is checked apart. */
-export function handoverProblem(job, quantity) {
+/**
+ * A partner's job is collected all together unless its agreement allows parts (plans/partners.md,
+ * decision 6): true when handovers are not allowed for it.
+ */
+export const collectsTogether = (ledger, job) => {
+  const id = job.partner?.itemId;
+  if (!id) return false;
+  return ((ledger?.partnerItems ?? []).find((p) => p.id === id)?.collectRule ?? 'together') !== 'parts';
+};
+
+/**
+ * Why a handover of this many cannot happen now ('' when it can). Payment is checked apart.
+ * @param {any} job
+ * @param {number} quantity
+ * @param {boolean} [together] a partner's job collected all together (collectsTogether)
+ */
+export function handoverProblem(job, quantity, together = false) {
   const parts = jobParts(job);
   if (!partsAllowed(job)) return 'This job cannot be handed over in parts.';
+  if (together)
+    return 'This partner collects everything together. Move the job to Collected when they take it.';
   if (job.hold) return 'This job is on hold. Resume it first.';
   if (!Number.isInteger(quantity) || quantity < 1) return 'Enter how many the customer is taking.';
   if (quantity > parts.ready)
@@ -155,7 +172,7 @@ export function applyJobHandover(ledger, event) {
       progress: { ...progress, done: d.done, doneByLabel: d.modifiedByLabel, doneAt: d.modifiedAt },
     };
   } else if (event.kind === 'job.handed_over') {
-    const problem = handoverProblem(job, d.quantity);
+    const problem = handoverProblem(job, d.quantity, collectsTogether(ledger, job));
     if (problem) throw Error(problem);
     const who = String(d.collectedBy ?? '').trim(),
       note = String(d.note ?? '').trim();

@@ -1,4 +1,5 @@
 import { currency as screenCurrency } from './screen-money';
+import { lowPartnerStock } from './partner-report.mjs';
 import { useTeam } from './TeamContext';
 import { myWork, toConfirm } from './team.mjs';
 import PeriodFilter, { usePeriod } from './PeriodFilter';
@@ -41,6 +42,7 @@ export default function DashboardPage({
   onReceipt,
   countDue = false,
   onCount,
+  onPartners,
 }: {
   ledger: Ledger;
   ready: boolean;
@@ -57,6 +59,8 @@ export default function DashboardPage({
   /** The stock count reminder (Business Settings → Jobs & payments), and opening Stock → Count. */
   countDue?: boolean;
   onCount?: () => void;
+  /** Partners (plans/partners.md): open the Partners page, for partner stock below its refill point. */
+  onPartners?: () => void;
 }) {
   const { w, stage } = useWords();
   const team = useTeam();
@@ -137,6 +141,15 @@ export default function DashboardPage({
               Count stock
             </button>
           )}
+        </div>
+      )}
+      {onPartners && lowPartnerStock(ledger).length > 0 && (
+        <div className="dashboard-warning" role="status" data-partner-low>
+          Partner stock below its refill point: {lowPartnerStock(ledger).length}{' '}
+          {lowPartnerStock(ledger).length === 1 ? 'item' : 'items'}.{' '}
+          <button type="button" className="text-button" onClick={onPartners}>
+            Open Partners
+          </button>
         </div>
       )}
       {!online || pending > 0 ? (

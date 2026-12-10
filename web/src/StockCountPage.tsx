@@ -180,8 +180,104 @@ export default function StockCountPage({
               </table>
             </div>
           )}
+          {level >= 2 && (
+            <PartnerCount
+              ledger={ledger}
+              busy={busy || !canSave}
+              onSave={onSave}
+              onDone={setNotice}
+              onError={setError}
+            />
+          )}
         </>
       )}
+    </section>
+  );
+}
+
+/**
+ * Partner stock (plans/partners.md): finished pieces kept for partners, counted here with the
+ * materials (Admin and higher). Each item whose count differs is set, with "Stock count" as reason.
+ */
+function PartnerCount({
+  ledger,
+  busy,
+  onSave,
+  onDone,
+  onError,
+}: {
+  ledger: Ledger;
+  busy: boolean;
+  onSave: (kind: string, data: Record<string, unknown>) => Promise<void>;
+  onDone: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const items = (ledger.partnerItems ?? []).filter((p) => p.status !== 'ended');
+  const [counted, setCounted] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  if (!items.length) return null;
+  const label = (id: string, customerId: string) =>
+    `${ledger.customers.find((c) => c.id === customerId)?.name ?? 'Partner'}: ${
+      ledger.services.find((x) => x.id === id)?.description ?? 'Item'
+    }`;
+  const changed = items.filter((p) => counted[p.id]?.trim() && Number(counted[p.id]) !== p.onHand);
+  return (
+    <section className="partner-count" aria-label="Partner stock">
+      <h3>Partner stock</h3>
+      <p className="muted">Pieces kept for partners. Type what you see, or leave a row empty.</p>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Partner item</th>
+              <th className="numeric">On hand</th>
+              <th>Counted</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((p) => (
+              <tr key={p.id}>
+                <td>{label(p.id, p.customerId)}</td>
+                <td className="numeric">{p.onHand}</td>
+                <td>
+                  <input
+                    inputMode="numeric"
+                    aria-label={`Counted ${label(p.id, p.customerId)}`}
+                    value={counted[p.id] ?? ''}
+                    onChange={(e) =>
+                      setCounted((c) => ({ ...c, [p.id]: e.target.value.replace(/[^0-9]/g, '') }))
+                    }
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button
+        type="button"
+        disabled={busy || saving || !changed.length}
+        onClick={async () => {
+          onError('');
+          setSaving(true);
+          try {
+            for (const p of changed)
+              await onSave('partner.stock_adjusted', {
+                id: p.id,
+                quantity: Number(counted[p.id]),
+                reason: `Stock count ${today()}`,
+              });
+            onDone(`${changed.length} partner ${changed.length === 1 ? 'item' : 'items'} counted.`);
+            setCounted({});
+          } catch (cause) {
+            onError(cause instanceof Error ? cause.message : 'Could not save the partner counts.');
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        Save partner counts{changed.length ? ` (${changed.length})` : ''}
+      </button>
     </section>
   );
 }
