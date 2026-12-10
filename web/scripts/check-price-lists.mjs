@@ -132,6 +132,14 @@ try {
   d = page.getByRole('dialog', { name: 'New quotation' });
   await d.getByLabel('Customer', { exact: true }).fill('Book customer — 080template');
   assert.equal(await d.getByLabel('Prices', { exact: true }).inputValue(), 'wholesale');
+  // Clicking into an editable dropdown highlights what it shows, so typing replaces it.
+  await d.getByLabel('Prices', { exact: true }).focus();
+  await d.getByLabel('Customer', { exact: true }).click();
+  const picked = await d
+    .getByLabel('Customer', { exact: true })
+    .evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
+  assert.deepEqual(picked, [0, picked[2], picked[2]]);
+  await page.keyboard.press('Escape');
   await pick(d, 'Service', { text: 'Flyers' });
   await d.getByLabel('Quantity', { exact: true }).fill('200');
   assert.match(await d.locator('.cart-total').innerText(), /₦13,000\.00/);

@@ -1,3 +1,4 @@
+import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { useId, useState } from 'react';
 export default function ListedCombobox({
   label,
@@ -47,16 +48,22 @@ export default function ListedCombobox({
           placeholder={placeholder}
           required={required}
           onChange={(e) => {
+            endEntry();
             onChange(e.target.value);
             setShowAll(false);
             setOpen(true);
             setActive(0);
           }}
-          onFocus={() => {
+          onFocus={(e) => {
+            selectOnFocus(e);
             setShowAll(options.includes(value));
             setOpen(true);
           }}
-          onBlur={() => setTimeout(() => setOpen(false), 200)}
+          onMouseUp={keepSelectionOnEntry}
+          onBlur={() => {
+            endEntry();
+            setTimeout(() => setOpen(false), 200);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
