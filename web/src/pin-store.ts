@@ -30,15 +30,33 @@ async function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
     db.close();
   }
 }
+// The key is made the first time anything is sealed. Two first uses at once (a sign-in keeping the
+// person while their PIN is saved) must not make two keys: the second would replace the first, and
+// whatever was sealed with the first could no longer be read (a remembered person or PIN lost on a
+// new device). So one making at a time in this page, and `add` keeps the first key if another tab
+// made one meanwhile.
+let making: Promise<CryptoKey> | null = null;
 async function deviceKey(): Promise<CryptoKey> {
   const saved = await run<CryptoKey | undefined>('readonly', (s) => s.get(KEY_ID));
   if (saved) return saved;
+  making ??= makeKey().finally(() => {
+    making = null;
+  });
+  return making;
+}
+async function makeKey(): Promise<CryptoKey> {
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
     'encrypt',
     'decrypt',
   ]);
-  await run('readwrite', (s) => s.put(key, KEY_ID));
-  return key;
+  try {
+    await run('readwrite', (s) => s.add(key, KEY_ID));
+    return key;
+  } catch (error) {
+    const other = await run<CryptoKey | undefined>('readonly', (s) => s.get(KEY_ID));
+    if (other) return other;
+    throw error;
+  }
 }
 const id = (scope: string, userId: string) => `${scope}:${userId}`;
 const flag = (scope: string) => `printshopledger:locked:v1:${scope}`;
