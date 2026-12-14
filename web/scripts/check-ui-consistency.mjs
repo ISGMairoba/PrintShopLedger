@@ -57,9 +57,9 @@ try {
             lines: [
               {
                 id: id(500),
-                serviceId: id(5),
+                serviceId: id(7),
                 description: 'Wedding invitations with a long product description',
-                quantity: 200,
+                quantity: 2,
               },
             ],
           },
