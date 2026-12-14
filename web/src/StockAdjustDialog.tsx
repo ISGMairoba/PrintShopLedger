@@ -1,8 +1,8 @@
 import { money } from './domain.mjs';
 import { currency } from './screen-money';
-import { useState } from 'react';
-import Icon from './Icon';
+import { useId, useState } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import { useBusinessOptions } from './BusinessOptionsContext';
 import CurrencyInput from './CurrencyInput';
 import { useCostMethod } from './CostMethodContext';
@@ -35,6 +35,7 @@ export default function StockAdjustDialog({
   onSave: (event: MaterialEvent) => Promise<void>;
   onClose: () => void;
 }) {
+  const formId = useId();
   const costMethod = useCostMethod();
   const { stockReasons } = useBusinessOptions();
   const [reason, setReason] = useState(() => defaultStockReason(mode, stockReasons));
@@ -66,6 +67,11 @@ export default function StockAdjustDialog({
       title={`${mode === 'add' ? 'Add to stock' : 'Set quantity'}: ${material.name}`}
       busy={busy}
       onClose={onClose}
+      footer={
+        <DialogActions form={formId} busy={busy} onCancel={onClose}>
+          {mode === 'add' ? 'Add to stock' : 'Set quantity'}
+        </DialogActions>
+      }
     >
       {error && (
         <div className="notice" role="alert">
@@ -76,6 +82,7 @@ export default function StockAdjustDialog({
         Current available: {material.available} {material.measurementUnit}
       </p>
       <form
+        id={formId}
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
@@ -184,9 +191,6 @@ export default function StockAdjustDialog({
               ? 'This quantity will be added to the existing stock.'
               : 'This will replace the available quantity with the number you enter.'}
           </p>
-          <button type="submit">
-            <Icon name="save" /> {busy ? 'Saving...' : mode === 'add' ? 'Add to stock' : 'Set quantity'}
-          </button>
         </fieldset>
       </form>
     </Modal>
