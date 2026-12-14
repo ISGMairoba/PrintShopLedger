@@ -3,8 +3,9 @@ import { currency, useAmountsHidden } from './screen-money';
 import Icon from './Icon';
 import AccountMethodsEditor from './AccountMethodsEditor';
 import { accountMethodDetails, prepareAccountMethods, routingLabels, typeName } from './account-methods.mjs';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import CurrencyInput from './CurrencyInput';
 import { businessDay } from './dashboard.mjs';
 import { accountBalance, accountBranch, moneyTransactions, operationEvent } from './operations.mjs';
@@ -54,6 +55,8 @@ export default function AccountsPage({
 }) {
   // Hide amounts: account names and balances stay off the screen too.
   const hiddenAmounts = useAmountsHidden();
+  const accountFormId = useId();
+  const entryFormId = useId();
   const [query, setQuery] = useState(''),
     [showArchived, setShowArchived] = useState(false),
     [showHidden, setShowHidden] = useState(false),
@@ -502,6 +505,11 @@ export default function AccountsPage({
             title={editor === 'new' ? 'Add account' : 'Edit account'}
             busy={busy}
             onClose={() => setEditor(null)}
+            footer={
+              <DialogActions form={accountFormId} busy={busy} onCancel={() => setEditor(null)}>
+                Save account
+              </DialogActions>
+            }
           >
             {error && (
               <p role="alert" className="notice">
@@ -509,6 +517,7 @@ export default function AccountsPage({
               </p>
             )}
             <form
+              id={accountFormId}
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
@@ -632,7 +641,6 @@ export default function AccountsPage({
                   onChange={setMethodDrafts}
                   savedIds={editor === 'new' ? [] : (editor.paymentMethods ?? []).map((m) => m.id)}
                 />
-                <button type="submit">Save account</button>
               </fieldset>
             </form>
           </Modal>
@@ -650,6 +658,18 @@ export default function AccountsPage({
             }
             busy={busy}
             onClose={() => setAction(null)}
+            footer={
+              <DialogActions form={entryFormId} busy={busy} onCancel={() => setAction(null)}>
+                Save{' '}
+                {action === 'transfer'
+                  ? 'transfer'
+                  : action === 'reconcile'
+                    ? 'reconciliation'
+                    : action === 'money'
+                      ? MONEY_TYPES[moneyType].label.toLowerCase()
+                      : 'assignment'}
+              </DialogActions>
+            }
           >
             {error && (
               <p role="alert" className="notice">
@@ -657,6 +677,7 @@ export default function AccountsPage({
               </p>
             )}
             <form
+              id={entryFormId}
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
@@ -950,16 +971,6 @@ export default function AccountsPage({
                     }
                   />
                 </label>
-                <button type="submit">
-                  Save{' '}
-                  {action === 'transfer'
-                    ? 'transfer'
-                    : action === 'reconcile'
-                      ? 'reconciliation'
-                      : action === 'money'
-                        ? MONEY_TYPES[moneyType].label.toLowerCase()
-                        : 'assignment'}
-                </button>
               </fieldset>
             </form>
           </Modal>
@@ -1049,6 +1060,7 @@ function CorrectEntry({
   onClose: () => void;
   onSave: (data: Record<string, any>) => Promise<void>;
 }) {
+  const correctionFormId = useId();
   const [cancel, setCancel] = useState(false);
   const [problem, setProblem] = useState('');
   const recon = entry.action === 'reconciliation';
@@ -1060,7 +1072,16 @@ function CorrectEntry({
         : 'Transfer';
   const shown = recon ? entry.actualBalance : entry.amount;
   return (
-    <Modal title={`Correct entry · ${kind}`} busy={busy} onClose={onClose}>
+    <Modal
+      title={`Correct entry · ${kind}`}
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <DialogActions form={correctionFormId} busy={busy} onCancel={onClose}>
+          {cancel ? 'Cancel entry' : 'Save correction'}
+        </DialogActions>
+      }
+    >
       {(problem || error) && (
         <p role="alert" className="notice">
           {problem || error}
@@ -1071,6 +1092,7 @@ function CorrectEntry({
         why.
       </p>
       <form
+        id={correctionFormId}
         onSubmit={async (e) => {
           e.preventDefault();
           setProblem('');
@@ -1184,7 +1206,6 @@ function CorrectEntry({
               placeholder="e.g. Typed ₦50,000 instead of ₦5,000"
             />
           </label>
-          <button type="submit">{cancel ? 'Cancel entry' : 'Save correction'}</button>
         </fieldset>
       </form>
     </Modal>
