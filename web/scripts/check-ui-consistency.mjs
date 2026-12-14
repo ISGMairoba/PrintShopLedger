@@ -4,8 +4,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, webkit } from 'playwright';
-import { fixture } from '../tests/pricing-fixture.mjs';
+import { actor, fixture, id } from '../tests/pricing-fixture.mjs';
 import { applyEvent } from '../src/domain.mjs';
+import { prepareQuotation } from '../src/quotations.mjs';
 import { settingsSection } from './settings-navigation.mjs';
 
 const out = process.env.UI_SCREENSHOTS ?? '/tmp/ui-consistency';
@@ -30,12 +31,12 @@ try {
   assert.ok(ready, 'Preview starts');
   for (const [engine, widths] of [
     [chromium, [320, 390, 740, 1024, 1280, 1440]],
-    [webkit, [390]],
+    [webkit, [320, 390, 430]],
   ]) {
     browser = await engine.launch();
     for (const theme of ['light', 'dark'])
       for (const width of widths) {
-        const mobile = width <= 740;
+        const mobile = engine === webkit || width <= 740;
         const context = await browser.newContext({
           viewport: { width, height: 844 },
           isMobile: mobile,
@@ -47,7 +48,24 @@ try {
         page.setDefaultTimeout(10000);
         await page.goto('http://127.0.0.1:4196');
         const f = fixture();
-        const ledger = applyEvent(f.ledger, f.event);
+        const sold = applyEvent(f.ledger, f.event);
+        const quotation = prepareQuotation(
+          sold,
+          {
+            customerName: 'Layout quotation customer',
+            validUntil: '2099-01-01',
+            lines: [
+              {
+                id: id(500),
+                serviceId: id(5),
+                description: 'Wedding invitations with a long product description',
+                quantity: 200,
+              },
+            ],
+          },
+          actor,
+        );
+        const ledger = applyEvent(sold, quotation);
         const settings = { ...f.settings, theme, businessName: 'Mairoba Studio' };
         await page.evaluate(
           async ({ ledger, settings }) => {
@@ -121,6 +139,53 @@ try {
           await nav(name);
           await fits(name);
         }
+        for (const [name, menu] of [
+          ['Counter', 'View'],
+          ['Jobs', 'More'],
+        ]) {
+          await nav(name);
+          const trigger = page.getByRole('button', { name: `${menu} options`, exact: true });
+          await trigger.scrollIntoViewIfNeeded();
+          await trigger.click();
+          const actions = page.getByRole('group', { name: `${menu} actions`, exact: true });
+          await actions.waitFor();
+          const bounds = await actions.boundingBox();
+          assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1, `${name} menu fits horizontally`);
+          assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 845, `${name} menu fits vertically`);
+          await fits(`${name} with ${menu} open`);
+          await page.keyboard.press('Escape');
+          await actions.waitFor({ state: 'detached' });
+        }
+        await nav('Quotations');
+        await page.getByRole('button', { name: 'Layout quotation customer', exact: true }).first().click();
+        const quote = page.getByRole('dialog', { name: /^Quotation Q-/ });
+        const documentActions = quote.locator('.receipt-actions');
+        for (const sharing of [false, true]) {
+          if (sharing) await quote.getByRole('button', { name: 'Share', exact: true }).click();
+          const preceding = sharing
+            ? quote.getByRole('group', { name: 'Share', exact: true })
+            : documentActions;
+          await preceding.waitFor();
+          const gap = await preceding.evaluate(
+            (row) => row.nextElementSibling.getBoundingClientRect().top - row.getBoundingClientRect().bottom,
+          );
+          assert.ok(gap >= 8, 'Adjacent quotation control groups have visible spacing');
+          await fits(sharing ? 'quotation with Share open' : 'quotation');
+        }
+        await quote.getByRole('button', { name: 'Edit', exact: true }).click();
+        const quoteEditor = page.getByRole('dialog', { name: /^Edit quotation Q-/ });
+        await quoteEditor.waitFor();
+        const fixedEdges = () =>
+          quoteEditor
+            .locator('.modal-header, .modal-footer')
+            .evaluateAll((edges) => edges.map((edge) => edge.getBoundingClientRect().top));
+        const initialEdges = await fixedEdges();
+        assert.equal(initialEdges.length, 2, 'Quotation has a fixed title and action footer');
+        await quoteEditor.locator('.modal-body').evaluate((body) => {
+          body.scrollTop = body.scrollHeight;
+        });
+        assert.deepEqual(await fixedEdges(), initialEdges, 'Only quotation editor fields scroll');
+        await quoteEditor.getByRole('button', { name: 'Cancel', exact: true }).click();
         await nav('Counter');
         await page.getByRole('button', { name: 'Add job', exact: true }).click();
         const checkout = page.getByRole('dialog', { name: 'Add job', exact: true });
