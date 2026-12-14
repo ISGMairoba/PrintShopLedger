@@ -79,7 +79,9 @@ Sync downloads a consistent ledger snapshot and replays newly queued events. Con
 
 ## Pricing templates
 
-Enable Pricing templates in Business Settings, then open its separate menu page. Price & compare is for calculations; Templates manages definitions; Costs lists available formula sources according to permission. Owners can set which ranks see internal costs/profit.
+Enable Pricing templates in Business Settings, then open **Sell → Price & compare** to calculate and compare prices. **Stock → Pricing Templates** manages definitions and costs. Both screens follow the existing Pricing Templates page access. Owners can set which ranks see internal costs and profit.
+
+In a priced comparison, open **Choose what to share** to select the client-visible details and prices. Common details can repeat in each option, appear once above the options, or be omitted. The same selection applies to text, PDFs, and pictures.
 
 Templates support number/options/material/yes-no inputs, computed formulas, expenses and markup or margin. Formula evaluation uses a restricted arithmetic grammar and exact-decimal calculations with 12-place intermediate rounding. Supported functions are `CEILING`, `FLOOR`, `ROUNDUP`, `ROUND`, `SUM`, `ABS`, `MIN`, `MAX` and `IF`. Formula names refer to local item costs; `<name>_price` uses an item's selling price. Preview default inputs and representative order sizes before making a template available to staff.
 

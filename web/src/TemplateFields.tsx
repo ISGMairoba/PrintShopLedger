@@ -2,7 +2,7 @@ import { MASK, amountsHidden, currency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import SearchSelect from './SearchSelect';
 import { Fragment, createContext, useContext, useState, type ReactNode } from 'react';
-import { comparisonText } from './comparison-doc.mjs';
+import { comparisonColumns, comparisonLayout, comparisonText } from './comparison-doc.mjs';
 import DocumentActions from './DocumentActions';
 import type { Branding } from './useBusinessBranding';
 import {
@@ -560,7 +560,7 @@ export function TemplateSummary({
   );
 }
 
-/** The price of a template line being entered. Views and comparisons live on the Pricing Templates page. */
+/** The price of a template line being entered. Views and comparisons live on the Price & compare page. */
 export function TemplateEstimate({
   ledger,
   template,
@@ -830,6 +830,11 @@ export function CompareOptions({
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [notice, setNotice] = useState('');
+  const [commonMode, setCommonMode] = useState<'repeat' | 'above' | 'omit'>('repeat');
+  const [hiddenColumns, setHiddenColumns] = useState<string[]>([]);
+  const columns = comparisonColumns(template);
+  const selected = columns.filter((column) => !hiddenColumns.includes(column.id)).map((column) => column.id);
+  const hasErrors = rows.some((row) => row.error);
   /** The options in the order shown on screen (grouped when grouping is on). */
   const ordered = () =>
     groups.flatMap((g) => g.rows) as { inputs: Record<string, number>; amount: number; unit: number }[];
@@ -839,11 +844,14 @@ export function CompareOptions({
     customerName: customerName.trim(),
     customerPhone: customerPhone.trim(),
     preparedBy: doc.preparedBy,
+    columns: selected,
+    commonMode,
     ...docGroup,
   });
-  /** The options as chat text, matching the PDF (same order, groups and client details). */
-  const chatText = () =>
-    comparisonText(template, ordered(), doc.business, { customerName: customerName.trim(), ...docGroup });
+  const layout = hasErrors ? null : comparisonLayout(template, ordered(), details());
+  const hasSharedContent = !!layout && (layout.common.length > 0 || layout.varying.length > 0);
+  /** The options as chat text, matching the PDF. */
+  const chatText = () => comparisonText(template, ordered(), doc.business, details());
   const businessName = typeof doc.business === 'string' ? doc.business : doc.business.businessName;
   return (
     <div className="template-compare">
@@ -991,8 +999,46 @@ export function CompareOptions({
                 />
               </label>
             </div>
-            {rows.some((r) => r.error) ? (
+            <details className="compare-share-options">
+              <summary>Choose what to share</summary>
+              <label>
+                Common details
+                <select
+                  aria-label="Common details"
+                  value={commonMode}
+                  onChange={(e) => {
+                    const mode = e.target.value;
+                    if (mode === 'repeat' || mode === 'above' || mode === 'omit') setCommonMode(mode);
+                  }}
+                >
+                  <option value="repeat">Repeat under each option</option>
+                  <option value="above">List once above the options</option>
+                  <option value="omit">Omit common details</option>
+                </select>
+              </label>
+              <fieldset className="template-option-set">
+                <legend>Columns to share</legend>
+                {columns.map((column) => (
+                  <label className="check-label" key={column.id}>
+                    <input
+                      type="checkbox"
+                      checked={!hiddenColumns.includes(column.id)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setHiddenColumns((current) =>
+                          checked ? current.filter((id) => id !== column.id) : [...current, column.id],
+                        );
+                      }}
+                    />
+                    {column.label}
+                  </label>
+                ))}
+              </fieldset>
+            </details>
+            {hasErrors ? (
               <p className="danger-text">Fix the options that cannot be priced before sending.</p>
+            ) : !hasSharedContent ? (
+              <p role="status">Select at least one detail or price to share.</p>
             ) : (
               <DocumentActions
                 scope={doc.scope}
@@ -1023,7 +1069,7 @@ export function CompareOptions({
                 {notice}
               </p>
             )}
-            {!rows.some((r) => r.error) && (
+            {hasSharedContent && (
               <details className="compare-chat-text">
                 <summary>See the text</summary>
                 <textarea

@@ -5348,3 +5348,20 @@ body:has(.pos-screen) .phone-bar {
   justify-self: start;
   font-size: 13px;
 }
+
+/* Keep the fixed header and footer inside the viewport that remains above a touch keyboard. */
+@media (any-pointer: coarse) {
+  .modal[open][data-keyboard-open]:not(.sidebar-drawer) {
+    inset-block: var(--keyboard-dialog-top) auto;
+    margin-block: 0;
+    max-height: var(--keyboard-dialog-height);
+  }
+}
+
+.compare-share-options {
+  margin-block: 12px;
+}
+.compare-share-options > summary {
+  margin-bottom: 8px;
+  cursor: pointer;
+}

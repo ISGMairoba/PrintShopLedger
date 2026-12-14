@@ -318,6 +318,41 @@ try {
       await md.getByLabel('Total cost (₦)').evaluate((el) => getComputedStyle(el).fontSize.replace('px', '')),
     ) >= 16,
   );
+  // Emulation has no native keyboard. Shrink the visual viewport the way iOS does.
+  await md.getByLabel('Record money paid now').check();
+  const mobilePaidFrom = md.getByRole('combobox', { name: 'Paid from', exact: true });
+  await mobilePaidFrom.evaluate((field) => {
+    field.closest('.modal-body').scrollTop = 0;
+    field.focus({ preventScroll: true });
+    Object.defineProperties(visualViewport, {
+      height: { configurable: true, value: 350 },
+      offsetTop: { configurable: true, value: 52 },
+    });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await mobile.waitForFunction(() => document.querySelector('dialog[open][data-keyboard-open]'));
+  assert.ok(
+    await mobilePaidFrom.evaluate((field) => {
+      const dialog = field.closest('dialog');
+      const body = dialog.querySelector('.modal-body');
+      const visible = body.getBoundingClientRect();
+      const target = field.getBoundingClientRect();
+      return (
+        body.scrollTop > 0 &&
+        target.top >= visible.top &&
+        target.bottom <= visible.bottom + 1 &&
+        dialog.querySelector('.modal-footer').getBoundingClientRect().bottom <=
+          visualViewport.offsetTop + visualViewport.height
+      );
+    }),
+    'The focused payment account and fixed actions stay above the keyboard',
+  );
+  await mobile.evaluate(() => {
+    delete visualViewport.height;
+    delete visualViewport.offsetTop;
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await mobile.waitForFunction(() => !document.querySelector('dialog[open][data-keyboard-open]'));
   await mobile.screenshot({ path: '/tmp/expenses-mobile.png', fullPage: true });
   await md.getByRole('button', { name: 'Close', exact: true }).click();
   assert.deepEqual(errors, []);

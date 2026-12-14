@@ -37,6 +37,7 @@ export type Page =
   | 'My Account'
   | 'Business Settings'
   | 'Pricing Templates'
+  | 'Price & compare'
   | 'Edit Products'
   | 'Conflict Inbox';
 // Formatters are made once: making one for every amount or date shown is slow on long lists.

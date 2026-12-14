@@ -17,10 +17,56 @@ const longDate = (value) =>
 export const comparisonRef = (seed = crypto.randomUUID()) =>
   'CMP-' + String(seed).replace(/-/g, '').slice(0, 8).toUpperCase();
 
+/** The columns available to share, limited to customer-visible specs and selling prices. */
+export function comparisonColumns(template) {
+  return [
+    ...template.variables
+      .filter((v) => v.clientVisible !== false)
+      .map((v) => ({
+        id: `input:${v.key}`,
+        label: v.label,
+        groupKey: v.key,
+        value: (row) => valueLabel(v, row.inputs[v.key]),
+      })),
+    ...template.computed
+      .filter((c) => c.clientVisible === true)
+      .map((c) => ({
+        id: `computed:${c.key}`,
+        label: c.label,
+        groupKey: '',
+        value: (row) => computedSpecs({ computed: [c] }, row.outputs, true)[0]?.value ?? '',
+      })),
+    { id: 'total', label: 'Total price', groupKey: '', value: (row) => currency(row.amount) },
+    { id: 'unit', label: 'Unit price', groupKey: '', value: (row) => currency(row.unit) },
+  ];
+}
+
+/** Partition selected specs by their values across the priced options. Prices always stay per option. */
+export function comparisonLayout(template, rows, details = {}) {
+  const columns = comparisonColumns(template).filter(
+    (column) => !details.columns || details.columns.includes(column.id),
+  );
+  const common = [];
+  const varying = [];
+  for (const column of columns) {
+    const first = rows.length ? column.value(rows[0]) : '';
+    const sameSpec =
+      rows.length > 1 &&
+      column.id !== 'total' &&
+      column.id !== 'unit' &&
+      first &&
+      rows.every((row) => column.value(row) === first);
+    if (sameSpec && (details.commonMode === 'above' || details.commonMode === 'omit')) {
+      if (details.commonMode === 'above') common.push({ label: column.label, value: first });
+    } else varying.push(column);
+  }
+  return { common, varying };
+}
+
 /**
  * template: the pricing template. rows: [{ inputs (incl. quantity), amount (kobo), unit (kobo) }].
- * details: { customerName, customerPhone, preparedBy, note, ref, now, groupBy }. With groupBy (a
- * variable key), rows should already be in group order; each group gets a title.
+ * details may select columns and choose how to present common specs. When groupBy is selected,
+ * rows should already be in group order.
  */
 export function comparisonModel(template, rows, business, details = {}) {
   if (!rows.length || rows.some((r) => r.amount === undefined))
@@ -29,8 +75,16 @@ export function comparisonModel(template, rows, business, details = {}) {
     o = b.receiptPage;
   const now = details.now ?? new Date().toISOString();
   const ref = details.ref ?? comparisonRef();
-  const visible = template.variables.filter((v) => v.clientVisible !== false);
-  const group = details.groupBy ? template.variables.find((v) => v.key === details.groupBy) : null;
+  const { common, varying } = comparisonLayout(template, rows, details);
+  if (!common.length && !varying.length) throw Error('Select at least one detail or price to share.');
+  const specs = varying.filter((column) => column.id !== 'total' && column.id !== 'unit');
+  const showTotal = varying.some((column) => column.id === 'total');
+  const showUnit = varying.some((column) => column.id === 'unit');
+  // A hidden or common variable must not reappear as a group heading.
+  const group =
+    details.groupBy && specs.some((column) => column.groupKey === details.groupBy)
+      ? template.variables.find((v) => v.key === details.groupBy)
+      : null;
   const sizes = new Map();
   if (group) for (const r of rows) sizes.set(r.inputs[group.key], (sizes.get(r.inputs[group.key]) ?? 0) + 1);
   const items = rows.map((r, n) => ({
@@ -46,12 +100,15 @@ export function comparisonModel(template, rows, business, details = {}) {
     title: `Option ${n + 1}`,
     subtitle: template.name,
     meta: [
-      ...visible.map((v) => `${v.label}: ${valueLabel(v, r.inputs[v.key])}`),
-      ...computedSpecs(template, r.outputs, true).map((s) => `${s.label}: ${s.value}`),
-      `${currency(r.unit)} each`,
+      ...specs.flatMap((column) => {
+        const value = column.value(r);
+        return value ? [`${column.label}: ${value}`] : [];
+      }),
+      ...(showUnit ? [`${currency(r.unit)} each`] : []),
     ],
     details: [],
-    amount: currency(r.amount),
+    amount: showTotal ? currency(r.amount) : '',
+    unitPrice: showUnit ? `${currency(r.unit)} each` : '',
     paidBefore: '',
     paidNow: '',
     balance: '',
@@ -86,7 +143,14 @@ export function comparisonModel(template, rows, business, details = {}) {
     method: '',
     meta,
     show: { paidNow: false, balance: false, paidBefore: false },
-    notices: [`${rows.length} options for ${template.name}. Choose one: prices are not added together.`],
+    notices: [
+      `${rows.length} options for ${template.name}. Choose one: prices are not added together.`,
+      ...(common.length
+        ? ['Common to all options', common.map(({ label, value }) => `${label}: ${value}`).join(' · ')]
+        : []),
+    ],
+    common,
+    showAmount: showTotal,
     items,
     totals: [],
     account: [],
@@ -105,7 +169,7 @@ const plain = (value) => String(value ?? '').replace(/[*_~`]/g, '');
 
 /**
  * The comparison as plain text to paste into a chat, for clients who will not open a PDF.
- * Same options, order, groups and client-visible details as the PDF; never costs or totals.
+ * Same options, order and selected client-visible details as the PDF.
  * WhatsApp shows *text* in bold; other apps show the stars, which still reads fine.
  */
 export function comparisonText(template, rows, business, details = {}) {
@@ -116,14 +180,16 @@ export function comparisonText(template, rows, business, details = {}) {
   lines.push(`*Price options: ${plain(template.name)}*`);
   lines.push(`${m.date} · Ref ${m.number}`);
   if (details.customerName) lines.push(`For: ${plain(details.customerName)}`);
+  if (m.common.length) {
+    lines.push('', '*Common to all options*');
+    for (const { label, value } of m.common) lines.push(`${plain(label)}: ${plain(value)}`);
+  }
   for (const item of m.items) {
     if (item.heading) lines.push('', `*${plain(item.heading)}*`);
-    // Details, then the unit price (the model lists it last).
-    const specs = item.meta.slice(0, -1).map(plain);
-    const each = item.meta[item.meta.length - 1];
-    lines.push('', `*${item.title}: ${item.amount}*`);
+    const specs = (item.unitPrice ? item.meta.slice(0, -1) : item.meta).map(plain);
+    lines.push('', `*${item.title}${item.amount ? `: ${item.amount}` : ''}*`);
     if (specs.length) lines.push(specs.join(' · '));
-    lines.push(each);
+    if (item.unitPrice) lines.push(item.unitPrice);
   }
   lines.push('', 'Choose one option: prices are not added together.');
   lines.push('Reply with the option number to go ahead. Prices may change.');

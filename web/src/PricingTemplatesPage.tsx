@@ -12,7 +12,7 @@ import Modal from './Modal';
 import DialogActions from './DialogActions';
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
-import { TemplateCalculator, useTemplateAudit, type TemplateStart } from './TemplateFields';
+import { useTemplateAudit } from './TemplateFields';
 import CurrencyInput from './CurrencyInput';
 import type { Ledger, PricingTemplate, Service, ServiceEvent } from './types';
 import type { Branding } from './useBusinessBranding';
@@ -44,8 +44,6 @@ export default function PricingTemplatesPage({
   onSaveCosts,
   canManage,
   canEditCosts,
-  onStartCheckout,
-  onStartQuotation,
 }: {
   settings: Branding;
   version: number;
@@ -62,8 +60,6 @@ export default function PricingTemplatesPage({
   canManage: boolean;
   /** May add private costs (catalogue editing). */
   canEditCosts: boolean;
-  onStartCheckout: (start: TemplateStart) => void;
-  onStartQuotation: (start: TemplateStart) => void;
 }) {
   const { w } = useWords();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -95,11 +91,11 @@ export default function PricingTemplatesPage({
   // Costs are shown to the ranks allowed to see template costs, and to template managers.
   const canSeeCosts = useTemplateAudit() || canManage;
   const tabs = [
-    ['price', 'Price & compare'],
     ...(canManage ? [['templates', 'Templates']] : []),
     ...(canSeeCosts ? [['costs', 'Costs']] : []),
   ];
-  const [tab, setTab] = useState('price');
+  const [selectedTab, setTab] = useState(canManage ? 'templates' : 'costs');
+  const tab = tabs.some(([key]) => key === selectedTab) ? selectedTab : (tabs[0]?.[0] ?? '');
   const canSave = ready && (demo || online) && !busy;
   const pricing = settings.pricing;
   useEffect(() => {
@@ -301,14 +297,6 @@ export default function PricingTemplatesPage({
           </button>
         ))}
       </div>
-      {tab === 'price' && (
-        <TemplateCalculator
-          ledger={ledger}
-          templates={pricing.templates}
-          onCheckout={onStartCheckout}
-          onQuotation={onStartQuotation}
-        />
-      )}
       {tab === 'templates' && canManage && (
         <>
           <section className="stats catalogue-stats">

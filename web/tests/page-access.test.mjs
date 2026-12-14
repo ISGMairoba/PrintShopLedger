@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canAccessPage,
+  limitedPageAccess,
+  pageAccessKey,
+  pageGroup,
   pages,
   navigationPages,
   defaultPageAccess,
@@ -11,6 +14,7 @@ import {
   settingsTabs,
   validateSettingsTabs,
 } from '../src/page-access.mjs';
+import { featureOn } from '../src/business-type.mjs';
 import { defaultBranding, validateBranding } from '../src/business-branding.mjs';
 test('cashier sees only operational pages and own credentials', () =>
   assert.deepEqual(
@@ -31,6 +35,19 @@ test('Pricing Templates is open to sellers by default and sits after Quotations'
   for (const rank of [1, 2, 3, 4]) assert.equal(canAccessPage('Pricing Templates', rank), true);
   assert.equal(navigationPages[navigationPages.indexOf('Quotations') + 1], 'Pricing Templates');
 });
+test('Price & compare is a Sell entry with the existing template feature and permission', () => {
+  const page = 'Price & compare';
+  const access = pageAccessKey(page);
+  assert.equal(pageGroup(page), 'Sell');
+  assert.equal(pageGroup('Customers'), pageGroup('Accounts'));
+  assert.equal(featureOn({ businessType: 'retail' }, access), false);
+  assert.equal(featureOn({ businessType: 'print' }, access), true);
+  assert.equal(featureOn({ businessType: 'retail', features: { 'Pricing Templates': true } }, access), true);
+  assert.equal(canAccessPage(access, 0), false);
+  assert.equal(canAccessPage(access, 1), true);
+  assert.equal(canAccessPage(access, 2, limitedPageAccess(defaultPageAccess(), 2, ['Quotations'])), false);
+});
+
 test('Edit Products sits right after Services and needs Admin+', () => {
   assert.equal(navigationPages[navigationPages.indexOf('Services') + 1], 'Edit Products');
   assert.equal(canAccessPage('Edit Products', 1), false);
