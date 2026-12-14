@@ -756,7 +756,36 @@ export default function ExpenseEditor({
         </fieldset>
       </form>
       {newPayee && onCreatePayee && (
-        <Modal title="New payee" busy={busy} onClose={() => setNewPayee(null)}>
+        <Modal
+          title="New payee"
+          busy={busy}
+          onClose={() => setNewPayee(null)}
+          footer={
+            <div className="dialog-action-buttons">
+              <button type="button" className="secondary" onClick={() => setNewPayee(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy || !newPayee.name.trim()}
+                onClick={async () => {
+                  setError('');
+                  try {
+                    setPayeeId(
+                      await onCreatePayee({ name: newPayee.name.trim(), phone: newPayee.phone.trim() }),
+                    );
+                    setNewPayee(null);
+                  } catch (cause) {
+                    setNewPayee(null);
+                    setError(cause instanceof Error ? cause.message : 'Could not save the payee.');
+                  }
+                }}
+              >
+                Save payee
+              </button>
+            </div>
+          }
+        >
           <label>
             Payee name
             <input
@@ -775,29 +804,6 @@ export default function ExpenseEditor({
               onChange={(e) => setNewPayee({ ...newPayee, phone: e.target.value })}
             />
           </label>
-          <div className="material-actions">
-            <button type="button" className="secondary" onClick={() => setNewPayee(null)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={busy || !newPayee.name.trim()}
-              onClick={async () => {
-                setError('');
-                try {
-                  setPayeeId(
-                    await onCreatePayee({ name: newPayee.name.trim(), phone: newPayee.phone.trim() }),
-                  );
-                  setNewPayee(null);
-                } catch (cause) {
-                  setNewPayee(null);
-                  setError(cause instanceof Error ? cause.message : 'Could not save the payee.');
-                }
-              }}
-            >
-              Save payee
-            </button>
-          </div>
         </Modal>
       )}
     </Modal>
