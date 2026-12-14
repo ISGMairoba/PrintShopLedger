@@ -256,7 +256,7 @@ try {
       .getByLabel('Unit price', { exact: true })
       .uncheck();
     assert.doesNotMatch(await shareText.inputValue(), /Sheets per book|Inner paper| each/);
-    assert.match(await shareText.inputValue(), /50 books[\s\S]*₦35,000/);
+    assert.match(await shareText.inputValue(), /Quantity: 50 items[\s\S]*₦35,000/);
     await c.getByText('See the text', { exact: true }).click();
     await c.getByText('Choose what to share', { exact: true }).click();
     // The comparison downloads as a PDF or a picture (A4, A5 or 80 mm), as receipts do.
