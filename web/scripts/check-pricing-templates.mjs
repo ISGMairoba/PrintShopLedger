@@ -221,7 +221,7 @@ try {
     // Price & compare is a sales page, separate from template maintenance.
     await nav('Price & compare');
     const c = page.getByRole('region', { name: 'Price and compare' });
-    await c.getByLabel('Quantity', { exact: true }).fill('50');
+    await c.getByRole('textbox', { name: 'Quantity', exact: true }).fill('50');
     await c.getByLabel('Inner paper', { exact: true }).selectOption({ label: 'Paper 80gsm' });
     // 650 × ₦13 + ₦5,000 = ₦13,450 → ₦17,485 → ₦17,500.
     await c.getByText('₦17,500.00').first().waitFor();
@@ -279,8 +279,8 @@ try {
     }
     // The other buttons still work afterwards.
     await c.getByRole('button', { name: 'Use option', exact: true }).last().click();
-    assert.equal(await c.getByLabel('Quantity', { exact: true }).inputValue(), '100');
-    await c.getByLabel('Quantity', { exact: true }).fill('50');
+    assert.equal(await c.getByRole('textbox', { name: 'Quantity', exact: true }).inputValue(), '100');
+    await c.getByRole('textbox', { name: 'Quantity', exact: true }).fill('50');
     await c.getByText('₦17,500.00').first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({
