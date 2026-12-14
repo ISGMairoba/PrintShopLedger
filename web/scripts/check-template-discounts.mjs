@@ -61,7 +61,7 @@ try {
     if (mobile) await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page
       .getByRole('navigation', { name: 'Main' })
-      .getByRole('button', { name: 'Pricing Templates', exact: true })
+      .getByRole('button', { name: 'Price & compare', exact: true })
       .click();
     await page
       .getByRole('region', { name: 'Price and compare' })

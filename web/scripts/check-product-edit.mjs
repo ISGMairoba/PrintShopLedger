@@ -95,9 +95,10 @@ try {
     );
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await d.screenshot({ path: `/tmp/product-edit-${mobile ? 'mobile' : 'desktop'}.png` });
+    await d.getByLabel('Name', { exact: true }).press('Enter');
+    assert.equal(await d.isVisible(), true, 'Enter in the product name does not submit');
     await d.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await d.getByText(/^Saved:/).waitFor();
-    await d.getByRole('button', { name: 'Close', exact: true }).click();
+    await d.waitFor({ state: 'detached' });
     // Add stock from the product's row.
     await page.getByLabel('Search products', { exact: true }).fill('art card 300');
     if (mobile) await page.locator('.mobile-actions').first().getByRole('button', { name: /More/ }).click();
@@ -118,11 +119,11 @@ try {
     // On phones the extra row buttons sit under "More".
     if (mobile) await page.locator('.mobile-actions').first().getByRole('button', { name: /More/ }).click();
     await page.getByRole('button', { name: 'Price & name', exact: true }).first().click();
-    await page.getByRole('dialog', { name: 'Edit product' }).getByLabel('Name', { exact: true }).waitFor();
-    await page
-      .getByRole('dialog', { name: 'Edit product' })
-      .getByRole('button', { name: 'Close', exact: true })
-      .click();
+    await d.getByLabel('Price', { exact: true }).fill('275');
+    await d.getByRole('button', { name: 'Save and edit another', exact: true }).click();
+    await d.getByText(/^Saved:/).waitFor();
+    assert.equal(await d.getByLabel('Name', { exact: true }).count(), 0, 'The product picker is shown');
+    await d.getByRole('button', { name: 'Close', exact: true }).click();
     assert.deepEqual(errors, []);
     await context.close();
     console.log(`Product edit passed: ${mobile ? 'phone, dark theme' : 'desktop, light theme'}`);

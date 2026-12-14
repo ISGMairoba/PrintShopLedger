@@ -26,8 +26,9 @@ import {
 } from './CustomPrice';
 import type { PricingTemplate, TemplateSnapshot } from './types';
 import { lineWithDescription, nextDescription } from './job-batches.mjs';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useId, useMemo, useState, type FormEvent } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
 import ResponsiveTable from './ResponsiveTable';
@@ -550,6 +551,7 @@ function QuotationEditor({
     const saved = quote?.customerId ? customers.find((c) => c.id === quote.customerId) : null;
     return saved ? customerLabel(saved) : (quote?.customerName ?? '');
   });
+  const formId = useId();
   const [phone, setPhone] = useState(quote?.customerPhone ?? '');
   const [validUntil, setValidUntil] = useState(quote?.validUntil ?? defaultValidUntil());
   const [note, setNote] = useState(quote?.note ?? '');
@@ -670,13 +672,18 @@ function QuotationEditor({
       busy={busy}
       onClose={onClose}
       className="checkout-modal"
+      footer={
+        <DialogActions form={formId} busy={busy} onCancel={onClose}>
+          Save quotation
+        </DialogActions>
+      }
     >
       {error && (
         <div className="notice" role="alert">
           {error}
         </div>
       )}
-      <form onSubmit={submit}>
+      <form id={formId} onSubmit={submit}>
         <fieldset disabled={busy}>
           <div className="form-grid">
             <ListedCombobox
@@ -1011,9 +1018,6 @@ function QuotationEditor({
               </small>
             )}
           </div>
-          <button type="submit">
-            <Icon name="save" /> {busy ? 'Saving...' : 'Save quotation'}
-          </button>
         </fieldset>
       </form>
     </Modal>

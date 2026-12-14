@@ -29,6 +29,9 @@ export const pages = [
   'Partners',
 ];
 export const navigationPages = pages;
+
+/** Both pricing screens use the saved permission and feature key for Pricing Templates. */
+export const pageAccessKey = (page) => (page === 'Price & compare' ? 'Pricing Templates' : page);
 /**
  * The main menu, top to bottom. Insights first (owners look there; staff usually can't see it),
  * then the two pages open all day, pinned with no heading, then the groups. Settings sit at the
@@ -40,9 +43,19 @@ export const navigationPages = pages;
 export const menuLayout = [
   { group: 'Insights', pages: ['Dashboard', 'Reports'] },
   { group: '', pages: ['Point of Service', 'Jobs'] },
-  { group: 'Sell', pages: ['Quotations', 'My Sales', 'Partners'] },
-  { group: 'People', pages: ['Customers', 'Payees', 'Payment Reminders'] },
-  { group: 'Money', pages: ['Payments', 'Expenses', 'Accounts', 'Sale Adjustments'] },
+  { group: 'Sell', pages: ['Quotations', 'Price & compare', 'My Sales', 'Partners'] },
+  {
+    group: 'People & money',
+    pages: [
+      'Customers',
+      'Payees',
+      'Payment Reminders',
+      'Payments',
+      'Expenses',
+      'Accounts',
+      'Sale Adjustments',
+    ],
+  },
   {
     group: 'Stock',
     pages: [

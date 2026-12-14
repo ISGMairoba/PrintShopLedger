@@ -1,7 +1,8 @@
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import { useFeedbackMessage } from './Feedback';
 import { applyWaste } from './sale-adjustments.mjs';
 import type { Ledger, SupervisedEvent } from './types';
@@ -24,6 +25,7 @@ export default function MaterialWastePage({
   onSave: (event: SupervisedEvent) => Promise<void>;
 }) {
   const { w } = useWords();
+  const wasteFormId = useId();
   const [submitted, setSubmitted] = useState<SupervisedEvent | null>(null);
   const [query, setQuery] = useState(''),
     [id, setId] = useState<string | null>(null),
@@ -114,13 +116,23 @@ export default function MaterialWastePage({
         </div>
       )}
       {id && (
-        <Modal title={wt('Record material waste')} busy={busy} onClose={() => setId(null)}>
+        <Modal
+          title={wt('Record material waste')}
+          busy={busy}
+          onClose={() => setId(null)}
+          footer={
+            <DialogActions form={wasteFormId} busy={busy} onCancel={() => setId(null)}>
+              {submitted ? 'Retry same waste entry' : 'Approve and save waste'}
+            </DialogActions>
+          }
+        >
           {error && (
             <p role="alert" className="notice">
               {error}
             </p>
           )}
           <form
+            id={wasteFormId}
             className="supervisor-form"
             onSubmit={async (e) => {
               e.preventDefault();
@@ -237,10 +249,6 @@ export default function MaterialWastePage({
                 reopen it.
               </p>
             )}
-            <button disabled={busy}>
-              <Icon name="save" />{' '}
-              {busy ? 'Saving waste…' : submitted ? 'Retry same waste entry' : 'Approve and save waste'}
-            </button>
           </form>
         </Modal>
       )}

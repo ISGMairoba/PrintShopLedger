@@ -29,6 +29,58 @@ export function setAppLocked(locked: boolean) {
     else if (!locked && !element.open && element.isConnected) element.showModal();
   }
 }
+/** iOS resizes the visible viewport for the keyboard while the dialog's CSS viewport stays tall. */
+function keepFieldAboveKeyboard(dialog: HTMLDialogElement) {
+  const view = window.visualViewport;
+  const body = dialog.querySelector<HTMLElement>('.modal-body');
+  if (!view || !body || !window.matchMedia('(any-pointer: coarse)').matches) return;
+  let frame = 0;
+  const clear = () => {
+    dialog.removeAttribute('data-keyboard-open');
+    dialog.style.removeProperty('--keyboard-dialog-top');
+    dialog.style.removeProperty('--keyboard-dialog-height');
+  };
+  const update = () => {
+    frame = 0;
+    if (
+      !dialog.open ||
+      Math.abs(view.scale - 1) > 0.05 ||
+      Math.max(window.innerHeight, document.documentElement.clientHeight) - view.height < 100
+    ) {
+      clear();
+      return;
+    }
+    dialog.setAttribute('data-keyboard-open', '');
+    dialog.style.setProperty('--keyboard-dialog-top', `${view.offsetTop + 8}px`);
+    dialog.style.setProperty('--keyboard-dialog-height', `${view.height - 16}px`);
+
+    const field = document.activeElement;
+    if (
+      !(field instanceof HTMLElement) ||
+      !body.contains(field) ||
+      !field.matches('input, textarea, [contenteditable="true"]')
+    )
+      return;
+    const visible = body.getBoundingClientRect();
+    const bounds = field.getBoundingClientRect();
+    if (bounds.top < visible.top + 8) body.scrollTop += bounds.top - visible.top - 8;
+    else if (bounds.bottom > visible.bottom - 8) body.scrollTop += bounds.bottom - visible.bottom + 8;
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(update);
+  };
+  dialog.addEventListener('focusin', schedule);
+  view.addEventListener('resize', schedule);
+  view.addEventListener('scroll', schedule);
+  schedule();
+  return () => {
+    cancelAnimationFrame(frame);
+    dialog.removeEventListener('focusin', schedule);
+    view.removeEventListener('resize', schedule);
+    view.removeEventListener('scroll', schedule);
+    clear();
+  };
+}
 export default function Modal({
   title,
   children,
@@ -58,7 +110,9 @@ export default function Modal({
     // Touch users choose when to open the keyboard; focus the dialog initially.
     if (window.matchMedia('(pointer: fine)').matches) input?.focus();
     else element.focus({ preventScroll: true });
+    const stopKeyboardTracking = keepFieldAboveKeyboard(element);
     return () => {
+      stopKeyboardTracking?.();
       if (inApp) shown.splice(shown.indexOf(element), 1);
       element.close();
       window.dispatchEvent(new Event('feedback:modal'));

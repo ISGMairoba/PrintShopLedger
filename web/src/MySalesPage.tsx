@@ -4,10 +4,11 @@ import { useDateFilter } from './PeriodFilter';
 import { inPeriod } from './dashboard.mjs';
 import { useFeedbackMessage } from './Feedback';
 import { paymentName } from './business-options.mjs';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import CurrencyInput from './CurrencyInput';
 import ResponsiveTable from './ResponsiveTable';
 import { SortHeader, useTableSort } from './TableSort';
@@ -43,6 +44,7 @@ export default function MySalesPage({
 }: Props) {
   const { w } = useWords();
   const dates = useDateFilter('mySales');
+  const handoverFormId = useId();
   const [query, setQuery] = useState(''),
     [status, setStatus] = useState('open'),
     [history, setHistory] = useState(false);
@@ -341,7 +343,22 @@ export default function MySalesPage({
         )}
       </section>
       {closing && (
-        <Modal title="Close drawer" wide busy={busy} onClose={() => setClosing(null)}>
+        <Modal
+          title="Close drawer"
+          wide
+          busy={busy}
+          onClose={() => setClosing(null)}
+          footer={
+            <DialogActions
+              form={handoverFormId}
+              busy={busy}
+              disabled={!online}
+              onCancel={() => setClosing(null)}
+            >
+              Close drawer and switch user
+            </DialogActions>
+          }
+        >
           <p>
             Hand over <strong>{name}</strong>’s drawer to another user. All {snapshot.records.length} unclosed
             transactions will be included, regardless of the list filters.
@@ -384,6 +401,7 @@ export default function MySalesPage({
             </p>
           )}
           <form
+            id={handoverFormId}
             onSubmit={async (e) => {
               e.preventDefault();
               if (busy) return;
@@ -447,9 +465,6 @@ export default function MySalesPage({
               <label className="check-label">
                 <input type="checkbox" required /> Both users confirm the counted cash and handover.
               </label>
-              <button disabled={!online}>
-                <Icon name="drawer" /> {busy ? 'Saving handover…' : 'Close drawer and switch user'}
-              </button>
             </fieldset>
           </form>
         </Modal>

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Icon from './Icon';
 
-/** Shared footer; native form association retains Enter, validation and FormData behaviour. */
+/** Shared footer; native form association retains validation and FormData behaviour. */
 export default function DialogActions({
   form,
   busy,

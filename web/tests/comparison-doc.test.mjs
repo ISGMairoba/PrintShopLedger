@@ -137,3 +137,31 @@ test('the comparison as chat text: same options and client details as the PDF, r
   assert.ok(!comparisonText(t, rows, creditOff).includes('Installed by'));
   assert.throws(() => comparisonText(t, [{ inputs: {}, error: 'x' }], 'Shop'), /Compare prices first/);
 });
+
+test('sharing can lift or omit common details and exclude individual columns and group headings', () => {
+  const { ledger } = fixture();
+  const [template] = ledger.pricing.templates;
+  const rows = [50, 100].map((quantity) => ({
+    inputs: { quantity, sheets_per_book: 25, inner_paper: 1, cover_card: 1 },
+    amount: quantity * 55000,
+    unit: 55000,
+  }));
+  const columns = ['input:quantity', 'input:sheets_per_book', 'input:cover_card', 'total'];
+  const details = { columns, groupBy: 'sheets_per_book', commonMode: 'above' };
+  const model = comparisonModel(template, rows, 'Shop', details);
+  assert.deepEqual(model.common, [{ label: 'Sheets per book', value: '25 sheets' }]);
+  assert.deepEqual(model.items[0].meta, ['Number of books: 50 books']);
+  assert.equal(model.items[0].heading, undefined);
+  assert.equal(model.items[0].amount, '₦27,500.00');
+  const text = comparisonText(template, rows, 'Shop', details);
+  assert.match(text, /Common to all options[\s\S]*Sheets per book: 25 sheets[\s\S]*Option 1/);
+  assert.equal((text.match(/Sheets per book/g) ?? []).length, 1);
+  assert.doesNotMatch(text, /Art card|Inner paper| each/);
+
+  const omitted = comparisonText(template, rows, 'Shop', { ...details, commonMode: 'omit' });
+  assert.doesNotMatch(omitted, /Sheets per book|Common to all options/);
+  const withoutPrices = comparisonModel(template, rows, 'Shop', { columns: ['input:quantity'] });
+  assert.equal(withoutPrices.showAmount, false);
+  assert.ok(withoutPrices.items.every((item) => item.amount === '' && item.unitPrice === ''));
+  assert.throws(() => comparisonModel(template, rows, 'Shop', { columns: [] }), /Select at least one/);
+});

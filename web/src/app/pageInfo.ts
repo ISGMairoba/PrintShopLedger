@@ -7,7 +7,8 @@ export const pageIcons: Record<Page, IconName> = {
   Reports: 'reports',
   'Point of Service': 'drawer',
   Quotations: 'quote',
-  'Pricing Templates': 'calculator',
+  'Pricing Templates': 'services',
+  'Price & compare': 'calculator',
   'My Sales': 'sales',
   Jobs: 'jobs',
   Customers: 'customers',
@@ -42,8 +43,8 @@ export const pageDescriptions: Record<Page, string> = {
   'Stock Count': 'Count materials all at once or shelf by shelf; an Admin reviews and finishes the count.',
   Partners: 'Stock kept for regular clients: agreements, stock on hand, preparing stock in batches.',
   'Business Settings': '',
-  'Pricing Templates':
-    'Price jobs from templates, compare options for clients, and manage templates and costs.',
+  'Pricing Templates': 'Manage pricing templates and their costs.',
+  'Price & compare': 'Price jobs from templates and compare options for clients.',
   'Edit Products':
     'Your products with their stock: add stock, set the counted quantity, split, or edit name and price.',
   'Conflict Inbox': 'Review pending work from connected staff devices.',

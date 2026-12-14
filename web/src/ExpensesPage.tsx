@@ -3,7 +3,7 @@ import SearchSelect from './SearchSelect';
 import { useFeedbackMessage } from './Feedback';
 import { paymentName } from './business-options.mjs';
 import { useBusinessOptions } from './BusinessOptionsContext';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import ExpenseEditor from './ExpenseEditor';
 import { payeeAdvances } from './money-moves.mjs';
 import Modal from './Modal';
@@ -110,6 +110,7 @@ export default function ExpensesPage({
   }, [ledger.jobs, ledger.customers, ledger.expenses]);
   const { w } = useWords();
   const { expenseCategories } = useBusinessOptions();
+  const voidFormId = useId();
   const [query, setQuery] = useState(''),
     [status, setStatus] = useState('active'),
     [category, setCategory] = useState(''),
@@ -549,7 +550,21 @@ export default function ExpensesPage({
         />
       )}
       {voiding && (
-        <Modal title="Void expense?" busy={busy} onClose={() => setVoiding(null)}>
+        <Modal
+          title="Void expense?"
+          busy={busy}
+          onClose={() => setVoiding(null)}
+          footer={
+            <div className="dialog-action-buttons">
+              <button type="button" className="secondary" disabled={busy} onClick={() => setVoiding(null)}>
+                <Icon name="close" /> Cancel
+              </button>
+              <button type="submit" form={voidFormId} className="danger-button" disabled={busy}>
+                <Icon name="close" /> {busy ? 'Saving…' : 'Void expense'}
+              </button>
+            </div>
+          }
+        >
           {error && (
             <div className="notice" role="alert">
               {error}
@@ -563,6 +578,7 @@ export default function ExpensesPage({
             remain in money paid out; voiding does not refund money.
           </p>
           <form
+            id={voidFormId}
             onSubmit={async (e) => {
               e.preventDefault();
               if (busy) return;
@@ -585,10 +601,6 @@ export default function ExpensesPage({
                 disabled={busy}
               />
             </label>
-            <button className="danger-button" disabled={busy}>
-              <Icon name="close" />
-              {busy ? 'Saving…' : 'Void expense'}
-            </button>
           </form>
         </Modal>
       )}

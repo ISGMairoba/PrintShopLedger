@@ -60,6 +60,7 @@ import {
   limitedPageAccess,
   menuOrder,
   menuSections,
+  pageAccessKey,
 } from './page-access.mjs';
 import MainMenu, { phoneBarPages, type MenuSection } from './app/MainMenu';
 import ExpensesPage from './ExpensesPage';
@@ -121,7 +122,12 @@ import { ReadyMessageContext } from './ReadyMessage';
 import { MessagesContext } from './MessagesContext';
 import { initialsFor } from './item-fields.mjs';
 import { readyMessage } from './ready-message.mjs';
-import { TemplateAuditContext, TemplateDocumentContext, type TemplateStart } from './TemplateFields';
+import {
+  TemplateAuditContext,
+  TemplateCalculator,
+  TemplateDocumentContext,
+  type TemplateStart,
+} from './TemplateFields';
 import { canSeeTemplateCosts, customRankOf, savedFromCustom } from './pricing-templates.mjs';
 import { CustomPriceProvider, type CustomPriceAccess } from './CustomPrice';
 import { pageName, renameTerms, stageName } from './terms.mjs';
@@ -483,12 +489,22 @@ export default function App() {
       shop.role !== 'cashier' &&
       shop.accessLevel >= 2 &&
       canAccessPage('Services', shop.accessLevel, pageAccess));
-  const allowed = (item: Page) =>
-    !(restriction === 'pages_off' && (subscription.pagesOff ?? []).includes(item)) &&
-    (item !== 'Pricing Templates' || branding.settings.pricing.enabled) &&
-    featureOn(branding.settings, item) &&
-    (item !== 'Edit Products' || demo || (!!shop && shop.role !== 'cashier' && shop.accessLevel >= 2)) &&
-    (demo || canAccessPage(item, shop?.accessLevel ?? 0, pageAccess));
+  const canManageTemplates =
+    demo || allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes('Pricing templates');
+  const canAuditTemplateCosts =
+    demo || canSeeTemplateCosts(branding.settings.pricing, shop?.accessLevel ?? 0);
+  const allowed = (item: Page) => {
+    // The two pricing screens share the existing page access, subscription and staff limits.
+    const accessPage = pageAccessKey(item);
+    return (
+      !(restriction === 'pages_off' && (subscription.pagesOff ?? []).includes(accessPage)) &&
+      (accessPage !== 'Pricing Templates' || branding.settings.pricing.enabled) &&
+      featureOn(branding.settings, accessPage) &&
+      (item !== 'Pricing Templates' || canManageTemplates || canAuditTemplateCosts) &&
+      (item !== 'Edit Products' || demo || (!!shop && shop.role !== 'cashier' && shop.accessLevel >= 2)) &&
+      (demo || canAccessPage(accessPage, shop?.accessLevel ?? 0, pageAccess))
+    );
+  };
   // Stock, count and waste share one screen with tabs. Their home is Materials, or Products when a
   // shop has no Materials page (retail), so a shop never sees "Material Waste" on its own.
   const stockHome: 'Materials' | 'Edit Products' | null = allowed('Materials')
@@ -2626,9 +2642,7 @@ export default function App() {
               customers: state.ledger.customers,
             }}
           >
-            <TemplateAuditContext.Provider
-              value={demo || canSeeTemplateCosts(branding.settings.pricing, shop?.accessLevel ?? 0)}
-            >
+            <TemplateAuditContext.Provider value={canAuditTemplateCosts}>
               <TemplateDocumentContext.Provider
                 value={{
                   business: docBusiness,
@@ -3441,6 +3455,24 @@ export default function App() {
                                 onSaveExpense={saveCatalogue}
                               />
                             </>
+                          ) : page === 'Price & compare' ? (
+                            <section className="panel editor">
+                              <TemplateCalculator
+                                key={scope}
+                                ledger={ledger}
+                                templates={businessBranding.settings.pricing.templates}
+                                onCheckout={(start) => {
+                                  setQuickSale(false);
+                                  setPaymentCustomer('');
+                                  setCheckoutStart(start);
+                                  setForm('job');
+                                }}
+                                onQuotation={(start) => {
+                                  setQuotationStart(start);
+                                  setPage('Quotations');
+                                }}
+                              />
+                            </section>
                           ) : page === 'Pricing Templates' ? (
                             <PricingTemplatesPage
                               key={scope}
@@ -3455,23 +3487,8 @@ export default function App() {
                               onReload={branding.reload}
                               onSaveService={saveCatalogue}
                               onSaveCosts={saveCatalogueMany}
-                              canManage={
-                                demo ||
-                                allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes(
-                                  'Pricing templates',
-                                )
-                              }
+                              canManage={canManageTemplates}
                               canEditCosts={canEditCatalogue}
-                              onStartCheckout={(start) => {
-                                setQuickSale(false);
-                                setPaymentCustomer('');
-                                setCheckoutStart(start);
-                                setForm('job');
-                              }}
-                              onStartQuotation={(start) => {
-                                setQuotationStart(start);
-                                setPage('Quotations');
-                              }}
                             />
                           ) : page === 'Business Settings' ? (
                             <BusinessSettingsPage

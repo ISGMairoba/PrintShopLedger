@@ -19,7 +19,7 @@ export type ReceiptMedia = {
   fontScale: number;
 };
 export type ReceiptPdfSize = 'a4' | 'roll' | ReceiptMedia;
-type Model = ReturnType<typeof receiptModel>;
+type Model = ReturnType<typeof receiptModel> & { showAmount?: boolean };
 type Colour = [number, number, number];
 type Style = 'normal' | 'bold' | 'italic';
 const BLACK: Colour = [0, 0, 0];
@@ -202,14 +202,21 @@ function drawPage(doc: jsPDF, m: Model, media: ReceiptMedia, watermark: string, 
     // Amount columns from the business's settings, right-aligned from the right edge.
     const step = U * 0.157,
       cols: { head: string; value: (i: Model['items'][number]) => string; bold?: boolean }[] = [
-        { head: (m as { amountHeading?: string }).amountHeading ?? 'AMOUNT', value: (i) => i.amount },
+        ...(m.showAmount === false
+          ? []
+          : [
+              {
+                head: (m as { amountHeading?: string }).amountHeading ?? 'AMOUNT',
+                value: (i: Model['items'][number]) => i.amount,
+              },
+            ]),
         ...(m.show.paidNow ? [{ head: 'PAID NOW', value: (i: Model['items'][number]) => i.paidNow }] : []),
         ...(m.show.balance
           ? [{ head: 'BALANCE', value: (i: Model['items'][number]) => i.balance, bold: true }]
           : []),
       ];
     const xs = cols.map((_, n) => R - step * (cols.length - 1 - n)),
-      descW = xs[0] - U * 0.126 - L - 4 * k;
+      descW = cols.length ? xs[0] - U * 0.126 - L - 4 * k : U;
     const head = () => {
       doc.setDrawColor(...brand);
       doc.setLineWidth(0.6 * k);
@@ -427,7 +434,7 @@ function drawRoll(doc: jsPDF, m: Model, media: ReceiptMedia, credit: string) {
     y += text(i.title, L, 8.6, 'bold') + 0.3 * k;
     const subline = [i.subtitle, ...i.meta].filter(Boolean).join(' · ');
     if (subline) y += text(subline, L, 6.8) + 0.6 * k;
-    pair((m as { amountLabel?: string }).amountLabel ?? 'Amount', i.amount, 7.8);
+    if (m.showAmount !== false) pair((m as { amountLabel?: string }).amountLabel ?? 'Amount', i.amount, 7.8);
     if (i.paidBefore) pair('Paid before', i.paidBefore, 7.8);
     if (i.paidNow) pair('Paid now', i.paidNow, 7.8);
     if (i.balance) pair('Balance', i.balance, 7.8, 'bold');

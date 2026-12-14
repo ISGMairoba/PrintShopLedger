@@ -1,4 +1,5 @@
 import {
+  useId,
   useState,
   type CSSProperties,
   type FormEvent,
@@ -7,6 +8,7 @@ import {
 } from 'react';
 import Icon from '../Icon';
 import Modal from '../Modal';
+import DialogActions from '../DialogActions';
 import { FeedbackBanner, type FeedbackTone } from '../Feedback';
 import type { Shop } from './shared';
 
@@ -394,13 +396,24 @@ export function SupervisorLogin({
   onClose: () => void;
   onSubmit: (username: string, password: string) => void;
 }) {
+  const formId = useId();
   return (
-    <Modal title="Supervisor conflict review" busy={busy} onClose={onClose}>
+    <Modal
+      title="Supervisor conflict review"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <DialogActions form={formId} busy={busy} disabled={!online} onCancel={onClose}>
+          Verify supervisor
+        </DialogActions>
+      }
+    >
       <p>
         An Admin or higher rank must enter their credentials and personally review the pending work. This does
         not switch the cashier or move their saved sales.
       </p>
       <form
+        id={formId}
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
@@ -415,7 +428,6 @@ export function SupervisorLogin({
           Supervisor password
           <SharedDeviceInput name="password" type="password" aria-invalid={invalid(feedback)} required />
         </label>
-        <button disabled={busy || !online}>Verify supervisor</button>
       </form>
       <FeedbackBanner message={feedback.message} tone={feedback.tone} login />
     </Modal>

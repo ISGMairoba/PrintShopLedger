@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import { toLocalInput, fromLocalInput } from './job-deadlines.mjs';
 import { operationEvent } from './operations.mjs';
 import { useBusinessOptions } from './BusinessOptionsContext';
@@ -18,6 +19,7 @@ export default function DueDateDialog({
   onSave: (event: OperationsEvent) => Promise<void>;
   onClose: () => void;
 }) {
+  const formId = useId();
   const [due, setDue] = useState(jobs.length === 1 ? toLocalInput(jobs[0].dueAt ?? '') : '');
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -52,6 +54,11 @@ export default function DueDateDialog({
       title={`Change due date · ${jobs.length} job${jobs.length === 1 ? '' : 's'}`}
       busy={busy}
       onClose={onClose}
+      footer={
+        <DialogActions form={formId} busy={busy} onCancel={onClose}>
+          Save due date
+        </DialogActions>
+      }
     >
       {error && (
         <p role="alert" className="notice">
@@ -60,6 +67,7 @@ export default function DueDateDialog({
       )}
       <p>{jobs.map((j) => j.service + ': ' + j.description).join(' · ')}</p>
       <form
+        id={formId}
         onSubmit={async (e) => {
           e.preventDefault();
           try {
@@ -134,7 +142,6 @@ export default function DueDateDialog({
               onChange={(e) => setReason(e.target.value)}
             />
           </label>
-          <button type="submit">Save due date</button>
         </fieldset>
       </form>
     </Modal>

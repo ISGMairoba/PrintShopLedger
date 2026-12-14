@@ -97,9 +97,10 @@ try {
       await page.locator('body').innerText(),
       /Binding labour[\s\S]*Private[\s\S]*In templates as\s*binding/,
     );
-    await nav('Pricing Templates');
+    await nav('Price & compare');
     assert.equal(await page.getByLabel('Enable pricing templates').count(), 0);
-    assert.match(await page.locator('body').innerText(), /No templates to price with/);
+    await page.getByText('No templates to price with', { exact: false }).waitFor();
+    await nav('Pricing Templates');
     await page.getByRole('tab', { name: 'Costs', exact: true }).click();
     assert.match(
       await page.getByRole('table', { name: 'Costs used in formulas' }).innerText(),
@@ -217,10 +218,10 @@ try {
       1,
       'Not added to the saved templates',
     );
-    // Price & compare: views, comparison and PDFs live on the Pricing Templates page.
-    await nav('Pricing Templates');
+    // Price & compare is a sales page, separate from template maintenance.
+    await nav('Price & compare');
     const c = page.getByRole('region', { name: 'Price and compare' });
-    await c.getByLabel('Quantity', { exact: true }).fill('50');
+    await c.getByRole('textbox', { name: 'Quantity', exact: true }).fill('50');
     await c.getByLabel('Inner paper', { exact: true }).selectOption({ label: 'Paper 80gsm' });
     // 650 × ₦13 + ₦5,000 = ₦13,450 → ₦17,485 → ₦17,500.
     await c.getByText('₦17,500.00').first().waitFor();
@@ -239,6 +240,25 @@ try {
       await c.getByRole('table', { name: 'Compared options' }).innerText(),
       /50[\s\S]*₦17,500\.00[\s\S]*100[\s\S]*₦35,000\.00/,
     );
+    await c.getByText('Choose what to share', { exact: true }).click();
+    const common = c.locator('.compare-share-options').getByRole('combobox');
+    await common.selectOption('above');
+    await c.getByText('See the text', { exact: true }).click();
+    const shareText = c.getByLabel('Comparison text for chat', { exact: true });
+    assert.match(
+      await shareText.inputValue(),
+      /Common to all options[\s\S]*Sheets per book: 25[\s\S]*Option 1/,
+    );
+    assert.equal((await shareText.inputValue()).match(/Sheets per book/g)?.length, 1);
+    await common.selectOption('omit');
+    await c
+      .getByRole('group', { name: 'Columns to share' })
+      .getByLabel('Unit price', { exact: true })
+      .uncheck();
+    assert.doesNotMatch(await shareText.inputValue(), /Sheets per book|Inner paper| each/);
+    assert.match(await shareText.inputValue(), /Quantity: 50 items[\s\S]*₦35,000/);
+    await c.getByText('See the text', { exact: true }).click();
+    await c.getByText('Choose what to share', { exact: true }).click();
     // The comparison downloads as a PDF or a picture (A4, A5 or 80 mm), as receipts do.
     await c.getByLabel('Customer name for the comparison', { exact: true }).fill('Book customer');
     for (const [button, name] of [
@@ -259,8 +279,8 @@ try {
     }
     // The other buttons still work afterwards.
     await c.getByRole('button', { name: 'Use option', exact: true }).last().click();
-    assert.equal(await c.getByLabel('Quantity', { exact: true }).inputValue(), '100');
-    await c.getByLabel('Quantity', { exact: true }).fill('50');
+    assert.equal(await c.getByRole('textbox', { name: 'Quantity', exact: true }).inputValue(), '100');
+    await c.getByRole('textbox', { name: 'Quantity', exact: true }).fill('50');
     await c.getByText('₦17,500.00').first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({
@@ -326,7 +346,7 @@ try {
       'At the time written',
     );
     // Start quotation opens a new quotation with the template line.
-    await nav('Pricing Templates');
+    await nav('Price & compare');
     await page
       .getByRole('region', { name: 'Price and compare' })
       .getByLabel('Quantity', { exact: true })
@@ -470,6 +490,13 @@ try {
       await page
         .getByRole('navigation', { name: 'Main' })
         .getByRole('button', { name: 'Pricing Templates', exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await page
+        .getByRole('navigation', { name: 'Main' })
+        .getByRole('button', { name: 'Price & compare', exact: true })
         .count(),
       0,
     );

@@ -550,7 +550,9 @@ export default function TemplateEditor({
   /** Move to another section and show it from the top. */
   const go = (n: number) => {
     setTab(tabs[n]);
-    requestAnimationFrame(() => actions.current?.closest('dialog')?.scrollTo({ top: 0 }));
+    requestAnimationFrame(() =>
+      actions.current?.closest('dialog')?.querySelector('.modal-body')?.scrollTo({ top: 0 }),
+    );
   };
   const [error, setError] = useState('');
   const costs = ledger.services.filter((s) => !s.archived && s.costing);
@@ -666,6 +668,27 @@ export default function TemplateEditor({
       className="template-editor"
       busy={busy}
       onClose={onClose}
+      footer={
+        <div className="dialog-action-buttons" ref={actions}>
+          {step > 0 && (
+            <button type="button" className="secondary" disabled={busy} onClick={() => go(step - 1)}>
+              Back
+            </button>
+          )}
+          {step < tabs.length - 1 ? (
+            <button type="button" disabled={busy} onClick={() => go(step + 1)}>
+              <Icon name="next" /> Next: {tabs[step + 1]}
+            </button>
+          ) : (
+            <button type="button" disabled={busy || !!problem} onClick={() => void save()}>
+              <Icon name="save" /> {busy ? 'Saving...' : (saveLabel ?? 'Check & save template')}
+            </button>
+          )}
+          <button type="button" className="secondary" disabled={busy} onClick={onClose}>
+            <Icon name="close" /> Cancel
+          </button>
+        </div>
+      }
     >
       <p className="muted">
         Define editable and computed variables and expenses, then preview the price. Costs come from{' '}
@@ -1489,25 +1512,6 @@ export default function TemplateEditor({
           {error}
         </p>
       )}
-      <div className="material-actions" ref={actions}>
-        {step > 0 && (
-          <button type="button" className="secondary" disabled={busy} onClick={() => go(step - 1)}>
-            Back
-          </button>
-        )}
-        {step < tabs.length - 1 ? (
-          <button type="button" disabled={busy} onClick={() => go(step + 1)}>
-            <Icon name="next" /> Next: {tabs[step + 1]}
-          </button>
-        ) : (
-          <button type="button" disabled={busy || !!problem} onClick={() => void save()}>
-            <Icon name="save" /> {busy ? 'Saving...' : (saveLabel ?? 'Check & save template')}
-          </button>
-        )}
-        <button type="button" className="secondary" disabled={busy} onClick={onClose}>
-          <Icon name="close" /> Cancel
-        </button>
-      </div>
       {removing && (
         <Modal
           title={`Remove ${removing.name}?`}

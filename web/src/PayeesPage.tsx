@@ -1,6 +1,7 @@
 import { currency, documentCurrency } from './screen-money';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import Icon from './Icon';
 import { operationEvent } from './operations.mjs';
 import { expensePaid, expenseDay } from './expenses.mjs';
@@ -30,6 +31,7 @@ export default function PayeesPage({
   actor: { id: string; label: string };
   onSave: (event: OperationsEvent | ExpenseEvent) => Promise<void>;
 }) {
+  const payeeFormId = useId();
   const [query, setQuery] = useState(''),
     [archived, setArchived] = useState(false),
     [kind, setKind] = useState<'all' | 'suppliers' | 'lenders'>('all'),
@@ -281,6 +283,11 @@ export default function PayeesPage({
             title={editing === 'new' ? 'Add payee' : 'Edit payee'}
             busy={busy}
             onClose={() => setEditing(null)}
+            footer={
+              <DialogActions form={payeeFormId} busy={busy} onCancel={() => setEditing(null)}>
+                Save payee
+              </DialogActions>
+            }
           >
             {error && (
               <p role="alert" className="notice">
@@ -288,6 +295,7 @@ export default function PayeesPage({
               </p>
             )}
             <form
+              id={payeeFormId}
               onSubmit={async (e) => {
                 e.preventDefault();
                 const f = new FormData(e.currentTarget);
@@ -347,7 +355,6 @@ export default function PayeesPage({
                     </small>
                   </label>
                 )}
-                <button type="submit">Save payee</button>
               </fieldset>
             </form>
           </Modal>

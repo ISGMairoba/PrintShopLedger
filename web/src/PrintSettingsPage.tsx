@@ -1,6 +1,7 @@
 import { useFeedbackMessage, FeedbackBanner } from './Feedback';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
 import { sampleReceipt } from './receipt-sample.mjs';
@@ -37,6 +38,7 @@ export default function PrintSettingsPage({
   /** Business branding, so a receipt-roll test print looks like a real receipt. */
   business?: string | Branding;
 }) {
+  const settingsFormId = useId();
   const [message, setMessage, messageTone] = useFeedbackMessage('success');
   const [settings, setSettings] = useState<PrintSettings>(() => {
     try {
@@ -258,9 +260,14 @@ export default function PrintSettingsPage({
             setDraft(null);
             setMessage('');
           }}
+          footer={
+            <DialogActions form={settingsFormId} busy={busy} onCancel={() => setDraft(null)}>
+              Save settings
+            </DialogActions>
+          }
         >
           <FeedbackBanner message={message} tone={messageTone} />
-          <form onSubmit={save}>
+          <form id={settingsFormId} onSubmit={save}>
             <div className="form-grid">
               <label>
                 Default printer
@@ -514,14 +521,6 @@ export default function PrintSettingsPage({
             >
               Font sample: PrintShopLedger · 0123456789
             </p>
-            <div className="material-actions">
-              <button disabled={busy} type="submit">
-                <Icon name="save" /> Save settings
-              </button>
-              <button className="secondary" disabled={busy} type="button" onClick={() => setDraft(null)}>
-                <Icon name="close" /> Cancel
-              </button>
-            </div>
           </form>
         </Modal>
       )}
