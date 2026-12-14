@@ -45,6 +45,17 @@ test('a business with its own stages keeps them as the saved workflow items foll
   assert.deepEqual(validateOptions({}).workflows, []);
 });
 
+test('shelf items can follow a saved workflow with only the fixed stages', () => {
+  const options = validateOptions({
+    workflows: [{ id: 'shelf-0001', name: 'Shelf items', steps: [] }],
+    defaultShelfWorkflowId: 'shelf-0001',
+  });
+  const steps = itemSteps(options, undefined, 'shelf');
+  assert.deepEqual(stepsWorkflow(steps), { stages: ['Added', 'Completed', 'Collected'], hours: {} });
+  assert.deepEqual(itemSteps(options, undefined, 'service'), [{ name: 'Processing' }]);
+  assert.deepEqual(validProduction({ steps: [] }), { steps: [] });
+});
+
 test('items keep their own copy of steps', () => {
   const o = validateOptions({
     workflows: [{ id: 'logo-0001', name: 'Logo', steps: [{ name: 'Design', minutes: 7200, unit: 'd' }] }],
