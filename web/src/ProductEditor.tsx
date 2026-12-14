@@ -1,9 +1,10 @@
 import { money } from './domain.mjs';
 import { currency } from './screen-money';
 import { baseService } from './branches.mjs';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import VariantTools from './VariantTools';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import PackPricesField, { packDraft, packPricesFrom, type PackDraft } from './PackPricesField';
 import PriceTiersField, { tierDraft, tiersFrom, type TierDraft } from './PriceTiersField';
 import Icon from './Icon';
@@ -35,6 +36,7 @@ export default function ProductEditor({
   onClose: () => void;
 }) {
   const { w } = useWords();
+  const formId = useId();
   const { materialUnits } = useBusinessOptions();
   const products = useMemo(() => editableProducts(ledger), [ledger]);
   const [query, setQuery] = useState('');
@@ -165,7 +167,35 @@ export default function ProductEditor({
   }
   const m = chosen?.material;
   return (
-    <Modal title={w('Edit product')} wide busy={busy} onClose={onClose}>
+    <Modal
+      title={w('Edit product')}
+      wide
+      busy={busy}
+      onClose={onClose}
+      footer={
+        chosen && (
+          <DialogActions
+            form={formId}
+            busy={busy}
+            disabled={!!problem}
+            onCancel={onClose}
+            extra={
+              <button
+                type="submit"
+                form={formId}
+                className="secondary"
+                value="edit-another"
+                disabled={busy || !!problem}
+              >
+                {w('Save and edit another')}
+              </button>
+            }
+          >
+            Save changes
+          </DialogActions>
+        )
+      }
+    >
       {done && (
         <p className="notice" role="status">
           {done}
@@ -300,7 +330,7 @@ export default function ProductEditor({
               </div>
             </form>
           )}
-          <form onSubmit={submit}>
+          <form id={formId} onSubmit={submit}>
             <fieldset disabled={busy}>
               <div className="form-grid">
                 <label>
@@ -443,14 +473,6 @@ export default function ProductEditor({
                   {problem}
                 </p>
               )}
-              <div className="material-actions">
-                <button type="submit" disabled={busy || !!problem}>
-                  <Icon name="save" /> {busy ? 'Saving...' : 'Save changes'}
-                </button>
-                <button type="submit" className="secondary" value="edit-another" disabled={busy || !!problem}>
-                  {w('Save and edit another')}
-                </button>
-              </div>
             </fieldset>
           </form>
         </>
