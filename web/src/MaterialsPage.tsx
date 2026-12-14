@@ -96,6 +96,7 @@ export default function MaterialsPage({
   locations,
 }: Props) {
   const costMethod = useCostMethod();
+  const transferFormId = useId();
   const [moving, setMoving] = useState<Material | null>(null);
   const [asking, setAsking] = useState<Material | null>(null);
   const [moveFrom, setMoveFrom] = useState('');
@@ -671,13 +672,23 @@ export default function MaterialsPage({
         />
       )}
       {moving && locations && (
-        <Modal title={`Transfer ${moving.name}`} busy={busy} onClose={() => setMoving(null)}>
+        <Modal
+          title={`Transfer ${moving.name}`}
+          busy={busy}
+          onClose={() => setMoving(null)}
+          footer={
+            <DialogActions form={transferFormId} busy={busy} onCancel={() => setMoving(null)}>
+              Transfer
+            </DialogActions>
+          }
+        >
           {error && (
             <p role="alert" className="notice">
               {error}
             </p>
           )}
           <form
+            id={transferFormId}
             onSubmit={async (e) => {
               e.preventDefault();
               const qty = Number(moveQty);
@@ -755,12 +766,6 @@ export default function MaterialsPage({
                 Moves the stock now: {locationName(moveFrom)} goes down and {locationName(moveTo)} goes up.
                 Both are recorded in Stock History.
               </p>
-              <div className="material-actions">
-                <button type="button" className="secondary" onClick={() => setMoving(null)}>
-                  Cancel
-                </button>
-                <button type="submit">Transfer</button>
-              </div>
             </fieldset>
           </form>
         </Modal>
