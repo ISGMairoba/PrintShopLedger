@@ -1,7 +1,7 @@
 import { currency } from './screen-money';
-import Icon from './Icon';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import { useWords } from './Words';
 import { useFeedbackMessage } from './Feedback';
 import { jobWorkflow } from './business-options.mjs';
@@ -33,6 +33,7 @@ export default function BatchJobProgressDialog({
     usages: Record<string, { line: string; materialId: string; quantity: number }[]>,
   ) => Promise<void>;
 }) {
+  const formId = useId();
   const { w, stage } = useWords();
   const stages = [
     ...new Set(
@@ -55,7 +56,22 @@ export default function BatchJobProgressDialog({
   const [drafts, setDrafts] = useState<Record<string, CheckDraft>>({});
   const draftFor = (job: Job) => drafts[job.id] ?? checkDraftFor(ledger, job);
   return (
-    <Modal title={w('Update selected jobs')} wide busy={busy} onClose={onClose}>
+    <Modal
+      title={w('Update selected jobs')}
+      wide
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <DialogActions
+          form={formId}
+          busy={busy}
+          disabled={!eligible.length || (collect.unpaid > 0 && !unpaidConfirmed)}
+          onCancel={onClose}
+        >
+          Apply to {eligible.length} {w(eligible.length === 1 ? 'job' : 'jobs')}
+        </DialogActions>
+      }
+    >
       <p>
         {eligible.length} will update · {plan.length - eligible.length} will be skipped.
       </p>
@@ -68,6 +84,7 @@ export default function BatchJobProgressDialog({
         </p>
       )}
       <form
+        id={formId}
         onSubmit={async (event) => {
           event.preventDefault();
           if (busy || !eligible.length) return;
@@ -145,9 +162,6 @@ export default function BatchJobProgressDialog({
         ) : (
           <p className="muted">Mark as Complete leaves collection as a separate action.</p>
         )}
-        <button disabled={busy || !eligible.length || (collect.unpaid > 0 && !unpaidConfirmed)}>
-          <Icon name="complete" /> Apply to {eligible.length} {w(eligible.length === 1 ? 'job' : 'jobs')}
-        </button>
       </form>
     </Modal>
   );
