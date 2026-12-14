@@ -19,7 +19,15 @@ export type ReceiptMedia = {
   fontScale: number;
 };
 export type ReceiptPdfSize = 'a4' | 'roll' | ReceiptMedia;
-type Model = ReturnType<typeof receiptModel> & { showAmount?: boolean };
+type Model = ReturnType<typeof receiptModel> & {
+  showAmount?: boolean;
+  common?: { label: string; value: string }[];
+};
+
+const commonParagraph = (m: Model) =>
+  m.common?.length
+    ? `Common to all options: ${m.common.map(({ label, value }) => `${label}: ${value}`).join(' · ')}`
+    : '';
 type Colour = [number, number, number];
 type Style = 'normal' | 'bold' | 'italic';
 const BLACK: Colour = [0, 0, 0];
@@ -179,6 +187,19 @@ function drawPage(doc: jsPDF, m: Model, media: ReceiptMedia, watermark: string, 
     doc.setLineWidth(0.2);
     text(n, L + 4 * k, 9.5, 'bold');
     y += 10 * k;
+  }
+  const common = commonParagraph(m);
+  if (common) {
+    const size = 9.5;
+    doc.setFont(PDF_FONT, 'normal');
+    doc.setFontSize(size * k);
+    const lines = doc.splitTextToSize(pdfText(common), U) as string[];
+    for (const line of lines) {
+      page(size * k * 0.42);
+      y += text(line, L, size);
+    }
+    y += 3 * k;
+    page(8 * k);
   }
   // Details, two columns
   const half = U / 2,
@@ -424,6 +445,8 @@ function drawRoll(doc: jsPDF, m: Model, media: ReceiptMedia, credit: string) {
   for (const n of m.notices) {
     y += text(n, C, 7.5, 'bold', 'center') + 1 * k;
   }
+  const common = commonParagraph(m);
+  if (common) y += text(common, L, 7.5) + 2 * k;
   for (const [label, value] of m.meta as [string, string][]) pair(label, value);
   y += 0.5 * k;
   rule();

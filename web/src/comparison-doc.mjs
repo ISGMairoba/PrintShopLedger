@@ -41,6 +41,13 @@ export function comparisonColumns(template) {
   ];
 }
 
+/** A nonempty spec shared by every priced option. Selling prices always stay per option. */
+export function commonComparisonValue(column, rows) {
+  if (rows.length < 2 || column.id === 'total' || column.id === 'unit') return '';
+  const first = column.value(rows[0]);
+  return first && rows.every((row) => column.value(row) === first) ? first : '';
+}
+
 /** Partition selected specs by their values across the priced options. Prices always stay per option. */
 export function comparisonLayout(template, rows, details = {}) {
   const columns = comparisonColumns(template).filter(
@@ -49,15 +56,12 @@ export function comparisonLayout(template, rows, details = {}) {
   const common = [];
   const varying = [];
   for (const column of columns) {
-    const first = rows.length ? column.value(rows[0]) : '';
-    const sameSpec =
-      rows.length > 1 &&
-      column.id !== 'total' &&
-      column.id !== 'unit' &&
-      first &&
-      rows.every((row) => column.value(row) === first);
-    if (sameSpec && (details.commonMode === 'above' || details.commonMode === 'omit')) {
-      if (details.commonMode === 'above') common.push({ label: column.label, value: first });
+    const value =
+      details.commonMode === 'above' || details.commonMode === 'omit'
+        ? commonComparisonValue(column, rows)
+        : '';
+    if (value) {
+      if (details.commonMode === 'above') common.push({ label: column.label, value });
     } else varying.push(column);
   }
   return { common, varying };
@@ -143,12 +147,7 @@ export function comparisonModel(template, rows, business, details = {}) {
     method: '',
     meta,
     show: { paidNow: false, balance: false, paidBefore: false },
-    notices: [
-      `${rows.length} options for ${template.name}. Choose one: prices are not added together.`,
-      ...(common.length
-        ? ['Common to all options', common.map(({ label, value }) => `${label}: ${value}`).join(' · ')]
-        : []),
-    ],
+    notices: [`${rows.length} options for ${template.name}. Choose one: prices are not added together.`],
     common,
     showAmount: showTotal,
     items,
