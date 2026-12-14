@@ -283,7 +283,7 @@ try {
       ['PDF (A4)', 'Books-options.pdf'],
       ['PDF (A5)', 'Books-options-A5.pdf'],
       ['PDF (80mm)', 'Books-options-80mm.pdf'],
-      ['Picture (A4)', 'Books-options-A4.png'],
+      ['Picture (A4)', 'Books-options.png'],
       ['Picture (80mm)', 'Books-options-80mm.png'],
     ]) {
       await c.getByRole('button', { name: 'Download', exact: true }).click();
