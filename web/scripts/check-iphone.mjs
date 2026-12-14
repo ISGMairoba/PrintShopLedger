@@ -95,6 +95,12 @@ try {
     await page.getByRole('button', { name, exact: true }).click();
   }
   await page.goto('http://127.0.0.1:4173');
+  const touchPolicy = await page.evaluate(() => ({
+    gestureBlocked: !document.dispatchEvent(new Event('gesturestart', { cancelable: true })),
+    rootAction: getComputedStyle(document.documentElement).touchAction,
+  }));
+  assert.equal(touchPolicy.gestureBlocked, true);
+  assert.equal(touchPolicy.rootAction, 'pan-x pan-y');
   await fits('Business login');
   await page.getByRole('button', { name: 'Explore demo' }).click();
   await fits('Empty jobs');

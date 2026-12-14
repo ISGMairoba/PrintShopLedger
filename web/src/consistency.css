@@ -1091,7 +1091,7 @@ textarea {
   box-sizing: border-box;
 }
 button {
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 button:focus-visible,
 input:focus-visible,
@@ -1538,11 +1538,11 @@ button[aria-busy="true"] {
 label.checkbox,
 .material-checkbox > span {
   min-height: var(--control-h);
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 input[type="checkbox"],
 input[type="radio"] {
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 
 /* Review fixes (phones and desktop). */
@@ -1896,20 +1896,42 @@ label small > .field-error {
 
 /* Pricing template editor: the section tabs stay at the top of the dialog while a long list of
    variables or expenses scrolls under them. */
-.modal-body > .template-editor-bar {
+.template-editor > .modal-body > .template-editor-bar {
   position: sticky;
-  top: -24px;
+  top: calc(-1 * var(--modal-body-padding));
   z-index: 3;
-  margin: 0 -24px 16px;
-  padding: 10px 24px;
+  margin: 0 calc(-1 * var(--modal-body-padding)) 16px;
+  padding: 10px var(--modal-body-padding);
   background: var(--surface);
   border-bottom: 1px solid var(--line, rgba(0, 0, 0, 0.08));
 }
+.template-editor > .modal-body {
+  overflow-x: hidden;
+}
+.template-option-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 8px;
+}
+.template-option-row + .template-option-row {
+  border-top: 1px solid var(--line);
+}
+.template-option-row > label {
+  row-gap: var(--gap-field);
+}
 @media (max-width: 740px), (max-width: 1024px) and (pointer: coarse) {
-  .modal-body > .template-editor-bar {
-    top: -18px;
-    margin-inline: -18px;
-    padding-inline: 18px;
+  .template-editor[open],
+  .template-editor > .modal-body {
+    overscroll-behavior: none;
+  }
+  .template-editor > .modal-body {
+    touch-action: pan-y;
+  }
+  .template-option-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -2684,7 +2706,8 @@ label.checkbox,
   gap: 12px;
 }
 .modal-body {
-  padding: 20px;
+  --modal-body-padding: 20px;
+  padding: var(--modal-body-padding);
 }
 .modal-body > :first-child,
 .modal-body > form > :first-child,
@@ -2720,7 +2743,7 @@ label.checkbox,
     padding: 10px 12px 10px 16px;
   }
   .modal-body {
-    padding: 16px;
+    --modal-body-padding: 16px;
   }
   .modal-footer {
     padding: 10px 16px;
