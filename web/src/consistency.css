@@ -215,17 +215,26 @@ label small,
 }
 .more-menu-panel {
   position: absolute;
-  right: 0;
+  right: var(--menu-right, 0);
+  left: var(--menu-left, auto);
   top: calc(100% + 6px);
   z-index: 30;
   display: grid;
   gap: 4px;
-  min-width: 220px;
+  width: max-content;
+  min-width: min(var(--menu-preferred-width, 220px), var(--menu-max-width, 100vw));
+  max-width: var(--menu-max-width, calc(100vw - 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md, 10px);
   background: var(--surface);
   box-shadow: 0 12px 32px #0002;
+}
+.more-menu-panel[data-opens-up] {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 .more-menu-panel > button,
 .more-menu-panel > * > button {
@@ -266,9 +275,9 @@ label small,
     width: 100%;
   }
   .more-menu-panel {
-    left: 0;
+    left: var(--menu-left, 0);
     right: auto;
-    min-width: min(280px, calc(100vw - 48px));
+    --menu-preferred-width: 280px;
   }
 }
 .toolbar.history-pagination {
@@ -450,6 +459,13 @@ p.empty {
 }
 .more-menu-panel button {
   min-height: 40px;
+  min-width: 0;
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.more-menu-panel button .app-icon {
+  flex-shrink: 0;
 }
 
 @media (max-width: 740px), (max-width: 1024px) and (pointer: coarse) {
@@ -580,6 +596,9 @@ button:not(
 }
 .listed-combobox-list {
   z-index: 40;
+  top: calc(100% + 6px);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
 }
 
 /* Pack prices: pack size and price side by side, with a remove button. */
@@ -1204,9 +1223,6 @@ button[aria-busy="true"] {
 .toolbar-actions > button {
   min-height: var(--control-h);
 }
-.more-menu-panel {
-  max-width: calc(100vw - 40px);
-}
 
 /* One scrolling body, with title and explicit action footer kept in view. */
 .modal[open] {
@@ -1744,13 +1760,14 @@ label small > .field-error {
 }
 
 /* Keep document controls apart from the quotation lifecycle actions. */
-.quotation-preview .modal-body > .receipt-actions,
-.quotation-preview .modal-body > .material-actions {
-  margin-top: 16px;
+.quotation-preview .modal-body > :is(.receipt-actions, .material-actions) {
+  margin-top: var(--gap-section, 16px);
   gap: 8px;
 }
-.quotation-preview .modal-body > .receipt-choices {
-  margin-top: 12px;
+.receipt-actions + .receipt-choices,
+.receipt-choices + .material-actions,
+.receipt-actions + .material-actions {
+  margin-top: var(--gap-field, 12px);
 }
 
 /* ---- Quotation preview: the item takes the width, quantity and amount fit their values ---- */
@@ -1763,6 +1780,21 @@ label small > .field-error {
 }
 .quotation-items td:first-child .template-breakdown {
   max-width: none;
+}
+@media (max-width: 740px), (max-width: 1024px) and (pointer: coarse) {
+  .quotation-preview .quotation-items :is(th, td) {
+    padding-inline: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .quotation-preview .quotation-items .numeric {
+    width: auto;
+    text-align: right;
+  }
+  .quotation-preview .receipt-choices > button {
+    max-width: 100%;
+    white-space: normal;
+  }
 }
 /* The sort button beside "Sort by" is a compact arrow. */
 .toolbar > button.sort-direction {
