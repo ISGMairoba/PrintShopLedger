@@ -1098,6 +1098,21 @@ nav button {
   }
 }
 
+/* Safari zooms on focus when a component overrides the normal 16px control size. */
+@supports (-webkit-touch-callout: none) {
+  @media (pointer: coarse) {
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+    select,
+    textarea {
+      font-size: max(16px, 1rem) !important;
+    }
+
+    html {
+      overflow-x: clip;
+    }
+  }
+}
+
 /* iOS controls must stay within their flex/grid track; 16px avoids Safari's focus zoom. */
 @media (max-width: 740px), (max-width: 1024px) and (pointer: coarse) {
   input,
