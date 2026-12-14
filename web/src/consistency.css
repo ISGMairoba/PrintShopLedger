@@ -5365,3 +5365,8 @@ body:has(.pos-screen) .phone-bar {
   margin-bottom: 8px;
   cursor: pointer;
 }
+
+.template-compare .compare-column-common {
+  color: var(--muted);
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+}

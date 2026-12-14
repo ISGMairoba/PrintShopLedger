@@ -150,6 +150,7 @@ test('sharing can lift or omit common details and exclude individual columns and
   const details = { columns, groupBy: 'sheets_per_book', commonMode: 'above' };
   const model = comparisonModel(template, rows, 'Shop', details);
   assert.deepEqual(model.common, [{ label: 'Sheets per book', value: '25 sheets' }]);
+  assert.equal(model.notices.length, 1, 'Common specs are paragraph content, separate from notices');
   assert.deepEqual(model.items[0].meta, ['Number of books: 50 books']);
   assert.equal(model.items[0].heading, undefined);
   assert.equal(model.items[0].amount, '₦27,500.00');

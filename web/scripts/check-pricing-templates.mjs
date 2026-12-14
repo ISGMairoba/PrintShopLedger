@@ -235,6 +235,7 @@ try {
       /Paper required[\s\S]*650 sheet[\s\S]*Stock taken at checkout[\s\S]*Paper 80gsm[\s\S]*650 sheet/i,
     );
     await c.getByLabel('Quantities', { exact: true }).fill('50, 100');
+    await c.getByLabel('Add an option set', { exact: true }).selectOption({ label: 'Sheets per book' });
     await c.getByRole('button', { name: 'Compare prices', exact: true }).click();
     assert.match(
       await c.getByRole('table', { name: 'Compared options' }).innerText(),
@@ -243,6 +244,21 @@ try {
     await c.getByText('Choose what to share', { exact: true }).click();
     const common = c.locator('.compare-share-options').getByRole('combobox');
     await common.selectOption('above');
+    const sharedColumns = c.getByRole('group', { name: 'Columns to share' });
+    await sharedColumns
+      .locator('label.compare-column-common')
+      .filter({ hasText: 'Sheets per book' })
+      .waitFor();
+    assert.equal(
+      await sharedColumns.locator('label.compare-column-common').filter({ hasText: 'Quantity' }).count(),
+      0,
+    );
+    const compared = c.getByRole('table', { name: 'Compared options' });
+    await compared.locator('th.compare-column-common').filter({ hasText: 'Sheets per book' }).waitFor();
+    assert.equal(await compared.locator('td.compare-column-common').count(), 2);
+    const commonColumn = sharedColumns.getByLabel('Sheets per book', { exact: true });
+    await commonColumn.uncheck();
+    await commonColumn.check();
     await c.getByText('See the text', { exact: true }).click();
     const shareText = c.getByLabel('Comparison text for chat', { exact: true });
     assert.match(
@@ -251,12 +267,14 @@ try {
     );
     assert.equal((await shareText.inputValue()).match(/Sheets per book/g)?.length, 1);
     await common.selectOption('omit');
+    assert.equal(await sharedColumns.locator('label.compare-column-common').count(), 0);
     await c
       .getByRole('group', { name: 'Columns to share' })
       .getByLabel('Unit price', { exact: true })
       .uncheck();
     assert.doesNotMatch(await shareText.inputValue(), /Sheets per book|Inner paper| each/);
     assert.match(await shareText.inputValue(), /Quantity: 50 items[\s\S]*₦35,000/);
+    await common.selectOption('above');
     await c.getByText('See the text', { exact: true }).click();
     await c.getByText('Choose what to share', { exact: true }).click();
     // The comparison downloads as a PDF or a picture (A4, A5 or 80 mm), as receipts do.
@@ -265,6 +283,7 @@ try {
       ['PDF (A4)', 'Books-options.pdf'],
       ['PDF (A5)', 'Books-options-A5.pdf'],
       ['PDF (80mm)', 'Books-options-80mm.pdf'],
+      ['Picture (A4)', 'Books-options.png'],
       ['Picture (80mm)', 'Books-options-80mm.png'],
     ]) {
       await c.getByRole('button', { name: 'Download', exact: true }).click();

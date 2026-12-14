@@ -2,7 +2,12 @@ import { MASK, amountsHidden, currency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import SearchSelect from './SearchSelect';
 import { Fragment, createContext, useContext, useState, type ReactNode } from 'react';
-import { comparisonColumns, comparisonLayout, comparisonText } from './comparison-doc.mjs';
+import {
+  commonComparisonValue,
+  comparisonColumns,
+  comparisonLayout,
+  comparisonText,
+} from './comparison-doc.mjs';
 import DocumentActions from './DocumentActions';
 import type { Branding } from './useBusinessBranding';
 import {
@@ -849,6 +854,12 @@ export function CompareOptions({
     ...docGroup,
   });
   const layout = hasErrors ? null : comparisonLayout(template, ordered(), details());
+  const commonColumns = new Set(
+    commonMode === 'above' && !hasErrors
+      ? columns.filter((column) => commonComparisonValue(column, rows)).map((column) => column.id)
+      : [],
+  );
+  const commonClass = (id: string) => (commonColumns.has(id) ? 'compare-column-common' : undefined);
   const hasSharedContent = !!layout && (layout.common.length > 0 || layout.varying.length > 0);
   /** The options as chat text, matching the PDF. */
   const chatText = () => comparisonText(template, ordered(), doc.business, details());
@@ -1019,7 +1030,12 @@ export function CompareOptions({
               <fieldset className="template-option-set">
                 <legend>Columns to share</legend>
                 {columns.map((column) => (
-                  <label className="check-label" key={column.id}>
+                  <label
+                    className={
+                      commonColumns.has(column.id) ? 'check-label compare-column-common' : 'check-label'
+                    }
+                    key={column.id}
+                  >
                     <input
                       type="checkbox"
                       checked={!hiddenColumns.includes(column.id)}
@@ -1088,7 +1104,9 @@ export function CompareOptions({
               <thead>
                 <tr>
                   {varied.map((v) => (
-                    <th key={v.key}>{v.label}</th>
+                    <th key={v.key} className={commonClass(`input:${v.key}`)}>
+                      {v.label}
+                    </th>
                   ))}
                   <th className="numeric">Total price</th>
                   <th className="numeric">Unit price</th>
@@ -1113,7 +1131,9 @@ export function CompareOptions({
                     {g.rows.map((r) => (
                       <tr key={JSON.stringify(r.inputs)}>
                         {varied.map((v) => (
-                          <td key={v.key}>{valueLabel(v, r.inputs[v.key])}</td>
+                          <td key={v.key} className={commonClass(`input:${v.key}`)}>
+                            {valueLabel(v, r.inputs[v.key])}
+                          </td>
                         ))}
                         <td className="numeric">
                           {r.error ? <span className="danger-text">{r.error}</span> : currency(r.amount!)}
