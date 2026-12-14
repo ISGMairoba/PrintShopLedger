@@ -346,7 +346,6 @@ export default function MySalesPage({
         <Modal
           title="Close drawer"
           wide
-         
           busy={busy}
           onClose={() => setClosing(null)}
           footer={
