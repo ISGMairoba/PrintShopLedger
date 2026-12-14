@@ -1,9 +1,10 @@
 import { useFeedbackMessage, FeedbackBanner } from './Feedback';
 import ResponsiveTable from './ResponsiveTable';
 import { auditCells, auditHeaders } from './AuditColumns';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { supabase } from './cloud';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import Icon from './Icon';
 import ToolbarActions, { MenuToggle } from './ToolbarActions';
 import { SortHeader, useTableSort } from './TableSort';
@@ -70,6 +71,8 @@ export default function UsersPage({
         ? 'Every branch'
         : user.branches.map((id) => branchNames?.[id] ?? 'Closed branch').join(', ');
   const { w } = useWords();
+  const userFormId = useId();
+  const passwordFormId = useId();
   const [users, setUsers] = useState<Staff[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -560,13 +563,18 @@ export default function UsersPage({
           title={editor === 'new' ? 'Add user' : 'Edit user'}
           busy={busy}
           onClose={() => setEditor(null)}
+          footer={
+            <DialogActions form={userFormId} busy={busy} disabled={!online} onCancel={() => setEditor(null)}>
+              Save user
+            </DialogActions>
+          }
         >
           {formError && (
             <div className="notice" role="alert">
               {formError}
             </div>
           )}
-          <form className="form-grid" onSubmit={save}>
+          <form id={userFormId} className="form-grid" onSubmit={save}>
             <label>
               Name
               <input
@@ -623,14 +631,6 @@ export default function UsersPage({
               Staff sign in with their username and password after the business is signed in. Passwords are
               stored as hashes by the authentication service.
             </p>
-            <div className="material-actions">
-              <button disabled={busy || !online}>
-                <Icon name="save" /> {busy ? 'Saving…' : 'Save user'}
-              </button>
-              <button type="button" className="secondary" disabled={busy} onClick={() => setEditor(null)}>
-                <Icon name="close" /> Cancel
-              </button>
-            </div>
           </form>
         </Modal>
       )}
@@ -724,13 +724,23 @@ export default function UsersPage({
           title={`Reset password: ${passwordReset.name}`}
           busy={busy}
           onClose={() => setPasswordReset(null)}
+          footer={
+            <DialogActions
+              form={passwordFormId}
+              busy={busy}
+              disabled={!online}
+              onCancel={() => setPasswordReset(null)}
+            >
+              Reset password
+            </DialogActions>
+          }
         >
           {formError && (
             <div className="notice" role="alert">
               {formError}
             </div>
           )}
-          <form onSubmit={resetPassword}>
+          <form id={passwordFormId} onSubmit={resetPassword}>
             <label>
               New password
               <input
@@ -762,19 +772,6 @@ export default function UsersPage({
             <p className="muted">
               The new password replaces the previous password. The password is hashed before storage.
             </p>
-            <div className="material-actions">
-              <button disabled={busy || !online}>
-                <Icon name="sync" /> {busy ? 'Resetting…' : 'Reset password'}
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => setPasswordReset(null)}
-              >
-                <Icon name="close" /> Cancel
-              </button>
-            </div>
           </form>
         </Modal>
       )}
