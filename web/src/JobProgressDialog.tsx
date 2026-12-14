@@ -1,8 +1,8 @@
-import Icon from './Icon';
 import { useFeedbackMessage } from './Feedback';
 import { jobWorkflow } from './business-options.mjs';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import type { Job, Ledger } from './types';
 import MaterialCheckFields, { checkDraftFor, checkUsagesFrom, type CheckDraft } from './MaterialCheckFields';
 import { materialConfirmDue } from './material-choice.mjs';
@@ -39,6 +39,7 @@ export default function JobProgressDialog({
     work?: Record<string, any> | null,
   ) => Promise<void>;
 }) {
+  const formId = useId();
   const { w, stage } = useWords();
   const stageName = stage;
   const jobStatuses = jobWorkflow(job);
@@ -73,6 +74,11 @@ export default function JobProgressDialog({
       title={mode === 'set' ? w('Set job stage') : w(`Move job to ${stage(target)}?`)}
       busy={busy}
       onClose={onClose}
+      footer={
+        <DialogActions form={formId} busy={busy} disabled={!path.length} onCancel={onClose}>
+          {mode === 'next' ? 'Confirm next action' : mode === 'complete' ? 'Mark as Complete' : 'Set action'}
+        </DialogActions>
+      }
     >
       <strong>{job.service}</strong>
       <p>{job.description}</p>
@@ -83,6 +89,7 @@ export default function JobProgressDialog({
         </p>
       )}
       <form
+        id={formId}
         onSubmit={async (e) => {
           e.preventDefault();
           if (busy) return;
@@ -187,10 +194,6 @@ export default function JobProgressDialog({
             ? 'This action also records collection.'
             : w('Completion does not mark the job as collected.')}
         </p>
-        <button disabled={busy || !path.length}>
-          <Icon name="complete" />{' '}
-          {mode === 'next' ? 'Confirm next action' : mode === 'complete' ? 'Mark as Complete' : 'Set action'}
-        </button>
       </form>
     </Modal>
   );
