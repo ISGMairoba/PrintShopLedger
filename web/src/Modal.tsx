@@ -9,6 +9,7 @@ type Props = {
   wide?: boolean;
   className?: string;
   closeLabel?: string;
+  toolbar?: ReactNode;
   /** Actions may target a form inside the body with the native `form` attribute. */
   footer?: ReactNode;
 };
@@ -89,6 +90,7 @@ export default function Modal({
   wide = false,
   className = '',
   closeLabel = 'Close',
+  toolbar,
   footer,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -192,6 +194,7 @@ export default function Modal({
           <Icon name="close" />
         </button>
       </div>
+      {toolbar}
       <div className="modal-body">{children}</div>
       {footer && <div className="modal-footer">{footer}</div>}
     </dialog>,

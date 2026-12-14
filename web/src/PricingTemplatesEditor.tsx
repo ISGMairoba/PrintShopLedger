@@ -668,6 +668,53 @@ export default function TemplateEditor({
       className="template-editor"
       busy={busy}
       onClose={onClose}
+      toolbar={
+        <div className="template-editor-bar">
+          <div className="settings-tabs template-editor-tabs" role="tablist" aria-label="Template sections">
+            {tabs.map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                aria-selected={tab === name}
+                className={tab === name ? 'active' : 'secondary'}
+                onClick={() => setTab(name)}
+              >
+                {name}
+                {name === 'Computed variables'
+                  ? ` (${d.computed.length})`
+                  : name === 'Expenses'
+                    ? ` (${d.expenses.length})`
+                    : ''}
+              </button>
+            ))}
+          </div>
+          <div className="template-history" role="group" aria-label="Undo and redo">
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || !canUndo}
+              onClick={undo}
+              aria-label="Undo"
+              title="Undo (Ctrl+Z)"
+            >
+              <Icon name="undo" />
+              <span>Undo</span>
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || !canRedo}
+              onClick={redo}
+              aria-label="Redo"
+              title="Redo (Ctrl+Y)"
+            >
+              <Icon name="redo" />
+              <span>Redo</span>
+            </button>
+          </div>
+        </div>
+      }
       footer={
         <div className="dialog-action-buttons" ref={actions}>
           {step > 0 && (
@@ -694,51 +741,6 @@ export default function TemplateEditor({
         Define editable and computed variables and expenses, then preview the price. Costs come from{' '}
         {w('services')} with a template cost.
       </p>
-      <div className="template-editor-bar">
-        <div className="settings-tabs template-editor-tabs" role="tablist" aria-label="Template sections">
-          {tabs.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={tab === name}
-              className={tab === name ? 'active' : 'secondary'}
-              onClick={() => setTab(name)}
-            >
-              {name}
-              {name === 'Computed variables'
-                ? ` (${d.computed.length})`
-                : name === 'Expenses'
-                  ? ` (${d.expenses.length})`
-                  : ''}
-            </button>
-          ))}
-        </div>
-        <div className="template-history" role="group" aria-label="Undo and redo">
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || !canUndo}
-            onClick={undo}
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
-          >
-            <Icon name="undo" />
-            <span>Undo</span>
-          </button>
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || !canRedo}
-            onClick={redo}
-            aria-label="Redo"
-            title="Redo (Ctrl+Y)"
-          >
-            <Icon name="redo" />
-            <span>Redo</span>
-          </button>
-        </div>
-      </div>
       <fieldset disabled={busy}>
         {tab === 'Details & variables' && (
           <>
@@ -792,7 +794,7 @@ export default function TemplateEditor({
                   })()
                 : '';
               return (
-                <div className="template-section" key={i}>
+                <div className="template-section template-editable-variable" key={i}>
                   <div className="form-grid">
                     <label>
                       Label
@@ -1051,7 +1053,7 @@ export default function TemplateEditor({
                         })}
                     </div>
                   )}
-                  <div className="material-actions">
+                  <div className="material-actions template-variable-flags">
                     {v.kind === 'number' && (
                       <label className="check-label">
                         <input
