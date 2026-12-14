@@ -930,7 +930,7 @@ export default function TemplateEditor({
                         The number is used in formulas; the label is shown to staff and on quotes.
                       </p>
                       {v.options!.map((o, j) => (
-                        <div className="form-grid" key={j}>
+                        <div className="template-option-row" key={j}>
                           <label>
                             Value
                             <input

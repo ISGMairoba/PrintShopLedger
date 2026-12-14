@@ -114,6 +114,31 @@ try {
     await add('Add editable variable');
     let section = d0.locator('.template-section').nth(1);
     await section.getByLabel('Label', { exact: true }).fill('Sheets per book');
+    if (mobile) {
+      const type = section.getByLabel('Variable type', { exact: true });
+      await type.selectOption('options');
+      const option = section.locator('.template-option-row').first();
+      await option.getByLabel('Value', { exact: true }).waitFor();
+      const body = d0.locator('.modal-body');
+      const positions = () =>
+        option.evaluate((row) =>
+          Array.from(row.children, (control) => {
+            const b = control.getBoundingClientRect();
+            return { top: Math.round(b.top - row.getBoundingClientRect().top), height: Math.round(b.height) };
+          }),
+        );
+      const before = await positions();
+      assert.ok(before[1].top >= before[0].top + before[0].height + 10);
+      assert.ok(before[2].top >= before[1].top + before[1].height + 10);
+      assert.equal(await body.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
+      await body.evaluate((el) => {
+        el.scrollLeft = 20;
+      });
+      assert.equal(await body.evaluate((el) => el.scrollLeft), 0);
+      await option.getByLabel('Label', { exact: true }).focus();
+      assert.deepEqual(await positions(), before);
+      await type.selectOption('number');
+    }
     await section.getByLabel('Default value', { exact: true }).fill('25');
     await section.getByLabel('Minimum', { exact: true }).fill('1');
     await section.getByLabel('Maximum', { exact: true }).fill('500');
