@@ -5386,12 +5386,21 @@ body:has(.pos-screen) .phone-bar {
   font-size: 13px;
 }
 
-/* Keep the fixed header and footer inside the viewport that remains above a touch keyboard. */
+/* Fit the dialog above the touch keyboard and give form fields the freed footer space. */
 @media (any-pointer: coarse) {
   .modal[open][data-keyboard-open]:not(.sidebar-drawer) {
     inset-block: var(--keyboard-dialog-top) auto;
     margin-block: 0;
     max-height: var(--keyboard-dialog-height);
+  }
+  .modal[data-keyboard-open] > .modal-header {
+    padding-block: 4px;
+  }
+  .modal[data-keyboard-open] > .modal-header h2 {
+    font-size: 16px;
+  }
+  .modal[data-keyboard-open] > .modal-footer {
+    display: none;
   }
 }
 
