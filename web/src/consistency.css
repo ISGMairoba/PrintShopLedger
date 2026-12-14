@@ -1743,6 +1743,16 @@ label small > .field-error {
   overscroll-behavior: contain;
 }
 
+/* Keep document controls apart from the quotation lifecycle actions. */
+.quotation-preview .modal-body > .receipt-actions,
+.quotation-preview .modal-body > .material-actions {
+  margin-top: 16px;
+  gap: 8px;
+}
+.quotation-preview .modal-body > .receipt-choices {
+  margin-top: 12px;
+}
+
 /* ---- Quotation preview: the item takes the width, quantity and amount fit their values ---- */
 .quotation-items {
   table-layout: auto !important;
@@ -3332,6 +3342,11 @@ label.checkbox input[type="checkbox"],
   /* Phones: search across the top, then dates and Filter side by side. */
   .job-list-toolbar > input:not([type="checkbox"]) {
     flex: 1 1 100%;
+  }
+  .job-list-toolbar:has(> .date-filter-button) > .toolbar-actions {
+    width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
   }
   .job-list-toolbar > .date-filter-button,
   .job-list-toolbar > .job-filter-button {
