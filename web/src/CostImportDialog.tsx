@@ -62,7 +62,22 @@ export default function CostImportDialog({
     }
   }
   return (
-    <Modal title="Import saved costs" wide busy={busy} onClose={onClose}>
+    <Modal
+      title="Import saved costs"
+      wide
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <div className="dialog-action-buttons">
+          <button type="button" disabled={busy || !canSave || !!review.error} onClick={() => void confirm()}>
+            <Icon name="import" /> {busy ? 'Importing…' : 'Save imported costs'}
+          </button>
+          <button type="button" className="secondary" disabled={busy} onClick={onClose}>
+            <Icon name="close" /> Cancel
+          </button>
+        </div>
+      }
+    >
       <p>
         Create {added} private costs and keep {kept} existing costs. Existing amounts are never overwritten.
         These costs calculate prices only; they do not create stock items or change stock balances.
@@ -118,14 +133,6 @@ export default function CostImportDialog({
           {review.error || error}
         </p>
       )}
-      <div className="material-actions">
-        <button type="button" disabled={busy || !canSave || !!review.error} onClick={() => void confirm()}>
-          <Icon name="import" /> {busy ? 'Importing…' : 'Save imported costs'}
-        </button>
-        <button type="button" className="secondary" disabled={busy} onClick={onClose}>
-          <Icon name="close" /> Cancel
-        </button>
-      </div>
     </Modal>
   );
 }
