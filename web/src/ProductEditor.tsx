@@ -447,12 +447,7 @@ export default function ProductEditor({
                 <button type="submit" disabled={busy || !!problem}>
                   <Icon name="save" /> {busy ? 'Saving...' : 'Save changes'}
                 </button>
-                <button
-                  type="submit"
-                  className="secondary"
-                  value="edit-another"
-                  disabled={busy || !!problem}
-                >
+                <button type="submit" className="secondary" value="edit-another" disabled={busy || !!problem}>
                   {w('Save and edit another')}
                 </button>
               </div>
