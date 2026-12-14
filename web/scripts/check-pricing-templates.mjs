@@ -143,6 +143,24 @@ try {
     await section.getByLabel('Minimum', { exact: true }).fill('1');
     await section.getByLabel('Maximum', { exact: true }).fill('500');
     await section.getByLabel('Whole numbers only', { exact: true }).check();
+    if (mobile) {
+      const body = d0.locator('.modal-body');
+      const toolbar = d0.getByRole('tablist', { name: 'Template sections' });
+      const top = (await toolbar.boundingBox()).y;
+      const spaceAboveFlags = () =>
+        section.locator('.template-variable-flags').evaluate((flags) => {
+          const maximum = flags.parentElement.querySelector('.form-grid > label:last-child input');
+          return flags.getBoundingClientRect().top - maximum.getBoundingClientRect().bottom;
+        });
+      assert.ok((await spaceAboveFlags()) >= 10, 'Variable flags are separated from Maximum');
+      await body.evaluate((el) => {
+        el.scrollTop += 100;
+      });
+      assert.equal((await toolbar.boundingBox()).y, top, 'Section tabs stay outside the scrolling body');
+      assert.ok((await spaceAboveFlags()) >= 10, 'Scrolling preserves spacing before focus');
+      await section.getByLabel('Maximum', { exact: true }).focus();
+      assert.ok((await spaceAboveFlags()) >= 10, 'Focusing Maximum preserves spacing');
+    }
     await add('Add editable variable');
     section = d0.locator('.template-section').nth(2);
     await section.getByLabel('Label', { exact: true }).fill('Inner paper');
