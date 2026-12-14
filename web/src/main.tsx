@@ -16,6 +16,9 @@ const isConsole = window.location.pathname === '/console' || window.location.pat
 
 // Number and phone fields refuse letters as they are typed (input-guard.mjs).
 installInputGuard();
+// Cancel Safari's scale gesture while leaving ordinary pan and scroll events alone.
+document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
+
 // A part of the app that fails to load because the app was updated while open: the app offers
 // a reload (stale-app.mjs; the banner is in App).
 window.addEventListener('vite:preloadError', () => {

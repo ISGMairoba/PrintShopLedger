@@ -1091,7 +1091,7 @@ textarea {
   box-sizing: border-box;
 }
 button {
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 button:focus-visible,
 input:focus-visible,
@@ -1538,11 +1538,11 @@ button[aria-busy="true"] {
 label.checkbox,
 .material-checkbox > span {
   min-height: var(--control-h);
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 input[type="checkbox"],
 input[type="radio"] {
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 
 /* Review fixes (phones and desktop). */
@@ -1928,7 +1928,7 @@ label small > .field-error {
     overscroll-behavior: none;
   }
   .template-editor > .modal-body {
-    touch-action: pan-y pinch-zoom;
+    touch-action: pan-y;
   }
   .template-option-row {
     grid-template-columns: minmax(0, 1fr);

@@ -8,9 +8,11 @@
   background: #f4f6f3;
   font-synthesis: none;
   font-size: 14px;
+  overscroll-behavior-x: none;
 }
 * {
   box-sizing: border-box;
+  touch-action: pan-x pan-y;
 }
 body {
   margin: 0;
