@@ -235,6 +235,7 @@ try {
       /Paper required[\s\S]*650 sheet[\s\S]*Stock taken at checkout[\s\S]*Paper 80gsm[\s\S]*650 sheet/i,
     );
     await c.getByLabel('Quantities', { exact: true }).fill('50, 100');
+    await c.getByLabel('Add an option set', { exact: true }).selectOption({ label: 'Sheets per book' });
     await c.getByRole('button', { name: 'Compare prices', exact: true }).click();
     assert.match(
       await c.getByRole('table', { name: 'Compared options' }).innerText(),
@@ -252,6 +253,9 @@ try {
       await sharedColumns.locator('label.compare-column-common').filter({ hasText: 'Quantity' }).count(),
       0,
     );
+    const compared = c.getByRole('table', { name: 'Compared options' });
+    await compared.locator('th.compare-column-common').filter({ hasText: 'Sheets per book' }).waitFor();
+    assert.equal(await compared.locator('td.compare-column-common').count(), 2);
     const commonColumn = sharedColumns.getByLabel('Sheets per book', { exact: true });
     await commonColumn.uncheck();
     await commonColumn.check();
