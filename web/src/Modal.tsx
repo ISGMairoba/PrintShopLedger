@@ -79,6 +79,19 @@ export default function Modal({
       tabIndex={-1}
       autoFocus
       onKeyDown={(event) => {
+        const target = event.target;
+        if (
+          event.key === 'Enter' &&
+          !event.defaultPrevented &&
+          !event.nativeEvent.isComposing &&
+          target instanceof HTMLInputElement &&
+          target.form &&
+          !['button', 'submit', 'reset', 'image', 'checkbox', 'radio', 'file', 'range', 'color'].includes(
+            target.type,
+          )
+        ) {
+          event.preventDefault();
+        }
         if (event.key !== 'Tab') return;
         const element = dialog.current!;
         const controls = Array.from(
