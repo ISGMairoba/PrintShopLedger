@@ -6,9 +6,10 @@ import CostImportDialog, { type ImportedCosts } from './CostImportDialog';
 import { readCostFile, MAX_COST_FILE_BYTES } from './cost-transfer.mjs';
 import { TemplateExportDialog, TemplateImportDialog, type TemplatePackage } from './TemplateTransfer';
 import { MAX_TEMPLATE_FILE_BYTES, readTemplateFile } from './template-transfer.mjs';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useId, useState, type FormEvent } from 'react';
 import TemplateEditor from './PricingTemplatesEditor';
 import Modal from './Modal';
+import DialogActions from './DialogActions';
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
 import { TemplateCalculator, useTemplateAudit, type TemplateStart } from './TemplateFields';
@@ -67,6 +68,7 @@ export default function PricingTemplatesPage({
   const { w } = useWords();
   const fileInput = useRef<HTMLInputElement>(null);
   const costsInput = useRef<HTMLInputElement>(null);
+  const costFormId = useId();
   const [costImport, setCostImport] = useState<ImportedCosts | null>(null);
   const [importing, setImporting] = useState<TemplatePackage | null>(null);
   const [exporting, setExporting] = useState<{ templates: PricingTemplate[]; share: boolean } | null>(null);
@@ -74,6 +76,10 @@ export default function PricingTemplatesPage({
   const [adding, setAdding] = useState(false);
   // A private cost being changed (Costs tab → Edit); the add form is reused.
   const [editingCost, setEditingCost] = useState<Service | null>(null);
+  const closeCostEditor = () => {
+    setAdding(false);
+    setEditingCost(null);
+  };
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [tag, setTag] = useState('');
@@ -718,16 +724,18 @@ export default function PricingTemplatesPage({
         <Modal
           title={editingCost ? 'Edit private cost' : 'Add private cost'}
           busy={busy}
-          onClose={() => {
-            setAdding(false);
-            setEditingCost(null);
-          }}
+          onClose={closeCostEditor}
+          footer={
+            <DialogActions form={costFormId} busy={busy} onCancel={closeCostEditor}>
+              {editingCost ? 'Save changes' : 'Save private cost'}
+            </DialogActions>
+          }
         >
           <p className="muted">
             A cost used only in templates (for example labour, plates, electricity or a material you never
             sell on its own). It is saved as a private {w('service')} and never offered at checkout.
           </p>
-          <form onSubmit={addCost}>
+          <form id={costFormId} onSubmit={addCost}>
             <fieldset disabled={busy}>
               <div className="form-grid">
                 <label>
@@ -805,9 +813,6 @@ export default function PricingTemplatesPage({
                   <small>Link a material when templates should take it out of stock.</small>
                 </label>
               </div>
-              <button type="submit">
-                <Icon name="save" /> {busy ? 'Saving...' : editingCost ? 'Save changes' : 'Save private cost'}
-              </button>
             </fieldset>
           </form>
         </Modal>
