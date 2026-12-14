@@ -157,6 +157,28 @@ try {
   await page.getByRole('button', { name: 'New job', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Add job' });
   await dialog.waitFor();
+  const normalHeaderHeight = (await dialog.locator('.modal-header').boundingBox()).height;
+  await dialog.getByRole('combobox', { name: 'Service', exact: true }).evaluate((field) => {
+    field.focus({ preventScroll: true });
+    Object.defineProperties(visualViewport, {
+      height: { configurable: true, value: 350 },
+      offsetTop: { configurable: true, value: 52 },
+    });
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await dialog.locator('.modal-footer').waitFor({ state: 'hidden' });
+  const compactHeader = await dialog.locator('.modal-header').boundingBox();
+  assert.ok(compactHeader.height < normalHeaderHeight, 'Checkout header compacts above the keyboard');
+  assert.ok(compactHeader.y >= 52, 'Checkout title stays within the visible viewport');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    delete visualViewport.height;
+    delete visualViewport.offsetTop;
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await dialog.getByRole('button', { name: 'Complete checkout', exact: true }).waitFor({ state: 'visible' });
+  assert.equal((await dialog.locator('.modal-header').boundingBox()).height, normalHeaderHeight);
+
   await dialog.getByRole('combobox', { name: 'Customer name or phone' }).fill('Customer');
   await dialog.getByRole('listbox', { name: 'Customer suggestions' }).getByRole('option').first().tap();
   await pick(dialog, 'Service', { index: 0 });

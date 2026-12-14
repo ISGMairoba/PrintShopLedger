@@ -341,11 +341,11 @@ try {
         body.scrollTop > 0 &&
         target.top >= visible.top &&
         target.bottom <= visible.bottom + 1 &&
-        dialog.querySelector('.modal-footer').getBoundingClientRect().bottom <=
-          visualViewport.offsetTop + visualViewport.height
+        dialog.querySelector('.modal-header').getBoundingClientRect().top >= visualViewport.offsetTop &&
+        getComputedStyle(dialog.querySelector('.modal-footer')).display === 'none'
       );
     }),
-    'The focused payment account and fixed actions stay above the keyboard',
+    'The focused payment account stays visible while the footer is hidden',
   );
   await mobile.evaluate(() => {
     delete visualViewport.height;
@@ -353,6 +353,7 @@ try {
     visualViewport.dispatchEvent(new Event('resize'));
   });
   await mobile.waitForFunction(() => !document.querySelector('dialog[open][data-keyboard-open]'));
+  await md.locator('.modal-footer').waitFor({ state: 'visible' });
   await mobile.screenshot({ path: '/tmp/expenses-mobile.png', fullPage: true });
   await md.getByRole('button', { name: 'Close', exact: true }).click();
   assert.deepEqual(errors, []);
