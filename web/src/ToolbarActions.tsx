@@ -4,6 +4,7 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -27,6 +28,7 @@ export function MoreMenu({
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const id = useId();
   useEffect(() => {
     if (!open) return;
@@ -44,6 +46,57 @@ export function MoreMenu({
     return () => {
       document.removeEventListener('pointerdown', away);
       document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  useLayoutEffect(() => {
+    const anchor = toggle.current;
+    const menu = panel.current;
+    if (!open || !anchor || !menu) return;
+    const viewport = window.visualViewport;
+    const scrollBody = anchor.closest('.modal-body');
+
+    const fit = () => {
+      const bounds = scrollBody?.getBoundingClientRect();
+      const left = Math.max(viewport?.offsetLeft ?? 0, bounds?.left ?? 0) + 8;
+      const right =
+        Math.min(
+          (viewport?.offsetLeft ?? 0) + (viewport?.width ?? document.documentElement.clientWidth),
+          bounds?.right ?? Infinity,
+        ) - 8;
+      const top = Math.max(viewport?.offsetTop ?? 0, bounds?.top ?? 0) + 8;
+      const bottom =
+        Math.min((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight), bounds?.bottom ?? Infinity) -
+        8;
+      const button = anchor.getBoundingClientRect();
+
+      menu.style.setProperty('--menu-max-width', `${Math.max(0, right - left)}px`);
+      menu.style.removeProperty('--menu-left');
+      menu.style.removeProperty('--menu-right');
+      const rect = menu.getBoundingClientRect();
+      const shift = Math.max(left, Math.min(rect.left, right - rect.width)) - rect.left;
+      menu.style.setProperty('--menu-left', `${menu.offsetLeft + shift}px`);
+      menu.style.setProperty('--menu-right', 'auto');
+
+      const below = bottom - button.bottom - 6;
+      const above = button.top - top - 6;
+      const opensUp = below < menu.scrollHeight + 2 && above > below;
+      menu.toggleAttribute('data-opens-up', opensUp);
+      menu.style.maxHeight = `${Math.max(0, opensUp ? above : below)}px`;
+    };
+
+    const onScroll = (event: Event) => {
+      if (event.target !== menu) fit();
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    window.addEventListener('scroll', onScroll, true);
+    viewport?.addEventListener('resize', fit);
+    viewport?.addEventListener('scroll', fit);
+    return () => {
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', onScroll, true);
+      viewport?.removeEventListener('resize', fit);
+      viewport?.removeEventListener('scroll', fit);
     };
   }, [open]);
   if (!Children.toArray(children).length) return null;
@@ -64,6 +117,7 @@ export function MoreMenu({
       {open && (
         <div
           id={id}
+          ref={panel}
           className="more-menu-panel"
           role="group"
           aria-label={`${label} actions`}
