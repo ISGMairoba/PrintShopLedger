@@ -3,7 +3,9 @@ import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { defaultBranding } from '../src/business-branding.mjs';
-import { menuOrder, canAccessPage } from '../src/page-access.mjs';
+import { allowedSettingsTabs, menuOrder, canAccessPage, pageAccessKey } from '../src/page-access.mjs';
+import { featureOn } from '../src/business-type.mjs';
+import { canSeeTemplateCosts } from '../src/pricing-templates.mjs';
 import { pageName } from '../src/terms.mjs';
 const server = spawn(
   process.execPath,
@@ -144,7 +146,9 @@ try {
       }
       // The first sign-in on a device opens the first page of the person's menu.
       const home = pageName(
-        menuOrder.find((p) => p !== 'Partners' && p !== 'Pricing Templates' && canAccessPage(p, rank)),
+        menuOrder.find(
+          (p) => p !== 'Partners' && pageAccessKey(p) !== 'Pricing Templates' && canAccessPage(p, rank),
+        ),
       );
       await page.getByRole('heading', { name: home, exact: true }).waitFor();
       const open = async () => {
@@ -159,7 +163,7 @@ try {
         menuOrder
           .filter(
             (p) =>
-              p !== 'Pricing Templates' &&
+              pageAccessKey(p) !== 'Pricing Templates' &&
               canAccessPage(p, rank) &&
               !(
                 (p === 'Material Waste' || p === 'Stock Count') &&
@@ -209,10 +213,11 @@ try {
         ...defaultBranding(),
         pricing: { ...defaultBranding().pricing, enabled: true },
         businessName: 'Test business',
+        businessType: rank === 3 ? 'retail' : 'both',
         pageAccess: {
-          1: ['Point of Service', 'Jobs', 'My Account'],
+          1: ['Point of Service', 'Jobs', 'My Account', 'Pricing Templates'],
           2: ['Point of Service', 'My Account', 'Sale Adjustments'],
-          3: ['Point of Service', 'My Account', 'My Sales', 'Business Settings'],
+          3: ['Point of Service', 'My Account', 'My Sales', 'Business Settings', 'Pricing Templates'],
         },
         settingsTabs: { 2: ['Profile & logo'], 3: ['Receipts'] },
       };
@@ -227,7 +232,11 @@ try {
         menuOrder
           .filter(
             (p) =>
-              canAccessPage(p, rank, customSettings.pageAccess) &&
+              canAccessPage(pageAccessKey(p), rank, customSettings.pageAccess) &&
+              featureOn(customSettings, pageAccessKey(p)) &&
+              (p !== 'Pricing Templates' ||
+                canSeeTemplateCosts(customSettings.pricing, rank) ||
+                allowedSettingsTabs(rank, customSettings).includes('Pricing templates')) &&
               !(
                 (p === 'Material Waste' || p === 'Stock Count') &&
                 (canAccessPage('Materials', rank, customSettings.pageAccess) ||
@@ -241,6 +250,11 @@ try {
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         'Layout fits screen',
+      );
+      assert.equal(
+        await nav.getByRole('button', { name: 'Price & compare', exact: true }).count(),
+        rank === 1 || rank === 5 ? 1 : 0,
+        'Template pricing follows the assigned page permission and the business type',
       );
       if (rank === 3) {
         // Manager given Business Settings sees only the tabs chosen for Manager, never Page access.
