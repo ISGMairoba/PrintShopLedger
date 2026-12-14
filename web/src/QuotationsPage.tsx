@@ -316,7 +316,12 @@ export default function QuotationsPage({
         )}
       </section>
       {current && (
-        <Modal title={`Quotation ${quotationRef(current.id)}`} busy={busy} onClose={() => setViewing(null)}>
+        <Modal
+          title={`Quotation ${quotationRef(current.id)}`}
+          className="quotation-preview"
+          busy={busy}
+          onClose={() => setViewing(null)}
+        >
           {error && (
             <div className="notice" role="alert">
               {error}

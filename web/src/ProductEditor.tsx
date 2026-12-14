@@ -122,9 +122,11 @@ export default function ProductEditor({
     } catch (cause) {
       problem = cause instanceof Error ? cause.message : String(cause);
     }
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!chosen || busy) return;
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const editAnother = submitter instanceof HTMLButtonElement && submitter.value === 'edit-another';
     try {
       const { events, summary } = (group ? variantEditEvents : productEditEvents)(
         ledger,
@@ -133,8 +135,11 @@ export default function ProductEditor({
         actor,
       );
       await onSave(events);
-      setF(fieldsFor(''));
-      setDone(`Saved: ${summary.join('; ')}.`);
+      if (editAnother) {
+        pick('');
+        setQuery('');
+        setDone(`Saved: ${summary.join('; ')}.`);
+      } else onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -442,8 +447,8 @@ export default function ProductEditor({
                 <button type="submit" disabled={busy || !!problem}>
                   <Icon name="save" /> {busy ? 'Saving...' : 'Save changes'}
                 </button>
-                <button type="button" className="secondary" onClick={() => pick('')}>
-                  {w('Choose another product')}
+                <button type="submit" className="secondary" value="edit-another" disabled={busy || !!problem}>
+                  {w('Save and edit another')}
                 </button>
               </div>
             </fieldset>

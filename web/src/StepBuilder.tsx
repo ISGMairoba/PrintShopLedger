@@ -100,7 +100,7 @@ export function StepBuilder({
           <select
             aria-label={`${label}: time each step by`}
             value={ratio ? 'ratio' : 'time'}
-            disabled={disabled}
+            disabled={disabled || steps.length === 0}
             onChange={(e) => setMode(e.target.value)}
           >
             <option value="time">Its own time</option>
@@ -249,7 +249,7 @@ export function StepBuilder({
                   type="button"
                   className="step-button"
                   aria-label={`Remove ${step.name || `step ${i + 1}`}`}
-                  disabled={disabled || steps.length < 2}
+                  disabled={disabled}
                   onClick={() => (ratio ? spread : onChange)(steps.filter((_, j) => j !== i))}
                 >
                   <Icon name="close" />
@@ -366,9 +366,10 @@ export function ItemSteps({
 export function StepsSummary({ steps }: { steps: Step[] }) {
   const { stage } = useWords();
   const minutes = stepsMinutes(steps);
+  const names = steps.length ? steps.map((s) => s.name) : [...FIXED_START, ...FIXED_END];
   return (
     <span className="steps-summary">
-      {steps.map((s) => stage(s.name)).join(' → ') || '—'}
+      {names.map((name) => stage(name)).join(' → ')}
       {minutes ? <span className="muted"> · about {minutesLabel(minutes)}</span> : null}
     </span>
   );
@@ -402,7 +403,6 @@ export function StepsDialog({
   const [error, setError] = useState('');
   const save = () => {
     if (name !== undefined && !draftName.trim()) return setError(w('Enter a workflow name.'));
-    if (!draft.length) return setError('Add at least one step.');
     if (draft.some((s) => !s.name.trim())) return setError('Give each step a name.');
     onSave(draft, draftName.trim());
     onClose();
