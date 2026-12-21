@@ -8,7 +8,7 @@
  * (each item lists the branches in soldAt), 'all' or left out = every item.
  * customers: 'own' = the branch has its own customers only; 'shared' or left out = the customer
  * list is shared (its Customers page shows those who bought there or were added there).
- * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen', customers?: 'shared' | 'own' }} Branch
+ * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen', customers?: 'shared' | 'own' }} Branch
  */
 export const MAIN = 'main';
 const ID = /^(main|b-[a-z0-9]{6,20})$/;
@@ -44,9 +44,12 @@ export function validateBranches(input) {
       throw Error('Choose which items each branch sells.');
     if (b.customers !== undefined && !['shared', 'own'].includes(b.customers))
       throw Error('Choose whether each branch shares customers.');
+    if (b.inheritFrom && (kind === 'store' || !ID.test(b.inheritFrom)))
+      throw Error('Choose a valid source for branch settings.');
     const sales = kind === 'branch';
     return {
       ...(kind === 'store' ? { kind } : {}),
+      ...(b.inheritFrom ? { inheritFrom: String(b.inheritFrom) } : {}),
       ...(sales && b.type ? { type: b.type } : {}),
       ...(sales && id !== MAIN && b.prices ? { prices: b.prices } : {}),
       ...(sales && id !== MAIN && b.sells === 'chosen' ? { sells: 'chosen' } : {}),
@@ -62,7 +65,25 @@ export function validateBranches(input) {
       archived,
     };
   });
+  for (const branch of out) settingsChain(out, branch.id);
   return out;
+}
+
+/** Resolve organisation → parent branches → location. Never traverse an invalid link. */
+export function settingsChain(branches, id) {
+  const byId = new Map(branches.map((b) => [b.id, b]));
+  const visited = new Set();
+  let current = byId.get(id);
+  while (current) {
+    if (visited.has(current.id)) throw Error('Branch settings cannot form a loop. Choose another source.');
+    visited.add(current.id);
+    if (!current.inheritFrom) break;
+    const parent = byId.get(current.inheritFrom);
+    if (!parent || parent.kind === 'store' || (parent.archived && !current.archived))
+      throw Error(`Choose an open branch or organisation defaults for ${current.name} before saving.`);
+    current = parent;
+  }
+  return [...visited].reverse();
 }
 
 /** Which branches each staff member may work in: { [memberId]: ['main', 'b-…'] or ['*'] }. */
@@ -175,18 +196,29 @@ export function settingsForBranch(settings, id) {
   const typed = withBranchSettings(settings, id);
   const b = branchOf(settings, id);
   if (!b?.type || b.type === (settings?.businessType ?? 'both')) return typed;
-  return { ...typed, businessType: b.type, features: {} };
+  // Partner eligibility and price lists are business policies checked on the server.
+  const features = Object.fromEntries(
+    ['Partners', 'Price lists', 'Partner stock required']
+      .filter((k) => typeof settings.features?.[k] === 'boolean')
+      .map((k) => [k, settings.features[k]]),
+  );
+  return { ...typed, businessType: b.type, features };
 }
 
-/**
- * Settings a branch keeps for itself (Business Settings → "Settings for" a branch), in
- * settings.branchSettings[branchId], by group (one per settings tab). A group left out follows the
- * whole business. Everything can be a branch's own except the business name, the branches and who
- * works where, page access, the business type and the Developer's items (decided 18 Nov 2026);
- * a branch's payment methods are those of its own money accounts.
- */
+/** Overrides are stored by settings tab. Identity, including Main's trading name,
+ * is independent of the organisation account. Payment methods stay business-wide. */
 export const BRANCH_SETTING_GROUPS = {
-  profile: ['address', 'phones', 'email', 'website', 'socials', 'logo', 'logoVariants', 'logoUsage'],
+  profile: [
+    'businessName',
+    'address',
+    'phones',
+    'email',
+    'website',
+    'socials',
+    'logo',
+    'logoVariants',
+    'logoUsage',
+  ],
   appearance: ['primary', 'accent', 'theme', 'backgrounds', 'tiles'],
   receipts: ['receipt', 'receiptPage', 'documents'],
   workflow: ['options'],
@@ -209,19 +241,35 @@ function ownValue(own, key) {
   return group ? own?.[group]?.[key] : undefined;
 }
 
-/** The settings with a branch's own groups put in (none for the main branch or a store). */
+/** Resolve only saved keys so a local change never freezes unrelated settings. */
 export function withBranchSettings(settings, id) {
-  const own = settings?.branchSettings?.[id];
-  if (!id || id === MAIN || !own || typeof own !== 'object') return settings;
-  const out = { ...settings };
-  for (const keys of Object.values(BRANCH_SETTING_GROUPS))
-    for (const key of keys) {
-      const value = ownValue(own, key);
-      if (value === undefined) continue;
-      // The branch keeps the business's payment methods list (its accounts decide what it takes).
-      out[key] = key === 'options' ? { ...value, paymentMethods: settings.options?.paymentMethods } : value;
+  if (!id || !settings?.branchSettings) return settings;
+  let out = settings;
+  for (const location of settingsChain(branchesOf(settings), id)) {
+    const own = settings.branchSettings[location];
+    if (!own) continue;
+    if (out === settings) out = { ...settings };
+    for (const keys of Object.values(BRANCH_SETTING_GROUPS)) {
+      for (const key of keys) {
+        const value = ownValue(own, key);
+        if (value == null) continue;
+        if (key === 'options') out.options = { ...value, paymentMethods: settings.options?.paymentMethods };
+        else if (key === 'pricing') out.pricing = { ...out.pricing, ...value };
+        else out[key] = value;
+      }
     }
+  }
   return out;
+}
+
+/** New branch pricing policies inherit the catalogue and its size limit. Leave old
+ * full copies alone until the manager explicitly returns them to inheritance. */
+export function pricingOverride(previous, before, next) {
+  const own = { ...previous };
+  for (const key of ['enabled', 'customRank', 'auditRanks']) {
+    if (JSON.stringify(before[key]) !== JSON.stringify(next[key])) own[key] = next[key];
+  }
+  return own;
 }
 
 /** Whether a branch keeps its own settings for a group. */
@@ -248,7 +296,7 @@ export function validateBranchSettingsShape(input, branches) {
   const ids = new Set((branches ?? []).map((b) => b.id));
   const out = {};
   for (const [id, own] of Object.entries(input)) {
-    if (!ids.has(id) || id === MAIN || !own || typeof own !== 'object') continue;
+    if (!ids.has(id) || !own || typeof own !== 'object') continue;
     const kept = {};
     for (const [group, keys] of Object.entries(BRANCH_SETTING_GROUPS)) {
       const values = own[group];

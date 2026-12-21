@@ -3572,7 +3572,7 @@ export default function App() {
                               settings={businessBranding.settings}
                               branchList={
                                 !demo && multiBranch
-                                  ? openBranches.filter((b) => b.kind !== 'store' && b.id !== MAIN)
+                                  ? branchChoices.filter((b) => b.kind !== 'store')
                                   : undefined
                               }
                               branchItems={
