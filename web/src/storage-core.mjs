@@ -29,6 +29,23 @@ export const damagedStorage = (error) =>
 const fresh = () => ({ ledger: emptyLedger(), pending: [] });
 const normalizeState = (state) => ({ ...state, ledger: normalizeLedger(state.ledger) });
 
+// Keep the origin with each outbox entry and its backup even if metadata is lost.
+// Strip local routing information before replay or upload. Older arrays remain readable.
+export function packPending(pending, branch) {
+  return branch ? pending.map((event) => ({ ...event, queuedBranch: branch })) : pending;
+}
+
+function unpackPending(entries) {
+  const origins = new Set(entries.map((event) => event.queuedBranch).filter(Boolean));
+  if (!origins.size) return { pending: entries };
+  if (origins.size !== 1)
+    throw Error('Waiting work contains more than one branch. Keep this copy for review.');
+  return {
+    cacheBranch: [...origins][0],
+    pending: entries.map(({ queuedBranch: _branch, ...event }) => event),
+  };
+}
+
 /** The records to store for a state: key → value. */
 export function splitState(scope, state) {
   const { ledger, pending, ...details } = state;
@@ -45,7 +62,7 @@ export function splitState(scope, state) {
     for (let n = 0; n < count; n++)
       entries.set(pieceKey(scope, name, n), value.slice(n * PIECE_SIZE, (n + 1) * PIECE_SIZE));
   }
-  entries.set(outboxKey(scope), pending ?? []);
+  entries.set(outboxKey(scope), packPending(pending ?? [], state.cacheBranch));
   entries.set(metaKey(scope), { format: FORMAT, details, pieces, rest });
   return entries;
 }
@@ -64,7 +81,7 @@ export function joinState(scope, records) {
     }
     ledger[name] = items;
   }
-  return { ...meta.details, ledger, pending: records.get(outboxKey(scope)) ?? [] };
+  return { ...meta.details, ledger, ...unpackPending(records.get(outboxKey(scope)) ?? []) };
 }
 
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -157,7 +174,11 @@ export async function loadState(store, scope, { writable, backup = () => [], cac
       damaged.push(key);
     }
   }
-  const recovered = (pending) => ({ ...fresh(), pending, storageRecovered: new Date().toISOString() });
+  const recovered = (pending) => ({
+    ...fresh(),
+    ...unpackPending(pending),
+    storageRecovered: new Date().toISOString(),
+  });
 
   if (!keys.length) {
     // Nothing in the new layout: an old single record, or a first visit.

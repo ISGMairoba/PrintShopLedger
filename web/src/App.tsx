@@ -186,6 +186,7 @@ import {
   businessAuth,
   passwordRecoveryLink,
   syncLedger,
+  downloadBranch,
   requestFullSync,
   MaterialSyncConflict,
   ServiceSyncConflict,
@@ -496,6 +497,20 @@ export default function App() {
   const canAuditTemplateCosts =
     demo || canSeeTemplateCosts(branding.settings.pricing, shop?.accessLevel ?? 0);
   const allowed = (item: Page) => {
+    if (
+      activeBranch?.kind === 'store' &&
+      ![
+        'Materials',
+        'Stock Count',
+        'Stock History',
+        'Material Waste',
+        'Edit Products',
+        'My Account',
+        'Conflict Inbox',
+        'Business Settings',
+      ].includes(item)
+    )
+      return false;
     // The two pricing screens share the existing page access, subscription and staff limits.
     const accessPage = pageAccessKey(item);
     return (
@@ -650,15 +665,31 @@ export default function App() {
     }),
     [state.ledger, branding.settings, multiBranch, activeBranch],
   );
-  // A device that changes branch downloads that branch's records afresh.
+  const [switchingBranch, setSwitchingBranch] = useState(false);
+  const [branchError, setBranchError] = useState('');
   async function changeBranch(id: string) {
+    const choice = branchChoices.find((b) => b.id === id);
+    if (!choice || switchingBranch || !shop || !scope) return;
     const target = scope;
-    storeBranch(target, id);
-    setRequestBranch(id);
-    setBranchChoice(id);
+    setSwitchingBranch(true);
+    setBranchError('');
     try {
-      await downloadAgain(target);
-    } catch {}
+      const next = await downloadBranch(target, shop.id, id);
+      if (activeScope.current !== target) return;
+      storeBranch(target, id);
+      setRequestBranch(id, sellsChosen(businessBranding.settings, id));
+      setBranchChoice(id);
+      setState(next);
+      setMasterBranch('all');
+      channel.current?.postMessage('changed');
+      setMessage(`This device now works in ${choice.name}.`);
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      setBranchError(reason);
+      setMessage(reason, 'error');
+    } finally {
+      setSwitchingBranch(false);
+    }
   }
   // Changing due dates: Admin and higher.
   const canChangeDue = demo || (shop?.accessLevel ?? 0) >= 2;
@@ -737,11 +768,19 @@ export default function App() {
   );
   // Stores keep stock only, so the sales comparisons leave them out.
   const salesBranches = useMemo(() => openBranches.filter((b) => b.kind !== 'store'), [openBranches]);
+  const reportView = useCallback(
+    (raw: Ledger, id: string) => {
+      const settings = businessBranding.settings;
+      if (id === 'all') return allBranchesLedger({ ...raw, pricing: settings.pricing });
+      const effective = settingsForBranch(settings, id);
+      return { ...withLocationMinimums(branchLedger(raw, id), effective, id), pricing: effective.pricing };
+    },
+    [businessBranding.settings],
+  );
   const masterLedger = useMemo(() => {
     if (!ownerView) return ledger;
-    const base = { ...state.ledger, pricing: branding.settings.pricing };
-    return masterBranch === 'all' ? allBranchesLedger(base) : branchLedger(base, masterBranch);
-  }, [ownerView, ledger, state.ledger, branding.settings.pricing, masterBranch]);
+    return reportView(state.ledger, masterBranch);
+  }, [ownerView, ledger, state.ledger, reportView, masterBranch]);
   /** The same view of a downloaded whole history (Reports on a device keeping recent history). */
   const viewOf = (raw: Ledger): Ledger => {
     if (!ownerView)
@@ -749,8 +788,7 @@ export default function App() {
         ...(multiBranch && activeBranch ? branchLedger(raw, activeBranch.id) : raw),
         pricing: branding.settings.pricing,
       };
-    const base = { ...raw, pricing: branding.settings.pricing };
-    return masterBranch === 'all' ? allBranchesLedger(base) : branchLedger(base, masterBranch);
+    return reportView(raw, masterBranch);
   };
   const masterBranches = useMemo(
     () =>
@@ -758,10 +796,10 @@ export default function App() {
         ? salesBranches.map((b) => ({
             id: b.id,
             name: b.name,
-            ledger: branchLedger({ ...state.ledger, pricing: branding.settings.pricing }, b.id),
+            ledger: reportView(state.ledger, b.id),
           }))
         : undefined,
-    [ownerView, masterBranch, salesBranches, state.ledger, branding.settings.pricing],
+    [ownerView, masterBranch, salesBranches, state.ledger, reportView],
   );
   const ownerBranches = useMemo(
     () =>
@@ -769,10 +807,10 @@ export default function App() {
         ? salesBranches.map((b) => ({
             id: b.id,
             name: b.name,
-            ledger: branchLedger({ ...state.ledger, pricing: branding.settings.pricing }, b.id),
+            ledger: reportView(state.ledger, b.id),
           }))
         : undefined,
-    [ownerView, salesBranches, state.ledger, branding.settings.pricing],
+    [ownerView, salesBranches, state.ledger, reportView],
   );
   const branchControl = ownerView ? (
     <label className="branch-view">
@@ -1410,7 +1448,7 @@ export default function App() {
     scope,
     enabled: !demo && !!scope && ready && !switchUser,
     online,
-    paused: busy || legacyConflict,
+    paused: busy || legacyConflict || switchingBranch || needBranchChoice,
     pendingKey: state.pending.map((item) => item.id).join(','),
     pollMs: (branding.settings.security.syncMinutes ?? 2) * 60000,
     run: async () => {
@@ -2586,11 +2624,37 @@ export default function App() {
   if (!lockScreen && session && !lockPending) unlockedFor.current = session.user.id;
   if (lockPending && !lockScreen)
     return <StartupScreen error="" onRetry={() => setAuthEpoch((value) => value + 1)} />;
-  if (needBranchChoice && !lockScreen)
+  if (needBranchChoice && !branchChoices.length && !lockScreen)
+    return (
+      <AuthShell>
+        <h1>No active branch</h1>
+        <p>Ask your manager to assign you to an open branch.</p>
+        <button type="button" onClick={() => void signOutStaff('Signed out.')}>
+          Sign out
+        </button>
+      </AuthShell>
+    );
+  if (switchingBranch && !lockScreen)
+    return (
+      <AuthShell>
+        <h1>Loading branch…</h1>
+      </AuthShell>
+    );
+  if (
+    (needBranchChoice ||
+      (!demo &&
+        ready &&
+        branding.ready &&
+        activeBranch &&
+        state.cacheBranch &&
+        state.cacheBranch !== activeBranch.id)) &&
+    !lockScreen
+  )
     return (
       <AuthShell>
         <h1>Choose your branch</h1>
-        <p>{businessName} has more than one branch. Which branch is this device in today?</p>
+        <p>Choose where to work in {businessName}. Connect to load a different branch.</p>
+        {branchError && <p role="alert">{branchError}</p>}
         <div className="branch-choices">
           {branchChoices.map((b) => (
             <button key={b.id} type="button" onClick={() => void changeBranch(b.id)}>
@@ -3430,10 +3494,7 @@ export default function App() {
                                   activeId={activeBranch?.id ?? ''}
                                   activeName={activeBranch?.name ?? ''}
                                   pending={state.pending.length}
-                                  onChange={(id, name) => {
-                                    void changeBranch(id);
-                                    setMessage(`This device now works in ${name}.`);
-                                  }}
+                                  onChange={(id) => void changeBranch(id)}
                                 />
                               )}
                               <DeviceStorageCard

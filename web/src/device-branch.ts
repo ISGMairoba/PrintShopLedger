@@ -26,8 +26,7 @@ export function storeBranch(scope: string, id: string) {
 }
 /** fetch for the app's server client: adds the branch header when it is not the main branch. */
 export const branchFetch: typeof fetch = (input, init) => {
-  if (current === MAIN) return fetch(input, init);
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-  headers.set('x-psl-branch', current);
+  if (!headers.has('x-psl-branch') && current !== MAIN) headers.set('x-psl-branch', current);
   return fetch(input, { ...init, headers });
 };

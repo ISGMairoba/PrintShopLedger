@@ -1,3 +1,4 @@
+import { localBranchId, MAIN } from './branches.mjs';
 // Stock counts (Stock → Count; owner, 26 Nov, plans/stock-count-and-stage-ratio.md) and materials
 // reserved by jobs that take them in production. The server applies the same rules
 // (public.apply_stock_count_event, private.material_reserved); keep them in step.
@@ -147,6 +148,8 @@ export function applyStockCountEvent(ledger, event) {
     };
   }
   const existing = counts.find((c) => c.id === d.id);
+  if (existing && (existing.branch ?? existing.branchId ?? MAIN) !== localBranchId())
+    throw Error('This count belongs to another location.');
   if (existing && (d.baseVersion ?? -1) !== existing.version)
     throw Error('This count changed on another device. Reopen it to see the latest.');
   if (existing && existing.status !== 'open') throw Error(`This count is already ${existing.status}.`);
@@ -163,6 +166,7 @@ export function applyStockCountEvent(ledger, event) {
     if (!existing && (d.baseVersion ?? 0) !== 0) throw Error('This count was not found.');
     const base = existing ?? {
       id: d.id,
+      branch: localBranchId(),
       status: 'open',
       version: 0,
       createdBy: d.modifiedBy,

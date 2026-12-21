@@ -95,6 +95,10 @@ begin
     jsonb_build_object('id', q2, 'personId', ada, 'kind', 'deduction', 'amount', 1000, 'paidOn', current_date, 'note', 'Spoilt print')));
   reset role;
   if (select count(*) from public.team_records where shop_id = shop and collection = 'teamPayouts') <> 2 then raise exception 'Payouts not kept'; end if;
+  if exists (select 1 from public.team_records where shop_id=shop and collection='teamPayouts'
+      and data->>'branchId' is distinct from 'main') then raise exception 'Missing Main origin'; end if;
+  if jsonb_array_length(private.team_for(shop,'b-ikeja01')->'teamPayouts') <> 0 then
+    raise exception 'A different location received Main payouts'; end if;
   -- Pay: only those who set terms see others' payouts; each person sees their own.
   perform set_config('request.jwt.claims', jsonb_build_object('sub', owner, 'role', 'authenticated')::text, true);
   led := public.get_ledger(shop);

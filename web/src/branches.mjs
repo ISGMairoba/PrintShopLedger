@@ -90,8 +90,8 @@ export function branchesOf(settings) {
   if (list.length) return list;
   return [{ id: MAIN, name: 'Main branch', address: '', phone: '', archived: false }];
 }
-/** More than one branch in use. */
-export const hasBranches = (settings) => branchesOf(settings).filter((b) => !b.archived).length > 1;
+/** Keep closed locations separate in history, matching private.branch_view. */
+export const hasBranches = (settings) => branchesOf(settings).length > 1;
 
 /**
  * The branches a staff member may work in (active ones only). Developers and staff given every
@@ -105,8 +105,7 @@ export function allowedBranches(settings, memberId, accessLevel = 0) {
   const access = settings?.branchAccess?.[memberId];
   if (accessLevel >= 4 || access?.includes('*')) return active;
   const list = access?.length ? access : [MAIN];
-  const allowed = active.filter((b) => list.includes(b.id));
-  return allowed.length ? allowed : active.filter((b) => b.id === MAIN);
+  return active.filter((b) => list.includes(b.id));
 }
 /** Whether this staff member sees every branch (the business owner). */
 export const seesAllBranches = (settings, memberId, accessLevel = 0) =>
@@ -383,7 +382,22 @@ export const inBranch = (record, id = localBranch) => (record?.branchId ?? MAIN)
  * @param {T} ledger
  * @returns {T}
  */
-export const allBranchesLedger = (ledger) => ({ ...ledger, branchScope: 'all' });
+export function allBranchesLedger(ledger) {
+  const out = { ...ledger, branchScope: 'all' };
+  if (!ledger.locationStock?.length || !ledger.materials || ledger.branchScope === 'all') return out;
+  // The active location already includes unsent movements. Count only other
+  // locations from the server snapshot, including stores.
+  const elsewhere = new Map();
+  for (const row of ledger.locationStock) {
+    if (row.location === localBranch) continue;
+    elsewhere.set(row.materialId, (elsewhere.get(row.materialId) ?? 0) + row.available);
+  }
+  out.materials = ledger.materials.map((m) => ({
+    ...m,
+    available: m.available + (elsewhere.get(m.id) ?? 0),
+  }));
+  return out;
+}
 /**
  * Whether a record counts in this view of the records: every branch's ('all'), the branch the view
  * was made for (branchLedger), or else this device's branch.
@@ -416,6 +430,23 @@ export function branchLedger(ledger, id = localBranch) {
   const out = { ...ledger, branchScope: id };
   for (const key of BRANCH_KEYS)
     if (Array.isArray(ledger?.[key])) out[key] = ledger[key].filter((r) => inBranch(r, id));
+  // Job-linked records may arrive without branch tags in older downloads.
+  const jobs = new Set((out.jobs ?? []).map((j) => j.id));
+  for (const key of ['jobAssignments', 'workRecords', 'workCorrections']) {
+    if (Array.isArray(ledger[key]))
+      out[key] = ledger[key].filter((r) => (r.branchId ? r.branchId === id : jobs.has(r.jobId)));
+  }
+  for (const key of ['stockValues', 'lateCosts']) {
+    if (Array.isArray(ledger[key])) out[key] = ledger[key].filter((r) => r.location === id);
+  }
+  if (ledger.stockCounts)
+    out.stockCounts = ledger.stockCounts.filter((r) => (r.branch ?? r.branchId ?? MAIN) === id);
+  if (ledger.teamPayouts) {
+    const expenses = new Map((ledger.expenses ?? []).map((e) => [e.id, e.branchId ?? MAIN]));
+    const origin = (p) => p.branchId ?? expenses.get(p.expenseId);
+    out.teamPayouts = ledger.teamPayouts.filter((p) => origin(p) === id);
+    out.unassignedPayouts = ledger.teamPayouts.filter((p) => !origin(p));
+  }
   // Money accounts: the branch's own and the shared ones. Account entries (transfers,
   // reconciliations, assignments) show when they touch one of the branch's own accounts.
   if (Array.isArray(ledger?.moneyAccounts)) {
@@ -459,7 +490,8 @@ export function branchLedger(ledger, id = localBranch) {
 }
 /** Tag records an operation just added with this device's branch (the main branch needs no tag). */
 export function tagNewRecords(before, after, id = localBranch) {
-  if (id === MAIN || before === after) return after;
+  if (before === after) return after;
+  if (id === MAIN && before.teamPayouts === after.teamPayouts) return after;
   let out = after;
   // A customer added here belongs to this branch (where they were added; the server does the same).
   if (Array.isArray(after?.customers)) {
@@ -480,7 +512,7 @@ export function tagNewRecords(before, after, id = localBranch) {
       out.services = after.services.map((s) => (known.has(s.id) || s.soldAt ? s : { ...s, soldAt: [id] }));
     }
   }
-  for (const key of BRANCH_KEYS) {
+  for (const key of id === MAIN ? ['teamPayouts'] : [...BRANCH_KEYS, 'teamPayouts']) {
     const old = before?.[key] ?? [];
     const now = after?.[key];
     if (!Array.isArray(now) || now.length <= old.length) continue;

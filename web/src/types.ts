@@ -941,6 +941,7 @@ export type ReminderEvent = {
   };
 };
 export interface Ledger {
+  unassignedPayouts?: unknown[];
   /** The owner's view with branches: every location's stock quantity. */
   locationStock?: { id: string; materialId: string; location: string; available: number }[];
   /** With branches: stock requests between locations this person works with. */
@@ -1156,6 +1157,8 @@ export type TeamEvent =
   | { id: string; kind: 'team.correction_decided'; data: Record<string, any> & { id: string } }
   | { id: string; kind: 'team.terms_set'; data: Record<string, any> & { id: string } };
 export interface LocalState {
+  /** The cached stock, prices and outbox belong to this one location. */
+  cacheBranch?: string;
   syncConflicts?: Record<string, string>;
   ledger: Ledger;
   pending: LedgerEvent[];
