@@ -44,6 +44,8 @@ begin
     perform public.save_business_settings(shop,current_version,jsonb_set(cfg,'{branchSettings,b-outlet,profile,address}','"Unauthorised"'));
     raise exception 'Unassigned manager edited sibling';
   exception when others then if sqlerrm <> 'You cannot change settings for an unassigned branch.' then raise; end if; end;
+  -- Managers with Branches settings retain their existing all/chosen control for secondary locations.
+  cfg := jsonb_set(cfg,'{branches,1,sells}','"chosen"');
   perform public.save_business_settings(shop,current_version,jsonb_set(cfg,'{branchSettings,main,profile,businessName}','"Main edited"'));
   if private.branch_settings(shop,null)->>'businessName' is distinct from 'Main edited' then
     raise exception 'Assigned manager could not update Main'; end if;

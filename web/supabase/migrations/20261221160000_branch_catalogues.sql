@@ -41,11 +41,11 @@ begin
     for b in select value from jsonb_array_elements(new.settings->'branches') where value ? 'inheritFrom' loop
       perform private.branch_chain(new.settings->'branches', b->>'id');
     end loop;
-    select jsonb_object_agg(x->>'id',jsonb_build_array(x->>'inheritFrom',coalesce(x->>'sells','all'))) into links
-      from jsonb_array_elements(new.settings->'branches') x where x ? 'inheritFrom' or x->>'sells' in ('chosen','inherit');
+    select jsonb_object_agg(x->>'id',jsonb_build_array(x->>'inheritFrom',case when x->>'id'='main' then coalesce(x->>'sells','all') else coalesce(x->>'sells'='inherit',false)::text end)) into links
+      from jsonb_array_elements(new.settings->'branches') x where x ? 'inheritFrom' or (x->>'id'='main' and x->>'sells'='chosen');
     if tg_op='UPDATE' then
-      select jsonb_object_agg(x->>'id',jsonb_build_array(x->>'inheritFrom',coalesce(x->>'sells','all'))) into previous
-        from jsonb_array_elements(old.settings->'branches') x where x ? 'inheritFrom' or x->>'sells' in ('chosen','inherit');
+      select jsonb_object_agg(x->>'id',jsonb_build_array(x->>'inheritFrom',case when x->>'id'='main' then coalesce(x->>'sells','all') else coalesce(x->>'sells'='inherit',false)::text end)) into previous
+        from jsonb_array_elements(old.settings->'branches') x where x ? 'inheritFrom' or (x->>'id'='main' and x->>'sells'='chosen');
     end if;
     if links is distinct from previous and auth.uid() is not null and not exists (
       select 1 from public.shop_members m where m.shop_id=new.shop_id and m.user_id=auth.uid()

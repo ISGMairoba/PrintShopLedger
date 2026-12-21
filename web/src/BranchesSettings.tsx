@@ -158,7 +158,7 @@ export default function BranchesSettings({
                   <label>
                     Items it sells
                     <select
-                      disabled={!canSetAccess}
+                      disabled={!canSetAccess && (i === 0 || b.sells === 'inherit')}
                       aria-label={`Branch ${i + 1} items`}
                       value={b.sells ?? 'all'}
                       onChange={(e) =>
@@ -167,7 +167,7 @@ export default function BranchesSettings({
                     >
                       <option value="all">Every item</option>
                       <option value="chosen">Only chosen items</option>
-                      {b.inheritFrom && (
+                      {b.inheritFrom && (canSetAccess || b.sells === 'inherit') && (
                         <option value="inherit">
                           Follow {list.find((other) => other.id === b.inheritFrom)?.name}’s items
                         </option>
