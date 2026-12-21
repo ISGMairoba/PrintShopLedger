@@ -1,3 +1,4 @@
+import { customersHidden, setCustomersHidden, customerInfo } from './customer-privacy.mjs';
 import ShareChooser from './ShareChooser';
 import SearchSelect from './SearchSelect';
 import { accountPaymentOptions } from './account-methods.mjs';
@@ -294,7 +295,7 @@ export default function App() {
   }, []);
   const automaticRegistration = useRef('');
   const [message, setMessage, messageTone] = useFeedbackMessage('success');
-  const online = useOnline();
+  const connected = useOnline();
   const [switchUser, setSwitchUser] = useState(false);
   // The Help panel: closed (undefined), the whole manual (null) or a page's own topic.
   const [helpFor, setHelpFor] = useState<string | null | undefined>(undefined);
@@ -302,9 +303,21 @@ export default function App() {
   const [usersTab, setUsersTab] = useState<'users' | 'team' | 'confirm'>('users');
   const [authEpoch, setAuthEpoch] = useState(0);
   const [demo, setDemo] = useState(!supabase);
-  const { session, setSession, businessSession, setBusinessSession, authReady, authStartupError, keptStaff } =
-    useAuthSessions(authEpoch, setMessage);
   const {
+    offlineKey,
+    setOfflineKey,
+    resumeOffline,
+    session,
+    setSession,
+    businessSession,
+    setBusinessSession,
+    authReady,
+    authStartupError,
+    keptStaff,
+  } = useAuthSessions(authEpoch, setMessage);
+  const online = connected && !offlineKey;
+  const {
+    denied,
     shops,
     shop: baseShop,
     setShop,
@@ -315,7 +328,9 @@ export default function App() {
     businessSession,
     session,
     demo,
-    online,
+    online: connected,
+    offlineKey,
+    setOfflineKey,
     staffEpoch,
   });
   const [state, setState] = useState<LocalState>({ ledger: emptyLedger(), pending: [] });
@@ -436,8 +451,8 @@ export default function App() {
       setQuickSale(false);
       setMessage(
         sale.kind === 'quick'
-          ? `Cart held${sale.customerName ? ` for ${sale.customerName}` : ''}. Resume it from Held on Quick sale.`
-          : `Sale held${sale.customerName ? ` for ${sale.customerName}` : ''}. Resume it from the Counter.`,
+          ? `Cart held${sale.customerName ? ` for ${customerInfo(sale.customerName)}` : ''}. Resume it from Held on Quick sale.`
+          : `Sale held${sale.customerName ? ` for ${customerInfo(sale.customerName)}` : ''}. Resume it from the Counter.`,
         'success',
       );
     } catch (cause) {
@@ -1838,6 +1853,7 @@ export default function App() {
   // Top right of every page (in the title bar on phones): Notices, connection, the person.
   // Hide amounts (screen-money.ts): every page redraws when it changes.
   const amountsHidden = useAmountsHidden();
+  const [hideCustomers, hideCustomerInfo] = useState(customersHidden);
   const headerTools = (
     <div className="header-tools">
       <button
@@ -1854,6 +1870,24 @@ export default function App() {
       >
         <Icon name={amountsHidden ? 'hide' : 'show'} />
         <span className="notice-label"> {amountsHidden ? 'Amounts hidden' : 'Hide amounts'}</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={hideCustomers}
+        className={`secondary hide-amounts-button customer-privacy-button${hideCustomers ? ' is-on' : ''}`}
+        aria-label={hideCustomers ? 'Show customer info' : 'Hide customer info'}
+        title={
+          hideCustomers
+            ? 'Show customer info'
+            : 'Hide customer names and contact info on screen. Documents and messages keep their details.'
+        }
+        onClick={() => {
+          setCustomersHidden(!hideCustomers);
+          hideCustomerInfo(!hideCustomers);
+        }}
+      >
+        <Icon name="customers" />
+        <span className="notice-label">{hideCustomers ? 'Customers hidden' : 'Hide customer info'}</span>
       </button>
       {canSeeNotices && (
         <button
@@ -2482,7 +2516,13 @@ export default function App() {
     return <DeveloperActivation key={activationToken} token={activationToken} online={online} />;
   const feedback = { message, tone: messageTone };
   if (!authReady)
-    return <StartupScreen error={authStartupError} onRetry={() => setAuthEpoch((value) => value + 1)} />;
+    return (
+      <StartupScreen
+        onOffline={recovering ? undefined : resumeOffline}
+        error={authStartupError}
+        onRetry={() => setAuthEpoch((value) => value + 1)}
+      />
+    );
   if (recovering)
     return (
       <PasswordRecovery
@@ -2534,6 +2574,7 @@ export default function App() {
   )
     return (
       <WorkspaceLoading
+        onOffline={denied ? undefined : resumeOffline}
         failed={workspaceLookup.key === workspaceIdentity && workspaceLookup.status === 'error'}
         error={workspaceLookup.error}
         online={online}

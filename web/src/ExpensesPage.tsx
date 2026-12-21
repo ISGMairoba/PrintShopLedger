@@ -1,3 +1,4 @@
+import { customerInfo, customersHidden } from './customer-privacy.mjs';
 import { currency } from './screen-money';
 import SearchSelect from './SearchSelect';
 import { useFeedbackMessage } from './Feedback';
@@ -105,9 +106,9 @@ export default function ExpensesPage({
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
       .map((j) => ({
         id: j.id,
-        label: `#${j.id.slice(0, 8).toUpperCase()} · ${customers.get(j.customerId) ?? 'Customer'} · ${j.description}`,
+        label: `#${j.id.slice(0, 8).toUpperCase()} · ${customerInfo(customers.get(j.customerId) ?? 'Customer')} · ${j.description}`,
       }));
-  }, [ledger.jobs, ledger.customers, ledger.expenses]);
+  }, [ledger.jobs, ledger.customers, ledger.expenses, customersHidden()]);
   const { w } = useWords();
   const { expenseCategories } = useBusinessOptions();
   const voidFormId = useId();

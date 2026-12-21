@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { useId, useState } from 'react';
 import CurrencyInput from './CurrencyInput';
 import DialogActions from './DialogActions';
@@ -51,7 +52,7 @@ export default function PartnerPrices({ ledger, manager, disabled, save }: Props
           return (
             <article className="card" key={p.id}>
               <strong>
-                {ledger.customers.find((c) => c.id === p.customerId)?.name} ·{' '}
+                {customerInfo(ledger.customers.find((c) => c.id === p.customerId)?.name)} ·{' '}
                 {template?.name ?? service?.description ?? 'Unavailable item'}
               </strong>
               <p>{currency(p.price)} per unit</p>
@@ -184,7 +185,7 @@ function PriceDialog({
                 onChange={setCustomer}
                 options={ledger.customers
                   .filter((c) => !c.archived && c.id !== walkIn?.id)
-                  .map((c) => ({ value: c.id, label: [c.name, c.phone].filter(Boolean).join(' · ') }))}
+                  .map((c) => ({ value: c.id, label: customerInfo([c.name, c.phone].filter(Boolean).join(' · ')), keywords: c.name + ' ' + c.phone }))}
               />
             </label>
             {customer && !eligible && (

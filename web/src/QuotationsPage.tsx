@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { money } from './domain.mjs';
 import { customerList, listName, listsUsed } from './price-lists.mjs';
 import { PriceListPick } from './PriceListPick';
@@ -267,7 +268,7 @@ export default function QuotationsPage({
                       <tr key={q.id}>
                         <td>
                           <button className="text-button job-service" onClick={() => setViewing(q)}>
-                            {q.customerName}
+                            {customerInfo(q.customerName)}
                           </button>
                           <small>
                             {quotationRef(q.id)} · {q.lines.length}{' '}
@@ -409,7 +410,7 @@ export default function QuotationsPage({
       {deleting && (
         <Modal title="Delete quotation?" busy={busy} onClose={() => setDeleting(null)}>
           <p>
-            <strong>{quotationRef(deleting.id)}</strong> · {deleting.customerName} ·{' '}
+            <strong>{quotationRef(deleting.id)}</strong> · {customerInfo(deleting.customerName)} ·{' '}
             {currency(deleting.total)}
           </p>
           <p>It will no longer appear anywhere in the app. This cannot be undone from the app.</p>
@@ -463,8 +464,8 @@ function QuotationSummary({ quote }: { quote: Quotation }) {
   return (
     <>
       <p>
-        <strong>{quote.customerName}</strong>
-        {quote.customerPhone && ` · ${quote.customerPhone}`}
+        <strong>{customerInfo(quote.customerName)}</strong>
+        {quote.customerPhone && ` · ${customerInfo(quote.customerPhone)}`}
         <br />
         <small>
           Valid until {date(quote.validUntil)} ·{' '}
@@ -700,6 +701,7 @@ function QuotationEditor({
                 type="tel"
                 maxLength={40}
                 autoComplete="tel"
+                data-customer-private
                 value={savedCustomer ? savedCustomer.phone : phone}
                 disabled={!!savedCustomer}
                 onChange={(e) => setPhone(e.target.value)}

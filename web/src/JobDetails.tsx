@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { TeamChips } from './TeamAssign';
 import { listName } from './price-lists.mjs';
 import { JobWorkRecords } from './TeamPage';
@@ -124,7 +125,7 @@ export default function JobDetails({
         {w('JOB')} #{shortId(job.id)}
       </span>
       <p>
-        {customerName(job.customerId)} · {job.service}
+        {customerInfo(customerName(job.customerId))} · {job.service}
       </p>
       <p className="muted">
         Added by {job.createdByLabel || 'Not recorded'} on {lagosTime(job.createdAt)}

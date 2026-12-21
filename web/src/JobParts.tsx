@@ -371,6 +371,7 @@ export default function JobParts({
                 <input
                   aria-label="Collected by"
                   maxLength={80}
+                  data-customer-private
                   value={collectedBy}
                   onChange={(e) => setCollectedBy(e.target.value)}
                 />

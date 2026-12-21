@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { money } from './domain.mjs';
 import { currency } from './screen-money';
 import SearchSelect from './SearchSelect';
@@ -74,7 +75,7 @@ export default function CreditRefundDialog({
       }
     >
       <p>
-        {customer?.name ?? 'Customer'} has <strong>{currency(credit)}</strong> credit (money paid ahead and
+        {customerInfo(customer?.name ?? 'Customer')} has <strong>{currency(credit)}</strong> credit (money paid ahead and
         not used).
       </p>
       {error && (

@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency, documentCurrency } from './screen-money';
 import { partnerReport, partnerSections } from './partner-report.mjs';
 import { RETAIL_ONLY, activeLists, onPriceList, priceListFilterNote } from './price-lists.mjs';
@@ -1113,11 +1114,11 @@ function StatementTab({
         <>
           <section className="panel report-header">
             <div>
-              <h2>{statement.customer.name}</h2>
+              <h2>{customerInfo(statement.customer.name)}</h2>
               <p>
                 {statement.customer.code}
-                {statement.customer.phone && ` · ${statement.customer.phone}`}
-                {statement.customer.address && ` · ${statement.customer.address}`}
+                {statement.customer.phone && ` · ${customerInfo(statement.customer.phone)}`}
+                {statement.customer.address && ` · ${customerInfo(statement.customer.address)}`}
                 {statement.customer.archived && ' · Archived'}
               </p>
               <small>
@@ -1549,7 +1550,7 @@ function TransactionsTab({
                             {r.ref}
                             {r.drawer && <small>Drawer: {r.drawer}</small>}
                           </td>
-                          <td>{r.party}</td>
+                          <td>{/^(job|pay|adj)-/.test(r.id) ? customerInfo(r.party) : r.party}</td>
                           <td className="report-details">{r.details}</td>
                           <td>{r.method}</td>
                           <td>{r.staff}</td>

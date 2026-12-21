@@ -5692,3 +5692,30 @@ label:is(.check-label, .checkbox, .material-checkbox)
 .panel.partners .section-heading h3 {
   margin: 0;
 }
+
+/* Keep customer values intact for search and save. */
+@media screen {
+  html[data-hide-customers] :is([data-customer-private], #checkout-customer-input, input[aria-label^="Search customers"]) {
+    -webkit-text-security: disc;
+  }
+  @supports not (-webkit-text-security: disc) {
+    html[data-hide-customers] :is([data-customer-private], #checkout-customer-input, input[aria-label^="Search customers"]) {
+      color: transparent;
+      text-shadow: none;
+      caret-color: var(--accent);
+    }
+  }
+  .mobile-app-bar .header-tools {
+    gap: 4px;
+  }
+  .mobile-app-bar .header-tools .hide-amounts-button,
+  .mobile-app-bar .header-tools .notice-button {
+    padding-inline: 6px;
+    min-width: 36px;
+  }
+}
+@media screen and (max-width: 1150px) {
+  .header-tools .hide-amounts-button .notice-label {
+    display: none;
+  }
+}

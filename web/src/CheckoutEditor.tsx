@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { useSuggestionList } from './useSuggestionList';
 import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { currency, maskAmounts } from './screen-money';
@@ -1047,7 +1048,7 @@ export default function CheckoutEditor({
                 <strong>From quotation {fromQuotation.reference}.</strong>{' '}
                 {fromQuotation.customerId
                   ? 'Check the details, take any payment and complete checkout.'
-                  : `${fromQuotation.customerName}${fromQuotation.customerPhone ? ` (${fromQuotation.customerPhone})` : ''} is not a saved customer yet: choose them or use Add new customer.`}
+                  : `${customerInfo(fromQuotation.customerName)}${fromQuotation.customerPhone ? ` (${customerInfo(fromQuotation.customerPhone)})` : ''} is not a saved customer yet: choose them or use Add new customer.`}
                 {fromQuotation.changes.length > 0 && (
                   <>
                     {' '}
@@ -1065,8 +1066,8 @@ export default function CheckoutEditor({
             {clash && !customer && offlineCustomer.event && (
               <div className="notice notice-warning" role="alert">
                 <strong>
-                  The customer added offline ({offlineCustomer.event.data.name}
-                  {offlineCustomer.event.data.phone ? `, ${offlineCustomer.event.data.phone}` : ''}) cannot be
+                  The customer added offline ({customerInfo(offlineCustomer.event.data.name)}
+                  {offlineCustomer.event.data.phone ? `, ${customerInfo(offlineCustomer.event.data.phone)}` : ''}) cannot be
                   created.
                 </strong>
                 <p>{clash.message}</p>
@@ -1076,7 +1077,7 @@ export default function CheckoutEditor({
                 </p>
                 {clash.owner && !clash.owner.archived && (
                   <button type="button" onClick={() => choose(clash.owner!.id, clash.owner!.name)}>
-                    <Icon name="customers" /> Use {clash.owner.name}
+                    <Icon name="customers" /> Use {customerInfo(clash.owner.name)}
                   </button>
                 )}
               </div>
@@ -1168,7 +1169,7 @@ export default function CheckoutEditor({
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => choose(c.id, c.name)}
                         >
-                          <strong>{c.name}</strong> <span>{c.phone || 'No phone recorded'}</span>
+                          <strong>{customerInfo(c.name)}</strong> <span>{customerInfo(c.phone || 'No phone recorded')}</span>
                         </button>
                       ))}
                       {!matches.length && <p>No matching customer.</p>}
@@ -1187,7 +1188,7 @@ export default function CheckoutEditor({
                 </div>
                 {customer && (
                   <p className="muted">
-                    {customer.phone} · Wallet: {currency(walletBalance(working, customer.id))}
+                    {customerInfo(customer.phone)} · Wallet: {currency(walletBalance(working, customer.id))}
                   </p>
                 )}
                 <PriceListPick
@@ -1497,7 +1498,7 @@ export default function CheckoutEditor({
                           service.production.partnerOf !== customerId && (
                             <PartnerOverride
                               partner={
-                                ledger.customers.find((c) => c.id === service.production?.partnerOf)?.name ??
+                                customerInfo(ledger.customers.find((c) => c.id === service.production?.partnerOf)?.name) ??
                                 'a partner'
                               }
                               allowed={discountPolicy.canFlat}

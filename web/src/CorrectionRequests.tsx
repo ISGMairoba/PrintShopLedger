@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency } from './screen-money';
 import { useEffect, useId, useState } from 'react';
 import Icon from './Icon';
@@ -390,7 +391,7 @@ function requestSubject(ledger: Ledger, r: CorrectionRequest, w: (text: string) 
     const d = r.event.data as { customerId?: string; paymentId?: string };
     const customer = ledger.customers.find((c) => c.id === d.customerId)?.name ?? w('Customer');
     const payment = ledger.payments.find((p) => p.id === d.paymentId);
-    return `${w('Deposit')} · ${customer}${payment ? ` · ${currency(payment.amount)}` : ''}`;
+    return `${w('Deposit')} · ${customerInfo(customer)}${payment ? ` · ${currency(payment.amount)}` : ''}`;
   }
   const job = ledger.jobs.find((j) => j.id === r.jobId);
   return `${job?.description ?? w('Job')} #${r.jobId.slice(0, 8).toUpperCase()}`;

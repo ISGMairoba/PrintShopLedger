@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import BranchWallet, { type WalletTools } from './BranchWallet';
 import { currency } from './screen-money';
 import { customerBalanceFast, jobBalanceFast } from './balances.mjs';
@@ -50,9 +51,9 @@ export default function CustomerAccount({
     },
   );
   return (
-    <Modal title={`Account: ${customer.name}`} wide onClose={onClose}>
+    <Modal title={`Account: ${customerInfo(customer.name)}`} wide onClose={onClose}>
       <p>
-        Phone: {customer.phone} · Outstanding: {currency(customerBalanceFast(ledger, customer.id))} · Wallet:{' '}
+        Phone: {customerInfo(customer.phone)} · Outstanding: {currency(customerBalanceFast(ledger, customer.id))} · Wallet:{' '}
         {currency(walletBalance(ledger, customer.id))}
       </p>
       {walletTools &&
