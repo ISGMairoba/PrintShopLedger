@@ -208,7 +208,7 @@ export default function SaleAdjustmentsPage({
                     <strong>{j.description}</strong>
                     <small className="muted">
                       {customerInfo(ledger.customers.find((c) => c.id === j.customerId)?.name ?? 'Customer')}{' '}
-                      · {j.quantity ?? 1} sold · {currency(j.amount)} · {' '}
+                      · {j.quantity ?? 1} sold · {currency(j.amount)} ·{' '}
                       {new Date(j.createdAt).toLocaleDateString('en-GB', {
                         timeZone: 'Africa/Lagos',
                         day: 'numeric',
@@ -796,7 +796,7 @@ export function SaleAdjustmentEditor({
         </p>
       )}
       <p>
-        {customerInfo(ledger.customers.find((c) => c.id === job.customerId)?.name)} · {job.service} · {' '}
+        {customerInfo(ledger.customers.find((c) => c.id === job.customerId)?.name)} · {job.service} ·{' '}
         {w('Job')} #{job.id.slice(0, 8).toUpperCase()}
       </p>
       <p>

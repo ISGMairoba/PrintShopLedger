@@ -379,7 +379,7 @@ export default function JobTable({
                     </strong>
                   </label>
                   <span>
-                    {customerInfo(customer?.name ?? 'Unknown customer')} · {' '}
+                    {customerInfo(customer?.name ?? 'Unknown customer')} ·{' '}
                     {customerInfo(customer?.phone ?? '')}
                   </span>
                 </div>
