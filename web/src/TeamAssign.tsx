@@ -334,8 +334,10 @@ export function AssignDialog({
               checked={ids.includes(p.id)}
               onChange={(e) => setIds(e.target.checked ? [...ids, p.id] : ids.filter((id) => id !== p.id))}
             />
-            {p.name}
-            {p.role ? <small className="muted"> {p.role}</small> : null}
+            <span className="person-choice">
+              {p.name}
+              {p.role && <small className="muted"> {p.role}</small>}
+            </span>
           </label>
         ))}
         {!people.length && <p className="muted">Add people on Users → Team, or use an outside vendor.</p>}

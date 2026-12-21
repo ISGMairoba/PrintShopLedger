@@ -195,17 +195,19 @@ export default function AccountPage({
         <span className="user-avatar" aria-hidden="true">
           {initialsFor(staffName || '?', letters)}
         </span>
-        <label>
-          Your initials (up to 2)
-          <input
-            aria-label="Initials"
-            maxLength={2}
-            value={letters}
-            placeholder={initialsFor(staffName || '?')}
-            onChange={(event) => setLetters(event.target.value.replace(/[^\p{L}\p{N}]/gu, '').toUpperCase())}
-          />
-          <small>Shown in the round avatar. Leave empty to use the first letters of your name.</small>
-        </label>
+        <label htmlFor="account-initials">Your initials (up to 2)</label>
+        <input
+          id="account-initials"
+          aria-describedby="initials-hint"
+          aria-label="Initials"
+          maxLength={2}
+          value={letters}
+          placeholder={initialsFor(staffName || '?')}
+          onChange={(event) => setLetters(event.target.value.replace(/[^\p{L}\p{N}]/gu, '').toUpperCase())}
+        />
+        <small id="initials-hint">
+          Shown in the round avatar. Leave empty to use the first letters of your name.
+        </small>
         <button disabled={disabled || letters === initials}>
           <Icon name="save" /> Save initials
         </button>

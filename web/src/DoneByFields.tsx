@@ -190,8 +190,10 @@ export default function DoneByFields({
               checked={value.personIds.includes(p.id)}
               onChange={(e) => toggle(p.id, e.target.checked)}
             />
-            {p.name}
-            {p.role ? <small className="muted"> {p.role}</small> : null}
+            <span className="person-choice">
+              {p.name}
+              {p.role && <small className="muted"> {p.role}</small>}
+            </span>
           </label>
         ))}
       </div>

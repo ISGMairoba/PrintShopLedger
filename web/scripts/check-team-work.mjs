@@ -64,6 +64,13 @@ try {
           .click();
     };
     await nav('My Account');
+    const avatar = await page.locator('.initials-form .user-avatar').boundingBox();
+    const initials = await page.getByLabel('Initials', { exact: true }).boundingBox();
+    assert.ok(
+      Math.abs(avatar.y + avatar.height / 2 - initials.y - initials.height / 2) <= 1,
+      'Initials preview aligns with input',
+    );
+
     await page.getByRole('button', { name: 'Move Dashboard down' }).click();
     await page.getByRole('button', { name: 'Remove Dashboard' }).click();
     const picker = page.getByRole('combobox', { name: 'Add shortcut' });
@@ -239,6 +246,19 @@ try {
     await d.getByLabel('Share for Ada Finisher').fill('70');
     await d.getByLabel('Share for Local trial user').fill('20');
     await fits(page, 'Done by');
+    const rows = await d.locator('.done-by .page-limit-list > label:visible').evaluateAll((labels) =>
+      labels.map((label) => {
+        const { x, y, height } = label.getBoundingClientRect();
+        return { x, y, height };
+      }),
+    );
+    assert.ok(rows.length >= 2);
+    for (const row of rows) {
+      assert.ok(row.height >= 24, 'The whole row stays tappable');
+      assert.ok(row.height <= 34, 'Short checkbox rows stay compact');
+    }
+    if (mobile) assert.ok(rows[1].y - rows[0].y <= 34, 'No extra mobile gap between choices');
+
     await page.screenshot({ path: `/tmp/team-done-by-${mobile ? 'mobile' : 'desktop'}.png` });
     await d.getByRole('button', { name: 'Mark as Complete', exact: true }).click();
     await d.getByText('The shares must add up to 100%.', { exact: true }).waitFor();
