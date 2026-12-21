@@ -19,7 +19,9 @@ import { customerSummary } from './customer-summary.mjs';
 import { SortHeader, useTableSort } from './TableSort';
 import type { Customer, CustomerEvent, Ledger, FieldEvent } from './types';
 import { useWords } from './Words';
+import type { WalletTools } from './BranchWallet';
 type Props = {
+  walletTools?: WalletTools;
   ledger: Ledger;
   ready: boolean;
   busy: boolean;
@@ -48,6 +50,7 @@ export default function CustomersPage({
   onStatement,
   onRefundCredit,
   branches,
+  walletTools,
   initialAccountId = '',
 }: Props) {
   const { w } = useWords();
@@ -366,6 +369,7 @@ export default function CustomersPage({
       </section>
       {account && (
         <CustomerAccount
+          walletTools={walletTools}
           customer={account}
           ledger={ledger}
           branches={branches}

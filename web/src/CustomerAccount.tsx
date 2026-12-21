@@ -1,3 +1,4 @@
+import BranchWallet, { type WalletTools } from './BranchWallet';
 import { currency } from './screen-money';
 import { customerBalanceFast, jobBalanceFast } from './balances.mjs';
 import { allBranchesLedger } from './branches.mjs';
@@ -13,7 +14,9 @@ export default function CustomerAccount({
   ledger,
   onClose,
   branches,
+  walletTools,
 }: {
+  walletTools?: WalletTools;
   customer: Customer;
   ledger: Ledger;
   onClose: () => void;
@@ -52,6 +55,14 @@ export default function CustomerAccount({
         Phone: {customer.phone} · Outstanding: {currency(customerBalanceFast(ledger, customer.id))} · Wallet:{' '}
         {currency(walletBalance(ledger, customer.id))}
       </p>
+      {walletTools &&
+        branches &&
+        (walletTools.enabled.length >= 2 ||
+          branches.some((b) =>
+            b.ledger.payments.some((p) => p.customerId === customer.id && p.reference?.startsWith('Wallet ')),
+          )) && (
+          <BranchWallet key={customer.id} tools={walletTools} customer={customer} branches={branches} />
+        )}
       {branches && branches.length > 1 && (
         <>
           <h3>Across branches</h3>

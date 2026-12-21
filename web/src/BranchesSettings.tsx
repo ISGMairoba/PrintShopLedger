@@ -13,6 +13,7 @@ type Branch = {
   phone: string;
   archived: boolean;
   inheritFrom?: string;
+  walletTransfers?: boolean;
   kind?: 'branch' | 'store';
   type?: 'both' | 'print' | 'retail';
   prices?: 'main' | 'own';
@@ -207,6 +208,22 @@ export default function BranchesSettings({
                     </label>
                   </>
                 )}
+              </div>
+            )}
+            {canSetAccess && list.length > 1 && b.kind !== 'store' && b.customers !== 'own' && (
+              <div>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={!!b.walletTransfers}
+                    onChange={(e) => change(b.id, { walletTransfers: e.target.checked })}
+                  />
+                  Allow customer credit transfers
+                </label>
+                <small>
+                  Enable at both sales branches. General Managers and Developers can move credit online from
+                  the customer’s account. Wallets stay separate until a transfer is confirmed.
+                </small>
               </div>
             )}
             {b.kind !== 'store' && b.sells === 'chosen' && (

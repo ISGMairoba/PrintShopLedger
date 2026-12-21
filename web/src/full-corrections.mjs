@@ -1,3 +1,9 @@
+/** A zero-tender leg belongs to a paired transfer and cannot be corrected independently. */
+export const walletLeg = (p) =>
+  p?.amount === 0 &&
+  p.method === 'Other' &&
+  /^Wallet [0-9a-f-]{36}$/i.test(p.reference ?? '') &&
+  /^(Credit to |Credit from )/.test(p.methodLabel ?? '');
 import { normalizeLedger, validateMaterial } from './materials.mjs';
 import { materialSnapshot } from './material-display.mjs';
 import { quoteLine, accountToken, walletBalance } from './checkout.mjs';
@@ -180,7 +186,7 @@ export function applyCombinedCorrection(input, event) {
     throw Error('Invalid or reused correction IDs.');
   for (const edit of d.paymentEdits) {
     const payment = ledger.payments.find(
-      (p) => p.id === edit.paymentId && p.customerId === job.customerId && !p.refundId,
+      (p) => p.id === edit.paymentId && p.customerId === job.customerId && !p.refundId && !walletLeg(p),
     );
     if (!payment || !sameEvent(edit.expectedPayment, paymentCorrectionToken(payment)))
       throw Error('Payment changed. Sync and reopen the correction.');
@@ -407,7 +413,9 @@ export function applyFullCorrection(input, event) {
       excess -= move;
     }
   } else if (event.kind === 'payment.corrected') {
-    const p = payments.find((p) => p.id === d.paymentId && p.customerId === job.customerId && !p.refundId);
+    const p = payments.find(
+      (p) => p.id === d.paymentId && p.customerId === job.customerId && !p.refundId && !walletLeg(p),
+    );
     if (!p) throw Error('Choose a payment for this customer.');
     if (!sameEvent(d.expectedPayment, paymentCorrectionToken(p)))
       throw Error('Payment changed. Sync and reopen the correction.');
@@ -553,7 +561,9 @@ function applyDepositCorrection(ledger, event) {
   if (d.expectedAccount !== accountToken(ledger, customerId))
     throw Error('The customer account changed. Sync and reopen the correction.');
   const payments = structuredClone(ledger.payments);
-  const p = payments.find((x) => x.id === d.paymentId && x.customerId === customerId && !x.refundId);
+  const p = payments.find(
+    (x) => x.id === d.paymentId && x.customerId === customerId && !x.refundId && !walletLeg(x),
+  );
   if (!p) throw Error('Choose a payment for this customer.');
   if (!sameEvent(d.expectedPayment, paymentCorrectionToken(p)))
     throw Error('Payment changed. Sync and reopen the correction.');

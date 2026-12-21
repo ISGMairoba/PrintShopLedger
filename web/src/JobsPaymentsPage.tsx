@@ -1,3 +1,4 @@
+import { walletLeg } from './full-corrections.mjs';
 import { useAmountsHidden } from './screen-money';
 import { useTeam } from './TeamContext';
 import { myWork } from './team.mjs';
@@ -597,6 +598,7 @@ export default function JobsPaymentsPage({
                               )}
                               {onCorrectPayment &&
                                 !payment.refundId &&
+                                !walletLeg(payment) &&
                                 (canCorrectPayment?.(payment) ?? true) && (
                                   <button
                                     className="text-button"
