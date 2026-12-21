@@ -241,3 +241,68 @@ test('The usual people per stage are assigned at checkout', async () => {
     usual: { Printing: ['p-ada'] },
   });
 });
+
+test('Stage commission is frozen at recording, split once and paid only on confirmed completed work', async () => {
+  const { commissionBalance } = await import('../src/team-payouts.mjs');
+  const done = { ...job, serviceId: 'book', productionStatus: 'Completed' };
+  const rate = { amount: 50001, basis: 'stage' };
+  const l = {
+    ...ledger(),
+    jobs: [done],
+    teamTerms: [
+      { id: 'book', stageRates: { Printing: rate } },
+      { id: 'u-cash', commission: { kind: 'perStage', rate: 99999 } },
+    ],
+  };
+  const event = {
+    kind: 'team.work_recorded',
+    data: {
+      id: 'first',
+      stage: 'Printing',
+      jobId: 'j1',
+      unit: 'percent',
+      doneAt: job.createdAt,
+      shares: [
+        { personId: 'u-cash', share: 50 },
+        { personId: 'p-ada', share: 50 },
+      ],
+    },
+  };
+  const updated = applyTeamEvent(l, event);
+  assert.equal(commissionBalance(updated, 'u-cash').earned, 0);
+  updated.workRecords[0].status = 'confirmed';
+  updated.teamTerms[0].stageRates.Printing = { amount: 100, basis: 'unit' };
+  assert.equal(commissionBalance(updated, 'u-cash').earned, 25001);
+  assert.equal(commissionBalance(updated, 'p-ada').earned, 25000);
+  updated.workRecords.push({
+    ...updated.workRecords[0],
+    id: 'second',
+    shares: event.data.shares.map((s) => ({ ...s })),
+  });
+  assert.equal(commissionBalance(updated, 'u-cash').earned, 25001);
+  updated.jobs = [job];
+  assert.equal(commissionBalance(updated, 'u-cash').earned, 0);
+});
+test('Outsourced shares keep the vendor cost separate from in-house per-unit pay', async () => {
+  const { commissionBalance } = await import('../src/team-payouts.mjs');
+  const l = {
+    ...ledger(),
+    jobs: [{ ...job, productionStatus: 'Collected' }],
+    workRecords: [
+      {
+        id: 'a',
+        stage: 'Printing',
+        jobId: 'j1',
+        status: 'confirmed',
+        stageRate: { basis: 'unit', amount: 500 },
+        doneAt: job.createdAt,
+        recordedAt: job.createdAt,
+        unit: 'quantity',
+        shares: [{ personId: 'p-ada', share: 400 }],
+        vendor: { name: 'Vendor', share: 600, cost: 120000 },
+      },
+    ],
+  };
+  assert.equal(commissionBalance(l, 'p-ada').earned, 200000);
+  assert.equal(l.workRecords[0].vendor.cost, 120000);
+});

@@ -63,7 +63,8 @@ import {
   menuSections,
   pageAccessKey,
 } from './page-access.mjs';
-import MainMenu, { phoneBarPages, type MenuSection } from './app/MainMenu';
+import { PhoneTabs, usePhoneTabs } from './PhoneTabs';
+import MainMenu, { type MenuSection } from './app/MainMenu';
 import ExpensesPage from './ExpensesPage';
 import DrawerReviews from './DrawerReviews';
 import { setBusinessKeep, setKeepChoice } from './history-keep.mjs';
@@ -1610,7 +1611,12 @@ export default function App() {
     'Conflict Inbox':
       autoClosedDrawers + (canReviewConflicts ? Object.keys(state.syncConflicts ?? {}).length : 0),
   };
-  const barPages = phoneBarPages((item) => inMenu(item));
+  const sections = menuSections(inMenu) as MenuSection[];
+  const shortcuts = usePhoneTabs(
+    person,
+    sections.flatMap((section) => section.pages),
+  );
+  const barPages = shortcuts.tabs;
   // Team work: a Manager corrected one of my entries (owner's rule): I am told, until I dismiss it.
   const teamAlerts = [
     ...(session && teamOn(ledger, branding.settings)
@@ -2770,7 +2776,7 @@ export default function App() {
                       }
                     >
                       <MainMenu
-                        sections={menuSections(inMenu) as MenuSection[]}
+                        sections={sections}
                         page={page}
                         active={(item) =>
                           page === item ||
@@ -3346,6 +3352,12 @@ export default function App() {
                                   <section className="panel device-sign-out">{businessSignOut}</section>
                                 )}
                               <AccountPage
+                                navigation={
+                                  <PhoneTabs
+                                    config={shortcuts}
+                                    label={(item) => pageName(item, branding.settings.terms)}
+                                  />
+                                }
                                 key={`${scope}:${shop?.username}:${shop?.initials ?? ''}`}
                                 shopId={shop?.id ?? ''}
                                 userId={session?.user.id ?? ''}

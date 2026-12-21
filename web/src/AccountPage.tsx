@@ -17,9 +17,11 @@ export default function AccountPage({
   staffName = '',
   initials = '',
   pin,
+  navigation,
   deviceControls,
 }: {
   /** This device's lock options (remembered sign-in, face/fingerprint unlock), from App. */
+  navigation: ReactNode;
   deviceControls?: ReactNode;
   /** PIN lock: whether this person has a PIN, and saving a new hash (null removes it). */
   pin?: {
@@ -103,8 +105,7 @@ export default function AccountPage({
   }
   const disabled = busy || demo || !online;
   return (
-    <section className="panel editor">
-      <h2>My credentials</h2>
+    <section className="panel editor personal-settings">
       <label>
         Appearance on this device
         <select
@@ -125,6 +126,8 @@ export default function AccountPage({
           <option value="system">System</option>
         </select>
       </label>
+      {navigation}
+      <h2>My credentials</h2>
       <p>
         Connect to save changes. Your current password is required. Usernames are unique within this business.
       </p>

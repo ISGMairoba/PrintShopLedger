@@ -63,6 +63,27 @@ try {
           .first()
           .click();
     };
+    await nav('My Account');
+    await page.getByRole('button', { name: 'Move Dashboard down' }).click();
+    await page.getByRole('button', { name: 'Remove Dashboard' }).click();
+    const picker = page.getByRole('combobox', { name: 'Add shortcut' });
+    await picker.fill('Customers');
+    await picker.blur();
+    await page.getByRole('button', { name: 'Move Customers up' }).click();
+    await fits(page, 'Mobile navigation');
+    if (mobile) {
+      const shortcuts = page.getByRole('navigation', { name: 'Shortcuts' });
+      await shortcuts.getByRole('button', { name: 'Customers' }).waitFor();
+      assert.equal(
+        await shortcuts
+          .getByRole('button')
+          .nth(1)
+          .innerText()
+          .then((s) => s.trim()),
+        'Customers',
+      );
+    }
+    await page.getByRole('button', { name: 'Restore default shortcuts' }).click();
     await useUsualSteps(page, nav);
 
     // Off by default: no Team tab. The General Manager switches it on.
@@ -88,6 +109,9 @@ try {
     assert.equal(await page.getByLabel('Ask "Done by" on every stage move').isChecked(), true);
     assert.equal(await page.getByLabel('Who confirms work').inputValue(), '2');
 
+    await page.getByLabel('Commission', { exact: true }).check();
+    await page.getByRole('button', { name: /Save team work settings/i }).click();
+    await page.getByText('Team work settings saved.', { exact: true }).waitFor();
     // A Team person added by name.
     await nav('Users');
     await page.getByRole('tab', { name: 'Team', exact: true }).click();
@@ -109,6 +133,17 @@ try {
     await d.getByLabel('Price (₦)').fill('1000');
     await d.getByRole('button', { name: 'Save service', exact: true }).click();
     await d.waitFor({ state: 'detached' });
+    await nav('Users');
+    await page.getByRole('tab', { name: 'Team', exact: true }).click();
+    await page.getByText('Stage commissions', { exact: true }).click();
+    const servicePicker = page.getByRole('combobox', { name: 'Service or template' });
+    await servicePicker.fill('Laminating');
+    await servicePicker.blur();
+    await page.getByLabel('Printing commission', { exact: true }).fill('500');
+    await page.getByLabel('Printing basis', { exact: true }).selectOption('unit');
+    await fits(page, 'Stage commissions');
+    await page.getByRole('button', { name: 'Save stage commissions' }).click();
+    await page.getByText('Stage commissions saved.', { exact: true }).waitFor();
     await nav('Counter');
     await page.getByRole('button', { name: 'Add job', exact: true }).click();
     d = page.getByRole('dialog', { name: 'Add job' });

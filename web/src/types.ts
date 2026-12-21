@@ -972,7 +972,13 @@ export interface Ledger {
   workRecords?: WorkRecord[];
   workCorrections?: WorkCorrection[];
   /** Commission terms (pay): only those who set them, and each person their own. */
-  teamTerms?: { id: string; commission: CommissionTerms | null; version: number; modifiedAt?: string }[];
+  teamTerms?: {
+    id: string;
+    stageRates?: Record<string, StageRate>;
+    commission: CommissionTerms | null;
+    version: number;
+    modifiedAt?: string;
+  }[];
   /** Commission paid out or deducted (team-payouts.mjs): pay, so only those who set terms see others'. */
   teamPayouts?: {
     id: string;
@@ -1079,7 +1085,9 @@ export interface WorkShare {
   personId: string;
   share: number;
 }
+export type StageRate = { amount: number; basis: 'stage' | 'unit' };
 export interface WorkRecord {
+  stageRate?: StageRate;
   id: string;
   jobId: string;
   stage: string;
@@ -1576,6 +1584,7 @@ export type PartnerItem = {
 };
 
 export type PartnerPrice = {
+  batchSize?: number;
   id: string;
   version: number;
   customerId: string;

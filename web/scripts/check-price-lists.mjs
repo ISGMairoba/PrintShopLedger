@@ -184,6 +184,10 @@ try {
   d = page.getByRole('dialog', { name: 'Add partner price' });
   await d.getByRole('combobox', { name: 'Partner', exact: true }).fill('Book');
   await d.getByRole('combobox', { name: 'Item', exact: true }).fill('Books');
+  await d.getByRole('combobox', { name: 'Item', exact: true }).blur();
+  await d.getByLabel('Batch size', { exact: true }).fill('100');
+  await d.getByText('Normal selling price').waitFor();
+  assert.match(await d.innerText(), /per unit · .* for 100/);
   await d.getByLabel('Fixed price per unit (₦)').fill('350');
   await d.getByRole('button', { name: 'Save price' }).click();
   await d.waitFor({ state: 'detached' });

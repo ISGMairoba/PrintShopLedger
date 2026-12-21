@@ -449,8 +449,11 @@ export function applyTeamEvent(ledger, event) {
     if (!d.shares.length && !d.vendor) throw Error('Choose who did the work, or an outside vendor.');
     const list = ledger.workRecords ?? [];
     if (list.some((r) => r.id === d.id)) return ledger;
+    const job = ledger.jobs?.find((j) => j.id === d.jobId);
+    const rate = ledger.teamTerms?.find((t) => t.id === job?.serviceId)?.stageRates?.[d.stage];
     const record = {
       ...d,
+      stageRate: rate,
       recordedAt: new Date().toISOString(),
       status: 'recorded',
       version: 1,
@@ -479,7 +482,13 @@ export function applyTeamEvent(ledger, event) {
     const list = ledger.teamTerms ?? [];
     const old = list.find((t) => t.id === d.id);
     if ((old?.version ?? 0) !== (d.baseVersion ?? 0)) throw Error('These terms were changed elsewhere.');
-    const next = { id: d.id, commission: d.commission, version: (old?.version ?? 0) + 1, modifiedAt: now };
+    const next = {
+      id: d.id,
+      commission: d.commission,
+      ...(d.stageRates ? { stageRates: d.stageRates } : {}),
+      version: (old?.version ?? 0) + 1,
+      modifiedAt: now,
+    };
     return { ...ledger, teamTerms: old ? list.map((t) => (t.id === d.id ? next : t)) : [...list, next] };
   }
   if (event.kind === 'team.work_corrected') {

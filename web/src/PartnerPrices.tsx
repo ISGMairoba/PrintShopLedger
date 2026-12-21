@@ -5,7 +5,7 @@ import Modal from './Modal';
 import SearchSelect from './SearchSelect';
 import { TemplateInputs, tryTemplate } from './TemplateFields';
 import { money } from './domain.mjs';
-import { checkoutServices, partnerEligible } from './partner-prices.mjs';
+import { batchPreview, validBatch, checkoutServices, partnerEligible } from './partner-prices.mjs';
 import { editableInputs, templateDefaults, valueLabel } from './pricing-templates.mjs';
 import { walkInCustomer } from './quick-sale.mjs';
 import { currency } from './screen-money';
@@ -49,12 +49,13 @@ export default function PartnerPrices({ ledger, manager, disabled, save }: Props
               .filter((v) => v.key !== 'quantity')
               .map((v) => v.label + ' · ' + valueLabel(v, p.inputs[v.key])) ?? [];
           return (
-            <article key={p.id}>
+            <article className="card" key={p.id}>
               <strong>
                 {ledger.customers.find((c) => c.id === p.customerId)?.name} ·{' '}
                 {template?.name ?? service?.description ?? 'Unavailable item'}
               </strong>
               <p>{currency(p.price)} per unit</p>
+              {p.batchSize && <p>Batch size · {p.batchSize}</p>}
               {details.length > 0 && <p className="muted">{details.join(' · ')}</p>}
               {Object.values(p.variantPicks).map((id, i) => (
                 <p key={i}>{ledger.services.find((s) => s.id === id)?.description ?? id}</p>
@@ -118,14 +119,12 @@ function PriceDialog({
   const services: Service[] = checkoutServices(ledger);
   const template = templates.find((t) => t.id === item);
   const service = services.find((s) => s.id === item);
-  const check = template
-    ? tryTemplate(
-        ledger,
-        template,
-        inputs,
-        template.variables.find((v) => v.key === 'quantity')?.default ?? 1,
-      )
-    : null;
+  const defaultBatch = template?.variables.find((v) => v.key === 'quantity')?.default ?? 1;
+  const [batch, setBatch] = useState(String(current?.batchSize ?? defaultBatch));
+  const size = Number(batch);
+  const material = ledger.materials.find((m) => m.id === service?.materialId);
+  const check = template ? tryTemplate(ledger, template, inputs, size) : null;
+  const preview = batchPreview(service, material, check?.quote, size);
   const snapshot = check?.quote?.templateSnapshot;
   const eligible = partnerEligible(ledger, customer);
   const walkIn = walkInCustomer(ledger);
@@ -152,7 +151,7 @@ function PriceDialog({
           e.preventDefault();
           if (ending && current)
             return void submit({ ...current, baseVersion: current.version, ended: true });
-          if (!eligible || (!service && !snapshot)) return;
+          if (!validBatch(size) || !eligible || (!service && !snapshot)) return;
           void submit({
             id: current?.id ?? crypto.randomUUID(),
             baseVersion: current?.version ?? 0,
@@ -162,6 +161,7 @@ function PriceDialog({
             inputs: snapshot?.inputs ?? {},
             variantPicks: snapshot?.variantPicks ?? {},
             price: money(price),
+            batchSize: size,
           });
         }}
       >
@@ -208,9 +208,29 @@ function PriceDialog({
                   setItem(id);
                   const t = templates.find((x) => x.id === id);
                   setInputs(t ? templateDefaults(t) : {});
+                  setBatch(String(t?.variables.find((v) => v.key === 'quantity')?.default ?? 1));
                 }}
               />
             </label>
+            {item && (
+              <label>
+                Batch size
+                <input
+                  aria-label="Batch size"
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  min="1"
+                  max="1000000"
+                  step="1"
+                  value={batch}
+                  onChange={(e) => setBatch(e.target.value)}
+                />
+                <small>
+                  How many you prepare together. Customers can order any quantity at their agreed rate.
+                </small>
+              </label>
+            )}
             {template && (
               <TemplateInputs
                 ledger={ledger}
@@ -223,6 +243,25 @@ function PriceDialog({
             )}
             {check?.error && <p role="alert">{check.error}</p>}
             {item && !template && !service && <p role="alert">This item is unavailable.</p>}
+            {item && (
+              <div className="notice" role="status">
+                <strong>Normal selling price</strong>
+                {preview ? (
+                  <p>
+                    {currency(preview.unit)} per {material?.requireSize ? material.measurementUnit : 'unit'}
+                    {preview.total !== null
+                      ? ' · ' + currency(preview.total) + ' for ' + size
+                      : ' · Enter dimensions at checkout for the total.'}
+                  </p>
+                ) : (
+                  <p>
+                    {service?.customPrice
+                      ? 'Price is entered at checkout. There is no standard rate.'
+                      : 'Enter a valid batch size and configuration to see the price.'}
+                  </p>
+                )}
+              </div>
+            )}
             <label>
               Fixed price per unit (₦)
               <CurrencyInput required value={price} onValueChange={setPrice} />

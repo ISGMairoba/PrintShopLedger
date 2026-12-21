@@ -1,3 +1,4 @@
+import StageCommissions from './StageCommissions';
 import { money } from './domain.mjs';
 import { currency } from './screen-money';
 import { useId, useState } from 'react';
@@ -354,6 +355,7 @@ export default function TeamPage({
           {error}
         </p>
       )}
+      {setsTerms && <StageCommissions />}
       {!!refused?.length && (
         <div className="notice" role="status">
           <strong>Team changes the server did not save</strong>

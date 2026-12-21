@@ -54,3 +54,18 @@ test('Manual and shelf prices stay customer specific and respect the feature swi
   setPartnerPricing({});
   assert.equal(quoteLine(next, line, false, id(2)).amount, 17600);
 });
+
+test('Batch recommendation uses the normal template, tier or pack total and leaves manual rates open', async () => {
+  const { batchPreview } = await import('../src/partner-prices.mjs');
+  assert.deepEqual(batchPreview(null, null, { amount: 123456 }, 100), { unit: 1235, total: 123456 });
+  assert.deepEqual(batchPreview({ price: 500, priceTiers: [{ from: 50, price: 300 }] }, null, null, 50), {
+    unit: 300,
+    total: 15000,
+  });
+  assert.deepEqual(batchPreview({ price: 500, packPrices: [{ quantity: 5, price: 2000 }] }, null, null, 6), {
+    unit: 417,
+    total: 2500,
+  });
+  assert.equal(batchPreview({ customPrice: true }, null, null, 100), null);
+  assert.equal(batchPreview({ price: 100 }, null, null, 0), null);
+});

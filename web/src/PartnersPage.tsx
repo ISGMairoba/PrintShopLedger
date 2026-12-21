@@ -69,9 +69,6 @@ export default function PartnersPage({
   };
   return (
     <section className="panel partners">
-      <div className="section-heading">
-        <h2>Partners</h2>
-      </div>
       <PartnerPrices ledger={ledger} manager={level >= 3} disabled={off} save={onSave} />
       <div className="section-heading">
         <h3>Finished stock</h3>
