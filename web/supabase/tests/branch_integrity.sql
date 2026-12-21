@@ -1,5 +1,7 @@
 -- Same customer, two locations. Exercise the actual checkout RPC and rejection path.
 begin;
+-- Use the same business day as private.ensure_branch_cash, including after midnight in Lagos.
+set local time zone 'Africa/Lagos';
 do $test$
 declare
   owner uuid := gen_random_uuid(); shop uuid; customer uuid := gen_random_uuid();
