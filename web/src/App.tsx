@@ -6,6 +6,7 @@ import {
   allowedBranches,
   branchesOf,
   branchLedger,
+  branchMember,
   branchCustomersLedger,
   chosenItemsLedger,
   catalogueSource,
@@ -303,7 +304,14 @@ export default function App() {
   const [demo, setDemo] = useState(!supabase);
   const { session, setSession, businessSession, setBusinessSession, authReady, authStartupError, keptStaff } =
     useAuthSessions(authEpoch, setMessage);
-  const { shops, shop, setShop, workspaceLookup, setWorkspaceLookup, workspaceIdentity } = useWorkspaces({
+  const {
+    shops,
+    shop: baseShop,
+    setShop,
+    workspaceLookup,
+    setWorkspaceLookup,
+    workspaceIdentity,
+  } = useWorkspaces({
     businessSession,
     session,
     demo,
@@ -358,8 +366,12 @@ export default function App() {
   const [conflictReviewHidden, setConflictReviewHidden] = useState(false);
   const scope = demo
     ? 'local-trial'
-    : businessSession && session && shop && shop.userId === session.user.id && shop.accessLevel > 0
-      ? `${session.user.id}:${shop.id}`
+    : businessSession &&
+        session &&
+        baseShop &&
+        baseShop.userId === session.user.id &&
+        baseShop.accessLevel > 0
+      ? `${session.user.id}:${baseShop.id}`
       : '';
   // Team work: the latest correction alert dismissed on this device (scope changes reload it).
   const [teamSeenFor, setTeamSeenFor] = useState({ scope: '', at: '' });
@@ -375,7 +387,7 @@ export default function App() {
         })();
   const setTeamSeen = (at: string) => setTeamSeenFor({ scope, at });
   // Trusted printing signs QZ Tray requests with this business's key (staff sign-in required).
-  const signingShop = !demo && scope && supabase ? (shop?.id ?? '') : '';
+  const signingShop = !demo && scope && supabase ? (baseShop?.id ?? '') : '';
   useEffect(() => {
     setPrintSigner(
       signingShop
@@ -389,9 +401,9 @@ export default function App() {
   // The device's branch, once known: its own colours and logos (Business Settings → Settings for).
   const [themeBranch, setThemeBranch] = useState(MAIN);
   const businessBranding = useBusinessBranding(
-    shop?.id ?? '',
+    baseShop?.id ?? '',
     scope,
-    demo ? 'Local trial' : (shop?.name ?? ''),
+    demo ? 'Local trial' : (baseShop?.name ?? ''),
     online,
     demo,
     themeBranch,
@@ -399,16 +411,16 @@ export default function App() {
   // The branch this device works in (branches.mjs). One-branch businesses always use the main one.
   const branchChoices = allowedBranches(
     businessBranding.settings,
-    shop?.userId ?? '',
-    demo ? 5 : (shop?.accessLevel ?? 0),
+    baseShop?.userId ?? '',
+    demo ? 5 : (baseShop?.accessLevel ?? 0),
   );
   const [branchChoice, setBranchChoice] = useState<string | null>(() => (scope ? storedBranch(scope) : null));
   useEffect(() => setBranchChoice(scope ? storedBranch(scope) : null), [scope]);
   // Notice board (online only): unread count in the header, the board in a dialog.
   const noticeBoard = useNotices(
-    shop?.id,
-    !demo && !!shop?.id && !!session && online,
-    `${shop?.userId ?? ''}|${branchChoice ?? ''}`,
+    baseShop?.id,
+    !demo && !!baseShop?.id && !!session && online,
+    `${baseShop?.userId ?? ''}|${branchChoice ?? ''}`,
   );
   const [noticesOpen, setNoticesOpen] = useState(false);
   // Hold sale: carts put aside on this device (held-sales.mjs); `resuming` is the one reopened.
@@ -443,6 +455,7 @@ export default function App() {
     branchChoices.length === 1
       ? branchChoices[0]
       : (branchChoices.find((b) => b.id === branchChoice) ?? null);
+  const shop: Shop | null = useMemo(() => branchMember(baseShop, activeBranch), [baseShop, activeBranch]);
   // The settings as this branch sees them: a branch's own type (retail, print or both) decides
   // which parts of the app show. Business Settings edits the business's own (businessBranding).
   const branding = useMemo(() => {
@@ -698,6 +711,7 @@ export default function App() {
   // The owner's master view (Dashboard and Reports): every branch together, or one of them.
   const ownerView =
     multiBranch &&
+    (demo || shop === baseShop) &&
     seesAllBranches(branding.settings, shop?.userId ?? '', demo ? 5 : (shop?.accessLevel ?? 0));
   const [masterBranch, setMasterBranch] = useState('all');
   const openBranches = useMemo(

@@ -1,4 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { branchFetch, requestBranch } from './device-branch';
+type Reviewer = { id: string; accessLevel: number; branchCaps?: Record<string, number> };
+function mayReview(item: Reviewer, shopId: string) {
+  return (
+    item.id === shopId &&
+    Math.min(item.accessLevel, item.branchCaps?.[requestBranch()] ?? item.accessLevel) >= 2
+  );
+}
 type Approval = { scope: string; shopId: string; client: SupabaseClient; expires: number };
 let approval: Approval | null = null;
 export function clearConflictApproval() {
@@ -28,6 +36,7 @@ export async function approveConflictReview(
     import.meta.env.VITE_SUPABASE_URL,
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
     {
+      global: { fetch: branchFetch },
       auth: {
         persistSession: false,
         autoRefreshToken: false,
@@ -43,9 +52,7 @@ export async function approveConflictReview(
       .rpc('list_my_shops')
       .abortSignal(AbortSignal.timeout(20000));
     if (lookupError) throw lookupError;
-    const member = shops?.find(
-      (item: { id: string; accessLevel: number }) => item.id === shopId && item.accessLevel >= 2,
-    );
+    const member = shops?.find((item: Reviewer) => mayReview(item, shopId));
     if (!member) throw Error('Admin, Manager or Developer access is required to review conflicts.');
     approval = { scope, shopId, client, expires: Date.now() + 5 * 60000 };
     return member.staffName || member.username || 'Supervisor';
@@ -57,8 +64,7 @@ export async function approveConflictReview(
 export async function requireConflictReviewer(staff: SupabaseClient, scope: string, shopId: string) {
   const { data, error } = await staff.rpc('list_my_shops').abortSignal(AbortSignal.timeout(20000));
   if (error) throw Error(error.message);
-  if (data?.some((item: { id: string; accessLevel: number }) => item.id === shopId && item.accessLevel >= 2))
-    return staff;
+  if (data?.some((item: Reviewer) => mayReview(item, shopId))) return staff;
   const current = approval;
   if (!current || current.scope !== scope || current.shopId !== shopId || current.expires < Date.now()) {
     clearConflictApproval();
@@ -67,10 +73,7 @@ export async function requireConflictReviewer(staff: SupabaseClient, scope: stri
   const { data: shops, error: lookupError } = await current.client
     .rpc('list_my_shops')
     .abortSignal(AbortSignal.timeout(20000));
-  if (
-    lookupError ||
-    !shops?.some((item: { id: string; accessLevel: number }) => item.id === shopId && item.accessLevel >= 2)
-  ) {
+  if (lookupError || !shops?.some((item: Reviewer) => mayReview(item, shopId))) {
     clearConflictApproval();
     throw Error('Supervisor access is no longer available. Ask an Admin to sign in again.');
   }

@@ -14,6 +14,7 @@ type Branch = {
   archived: boolean;
   inheritFrom?: string;
   walletTransfers?: boolean;
+  staffRoles?: Record<string, number>;
   kind?: 'branch' | 'store';
   type?: 'both' | 'print' | 'retail';
   prices?: 'main' | 'own';
@@ -60,6 +61,9 @@ export default function BranchesSettings({
   const active = list.filter((b) => !b.archived);
   const change = (id: string, patch: Partial<Branch>) =>
     onBranches(list.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const [roleUser, setRoleUser] = useState('');
+  const eligible = (staff ?? []).filter((s) => !s.archived && s.rank >= 2 && s.rank <= 3);
+  const person = eligible.find((s) => s.userId === roleUser);
   const memberAccess = (userId: string) => access[userId] ?? [MAIN];
   const setMember = (userId: string, next: string[]) => {
     const copy = { ...access };
@@ -356,6 +360,56 @@ export default function BranchesSettings({
             </div>
           )}
         </>
+      )}
+      {canSetAccess && list.length > 1 && eligible.length > 0 && (
+        <section className="editor">
+          <h3>Role at each branch</h3>
+          <p className="muted">
+            Choose an Admin or Manager to limit their authority at an assigned branch. This affects discounts,
+            approvals, corrections and staff management. Personal page restrictions still apply. At a lower
+            rank, staff only see that branch’s reports.
+          </p>
+          <label>
+            Staff member
+            <SearchSelect
+              label="Staff member for branch roles"
+              value={roleUser}
+              onChange={setRoleUser}
+              pinned={[{ value: '', label: 'Choose staff member' }]}
+              options={eligible.map((s) => ({ value: s.userId, label: s.name }))}
+            />
+          </label>
+          {person && (
+            <div className="form-grid">
+              {active
+                .filter((b) => memberAccess(person.userId).some((id) => id === '*' || id === b.id))
+                .map((b) => (
+                  <label key={b.id}>
+                    {b.name}
+                    <select
+                      aria-label={person.name + ' role at ' + b.name}
+                      value={
+                        (b.staffRoles?.[person.userId] ?? 5) < person.rank
+                          ? b.staffRoles?.[person.userId]
+                          : ''
+                      }
+                      onChange={(e) => {
+                        const staffRoles = { ...b.staffRoles };
+                        if (e.target.value) staffRoles[person.userId] = Number(e.target.value);
+                        else delete staffRoles[person.userId];
+                        change(b.id, { staffRoles });
+                      }}
+                    >
+                      <option value="">Business role ({person.rank === 3 ? 'Manager' : 'Admin'})</option>
+                      {person.rank === 3 && <option value="2">Admin</option>}
+                      <option value="1">Cashier</option>
+                    </select>
+                  </label>
+                ))}
+            </div>
+          )}
+          <small>Use Who works where to remove branch access. Offline devices pick up changes on sync.</small>
+        </section>
       )}
       {choosing && items && (
         <BranchItemsDialog

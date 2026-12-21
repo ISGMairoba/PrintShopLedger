@@ -35,7 +35,13 @@ begin
     update public.business_settings set settings=jsonb_set(cfg,'{branches,1,archived}','true') where shop_id=shop;
     raise exception 'Archived parent accepted';
   exception when others then if sqlerrm <> 'Choose an open sales branch as the settings source.' then raise; end if; end;
+  cfg:=jsonb_set(cfg,'{branches,1,staffRoles}',jsonb_build_object(manager::text,1));
+  update public.business_settings set settings=cfg where shop_id=shop returning version into current_version;
   perform set_config('request.jwt.claim.sub',manager::text,true);
+  begin
+    update public.business_settings set settings=cfg #- '{branches,1,staffRoles}' where shop_id=shop;
+    raise exception 'Manager removed own role restriction';
+  exception when insufficient_privilege then null; end;
   begin
     update public.business_settings set settings=jsonb_set(cfg,'{branches,0,sells}','"all"') where shop_id=shop;
     raise exception 'Manager bypassed selected catalogue';
