@@ -123,8 +123,8 @@ export class CanvasDoc {
       let line = '';
       for (const word of para.split(/(\s+)/)) {
         const next = line + word;
-        if (line && this.getTextWidth(next.trimEnd()) > width && word.trim()) {
-          out.push(line.trimEnd());
+        if (this.getTextWidth(next.trimEnd()) > width && word.trim()) {
+          if (line.trim()) out.push(line.trimEnd());
           line = word.trimStart();
           // A single word longer than the line: break it.
           while (this.getTextWidth(line) > width && line.length > 1) {

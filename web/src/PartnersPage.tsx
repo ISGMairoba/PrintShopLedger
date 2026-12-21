@@ -1,3 +1,5 @@
+import PartnerPrices from './PartnerPrices';
+import SearchSelect from './SearchSelect';
 import { currency } from './screen-money';
 import { useId, useState } from 'react';
 import DialogActions from './DialogActions';
@@ -69,9 +71,13 @@ export default function PartnersPage({
     <section className="panel partners">
       <div className="section-heading">
         <h2>Partners</h2>
+      </div>
+      <PartnerPrices ledger={ledger} manager={level >= 3} disabled={off} save={onSave} />
+      <div className="section-heading">
+        <h3>Finished stock</h3>
         {level >= 3 && (
           <button type="button" disabled={off} data-opens-dialog onClick={() => setDialog({ kind: 'add' })}>
-            <Icon name="add" /> Add partner item
+            <Icon name="add" /> Add stock agreement
           </button>
         )}
       </div>
@@ -116,9 +122,8 @@ export default function PartnersPage({
       )}
       {items.length === 0 ? (
         <p className="muted">
-          No partner items yet. A partner item is a service made for one regular client at a fixed price: you
-          keep an agreed stock ready, use it first, and make the rest in the best batch size. Add one with
-          “Add partner item”.
+          Stock agreements reserve finished goods made for one customer. Set a price above for a shared
+          service or template.
         </p>
       ) : (
         <div className="card-grid">
@@ -373,7 +378,7 @@ function AgreementDialog({
   const taken = new Set((ledger.partnerItems ?? []).filter((p) => p.id !== item?.id).map((p) => p.id));
   return (
     <Modal
-      title={item ? 'Partner agreement' : 'Add partner item'}
+      title={item ? 'Partner agreement' : 'Add stock agreement'}
       busy={busy}
       onClose={onClose}
       footer={
@@ -411,44 +416,34 @@ function AgreementDialog({
       >
         <label>
           Partner
-          <select
-            aria-label="Partner"
+          <SearchSelect
+            label="Partner"
             required
             disabled={!!item}
             value={customerId}
-            onChange={(e) => setCustomerId(e.target.value)}
-          >
-            <option value="">Choose a customer</option>
-            {[...ledger.customers]
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-          </select>
+            onChange={setCustomerId}
+            placeholder="Choose a customer"
+            options={ledger.customers
+              .filter((c) => !c.archived)
+              .map((c) => ({ value: c.id, label: c.name, keywords: c.phone }))}
+          />
         </label>
         <label>
-          Item (a fixed-price service)
-          <select
-            aria-label="Item"
+          Stock item (dedicated service)
+          <SearchSelect
+            label="Item"
             required
             disabled={!!item}
             value={serviceId}
-            onChange={(e) => setServiceId(e.target.value)}
-          >
-            <option value="">Choose a service</option>
-            {services
+            onChange={setServiceId}
+            placeholder="Choose a service"
+            options={services
               .filter(
                 (s) =>
                   !taken.has(s.id) && (!s.production?.partnerOf || s.production.partnerOf === customerId),
               )
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.description} · {currency(s.price)}
-                </option>
-              ))}
-          </select>
+              .map((s) => ({ value: s.id, label: s.description + ' · ' + currency(s.price) }))}
+          />
           <small>
             Its price is the fixed price; its own steps (Services) leave out stages like Design. Its materials
             are taken in production, when they are confirmed.
@@ -468,43 +463,49 @@ function AgreementDialog({
         </label>
         <label>
           If the agreement ends, the stock left is
-          <select
+          <SearchSelect
+            label="If the agreement ends"
             name="endRule"
-            aria-label="If the agreement ends"
             defaultValue={item?.endRule ?? 'partnerPays'}
-          >
-            {END_RULES.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
+            options={END_RULES.map(([value, label]) => ({ value, label }))}
+          />
         </label>
         <label>
           Collecting
-          <select name="collectRule" aria-label="Collecting" defaultValue={item?.collectRule ?? 'together'}>
-            <option value="together">All together</option>
-            <option value="parts">The ready part first, the rest later</option>
-          </select>
+          <SearchSelect
+            label="Collecting"
+            name="collectRule"
+            defaultValue={item?.collectRule ?? 'together'}
+            options={[
+              { value: 'together', label: 'All together' },
+              { value: 'parts', label: 'The ready part first, the rest later' },
+            ]}
+          />
         </label>
         <label>
           When stock gets low
-          <select
+          <SearchSelect
+            label="When stock gets low"
             name="refillPrompt"
-            aria-label="When stock gets low"
             defaultValue={item?.refillPrompt ?? 'ask'}
-          >
-            <option value="ask">Ask to prepare more</option>
-            <option value="auto">Prepare a batch</option>
-            <option value="never">Do nothing</option>
-          </select>
+            options={[
+              { value: 'ask', label: 'Ask to prepare more' },
+              { value: 'auto', label: 'Prepare a batch' },
+              { value: 'never', label: 'Do nothing' },
+            ]}
+          />
         </label>
         <label>
           Cost of stock made in advance counts
-          <select name="costTiming" aria-label="Cost counts" defaultValue={item?.costTiming ?? 'used'}>
-            <option value="used">When the materials are used</option>
-            <option value="sold">When it is sold</option>
-          </select>
+          <SearchSelect
+            label="Cost counts"
+            name="costTiming"
+            defaultValue={item?.costTiming ?? 'used'}
+            options={[
+              { value: 'used', label: 'When the materials are used' },
+              { value: 'sold', label: 'When it is sold' },
+            ]}
+          />
         </label>
         <label>
           Price review date (optional)
@@ -628,13 +629,12 @@ function EndDialog({
       >
         <label>
           The {item.onHand} left in stock
-          <select aria-label="The stock left" value={rule} onChange={(e) => setRule(e.target.value)}>
-            {END_RULES.map(([k, label]) => (
-              <option key={k} value={k}>
-                {label}
-              </option>
-            ))}
-          </select>
+          <SearchSelect
+            label="The stock left"
+            value={rule}
+            onChange={setRule}
+            options={END_RULES.map(([value, label]) => ({ value, label }))}
+          />
         </label>
       </form>
       <p className="muted">

@@ -1,3 +1,4 @@
+import ListedCombobox from './ListedCombobox';
 import { useMemo, useState } from 'react';
 import Icon from './Icon';
 import Modal from './Modal';
@@ -123,26 +124,20 @@ export default function SheetEntryDialog({
             onChange={(e) => setSheet(e.target.value)}
           />
         </label>
-        <label>
-          {w('Job number')}
-          <input
-            aria-label="Job number"
-            list="sheet-jobs"
-            placeholder="#3222F0C8"
-            value={number}
-            onChange={(e) => {
-              setNumber(e.target.value);
-              setEntries({});
-            }}
-          />
-          <datalist id="sheet-jobs">
-            {pending.map((j) => (
-              <option key={j.id} value={jobRef(j)}>
-                {`${j.description || j.service} × ${j.quantity ?? 1}`}
-              </option>
-            ))}
-          </datalist>
-        </label>
+        <ListedCombobox
+          label={w('Job number')}
+          required={false}
+          placeholder="#3222F0C8"
+          value={number}
+          options={pending.map((j) => jobRef(j))}
+          details={Object.fromEntries(
+            pending.map((j) => [jobRef(j), `${j.description || j.service} × ${j.quantity ?? 1}`]),
+          )}
+          onChange={(next) => {
+            setNumber(next);
+            setEntries({});
+          }}
+        />
       </div>
       {number.trim().length >= 6 && !job && (
         <p className="notice notice-warning" role="status">

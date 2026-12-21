@@ -1,3 +1,4 @@
+import ListedCombobox from './ListedCombobox';
 import { money } from './domain.mjs';
 import { currency } from './screen-money';
 import { useId, useState } from 'react';
@@ -133,23 +134,18 @@ export default function StockAdjustDialog({
                 required
               />
             </label>
-            <label>
-              Reason / note
-              <input
-                name="reason"
-                list="stock-reason-suggestions"
-                maxLength={500}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Choose a suggestion or enter your own note"
-              />
-            </label>
+            <ListedCombobox
+              label="Reason / note"
+              name="reason"
+              maxLength={500}
+              required={false}
+              options={suggestions}
+              value={reason}
+              onChange={setReason}
+              placeholder="Choose a suggestion or enter your own note"
+            />
           </div>
-          <datalist id="stock-reason-suggestions">
-            {suggestions.map((item) => (
-              <option key={item} value={item} />
-            ))}
-          </datalist>
+
           <div className="reason-options" aria-label="Suggested stock notes">
             {stockReasons.map((item) => (
               <button type="button" className="secondary" key={item} onClick={() => setReason(item)}>

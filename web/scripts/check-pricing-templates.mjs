@@ -265,7 +265,7 @@ try {
     await nav('Price & compare');
     const c = page.getByRole('region', { name: 'Price and compare' });
     await c.getByRole('textbox', { name: 'Quantity', exact: true }).fill('50');
-    await c.getByLabel('Inner paper', { exact: true }).selectOption({ label: 'Paper 80gsm' });
+    await pick(c, 'Inner paper', { text: 'Paper 80gsm' });
     // 650 × ₦13 + ₦5,000 = ₦13,450 → ₦17,485 → ₦17,500.
     await c.getByText('₦17,500.00').first().waitFor();
     assert.match(

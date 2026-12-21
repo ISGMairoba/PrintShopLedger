@@ -1,3 +1,4 @@
+import { pick, pickedValue, pickOptions } from './pick.mjs';
 // A pricing template that takes stock from a product with variants: the variant is picked at
 // checkout (and taken from its stock), or left for production; the editor offers the product.
 import { readCopy } from './local-copy.mjs';
@@ -126,22 +127,17 @@ try {
     await nav('Price & compare');
     const c = page.getByRole('region', { name: 'Price and compare' });
     await c.getByLabel('Quantity', { exact: true }).fill('10');
-    const variant = c.getByLabel('Envelope variant', { exact: true });
-    assert.equal(await variant.inputValue(), '');
-    assert.deepEqual(await variant.locator('option').allInnerTexts(), [
-      'Decide in production',
-      'Blue',
-      'White',
-    ]);
+    assert.equal(await pickedValue(c, 'Envelope variant'), '');
+    assert.deepEqual(await pickOptions(c, 'Envelope variant'), ['Decide in production', 'Blue', 'White']);
     await c.getByText('Staff confirm the variant used in production.').waitFor();
-    await variant.selectOption({ label: 'White' });
+    await pick(c, 'Envelope variant', { text: 'White' });
     await c.getByText('Taken from stock at checkout.').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     // Checkout carries the pick and takes the envelopes from the White variant's stock.
     await c.getByRole('button', { name: 'Start checkout', exact: true }).click();
     const d = page.getByRole('dialog', { name: 'Add job' });
-    assert.equal(await d.getByLabel('Envelope variant', { exact: true }).inputValue(), id(72));
+    assert.equal(await pickedValue(d, 'Envelope variant'), id(72));
     await d.getByLabel('Customer name or phone', { exact: true }).fill('Book');
     await d.getByRole('option', { name: /Book customer/ }).click();
     await d.getByLabel('Money received (₦)', { exact: true }).fill('1000');

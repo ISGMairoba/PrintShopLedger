@@ -1229,22 +1229,24 @@ export default function BusinessSettingsPage({
                   own settings tab. Nothing recorded is deleted; turning it back on shows it again.
                 </p>
                 <div className="business-type-features" role="group" aria-label="Parts of the app">
-                  {optionalFeatures.map(([page, label]) => (
-                    <label key={page} className="check-label">
-                      <input
-                        type="checkbox"
-                        checked={featureOn(draft, page)}
-                        onChange={(e) => {
-                          const features = { ...(draft.features ?? {}), [page]: e.target.checked };
-                          // Keep only the parts that differ from the business type.
-                          if (typeFeatures(draft.businessType)[page] === e.target.checked)
-                            delete features[page];
-                          field('features', features);
-                        }}
-                      />
-                      {label}
-                    </label>
-                  ))}
+                  {optionalFeatures
+                    .filter(([page]) => page !== 'Partner stock required' || featureOn(draft, 'Partners'))
+                    .map(([page, label]) => (
+                      <label key={page} className="check-label">
+                        <input
+                          type="checkbox"
+                          checked={featureOn(draft, page)}
+                          onChange={(e) => {
+                            const features = { ...(draft.features ?? {}), [page]: e.target.checked };
+                            // Keep only the parts that differ from the business type.
+                            if (typeFeatures(draft.businessType)[page] === e.target.checked)
+                              delete features[page];
+                            field('features', features);
+                          }}
+                        />
+                        {label}
+                      </label>
+                    ))}
                   {teamReady && (
                     <TeamWorkSettings
                       value={draft.teamWork}

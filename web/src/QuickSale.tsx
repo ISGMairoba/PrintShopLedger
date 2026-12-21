@@ -1,3 +1,4 @@
+import { partnerRate } from './partner-prices.mjs';
 import { currency, maskAmounts } from './screen-money';
 import { minOrderRule } from './min-order.mjs';
 import { customerList, listedService } from './price-lists.mjs';
@@ -165,6 +166,7 @@ export default function QuickSale({
       policy: discountPolicy,
       source: defaultSource(options),
       priceList: saleList,
+      customerId: textCustomer?.id,
     });
   } catch (cause) {
     priceError = cause instanceof Error ? cause.message : String(cause);
@@ -426,9 +428,13 @@ export default function QuickSale({
               {cart.map((line) => {
                 const retail = products.find((x) => x.id === line.serviceId);
                 const svc = ledger.services.find((x) => x.id === line.serviceId);
+                const rate = partnerRate(ledger, textCustomer?.id, line.serviceId);
                 let p = retail;
                 try {
-                  const listed = listedService(svc, saleList, line.quantity).service;
+                  const listed =
+                    rate && svc
+                      ? { ...svc, price: rate.price, priceTiers: [], packPrices: [] }
+                      : listedService(svc, saleList, line.quantity).service;
                   if (retail && listed && listed !== svc)
                     p = {
                       ...retail,
@@ -457,7 +463,10 @@ export default function QuickSale({
                           {`Minimum order is ${p.minOrder}.`}
                         </small>
                       )}
-                      {saleList && <ListNote service={svc} list={saleList} quantity={line.quantity} />}
+                      {rate && <small>Partner price</small>}
+                      {!rate && saleList && (
+                        <ListNote service={svc} list={saleList} quantity={line.quantity} />
+                      )}
                       {short && (
                         <small className={blocked ? 'danger-text' : 'stock-near-text'}>
                           More than the {p!.stock} in stock

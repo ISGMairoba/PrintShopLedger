@@ -30,7 +30,6 @@ import {
 } from './pricing-templates.mjs';
 import Icon from './Icon';
 import type { Ledger, PricingTemplate, TemplateSnapshot, TemplateVariable } from './types';
-import { alphabetical } from './alphabetical.mjs';
 
 /** Whether this person may see costs and the internal job & audit view. */
 export const TemplateAuditContext = createContext(false);
@@ -114,13 +113,12 @@ function VariableField({
     return (
       <label>
         {v.label}
-        <select aria-label={v.label} value={String(value)} onChange={(e) => onChange(Number(e.target.value))}>
-          {v.options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
+        <SearchSelect
+          label={v.label}
+          value={String(value)}
+          onChange={(next) => onChange(Number(next))}
+          options={v.options.map((o) => ({ value: String(o.value), label: o.label }))}
+        />
         {hint}
       </label>
     );
@@ -182,18 +180,13 @@ export function TemplateInputs({
         return (
           <label key={key} className={errorField === key ? 'has-error' : undefined}>
             {name} variant
-            <select
-              aria-label={`${name} variant`}
+            <SearchSelect
+              label={`${name} variant`}
               value={String(value[key] ?? '')}
-              onChange={(e) => onChange({ ...value, [key]: e.target.value })}
-            >
-              <option value="">Decide in production</option>
-              {alphabetical(members, (m) => m.variantName ?? m.description).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.variantName ?? m.description}
-                </option>
-              ))}
-            </select>
+              onChange={(next) => onChange({ ...value, [key]: next })}
+              pinned={[{ value: '', label: 'Decide in production' }]}
+              options={members.map((m) => ({ value: m.id, label: m.variantName ?? m.description }))}
+            />
             {errorField === key ? (
               <small className="danger-text" role="alert">
                 {error}
@@ -572,6 +565,7 @@ export function TemplateEstimate({
   inputs,
   quantity,
   amount,
+  unitPrice,
   error,
 }: {
   ledger: Ledger;
@@ -580,6 +574,7 @@ export function TemplateEstimate({
   quantity: string;
   /** Price after this line's discounts, when known. */
   amount?: number;
+  unitPrice?: number;
   error: string;
 }) {
   const priced = tryTemplate(ledger, template, inputs, quantity);
@@ -593,7 +588,7 @@ export function TemplateEstimate({
           {priced.quote && (
             <small>
               {' '}
-              {currency(priced.quote.unitPrice)} per {q?.unit || 'item'}
+              {currency(unitPrice ?? priced.quote.unitPrice)} per {q?.unit || 'item'}
             </small>
           )}
         </span>

@@ -1,3 +1,4 @@
+import { partnerRate } from './partner-prices.mjs';
 import { partnerItem, partnerSplit } from './partners.mjs';
 import { reservedStock } from './stock-count.mjs';
 import { materialsAtSale, notEnoughStock, stockBelowZeroBlocked } from './stock-rule.mjs';
@@ -79,13 +80,21 @@ const quoteShelf = (ledger, serviceId) => !!ledger.services.find((s) => s.id ===
  * @param {boolean} [notCollected] the sale is not handed over now (Quick sale → Collected unticked): shelf
  *   items keep their deadline and follow their steps.
  */
-export function quoteLine(ledger, line, notCollected = false) {
+export function quoteLine(ledger, rawLine, notCollected = false, customerId = '') {
+  const { partnerPriceId: _priorRate, ...line } = rawLine;
   if (
     line.customTemplate ||
     line.templateSnapshot ||
     ledger.pricing?.templates.some((t) => t.id === line.serviceId)
   ) {
     const priced = quoteTemplate(ledger, line);
+    const rate = partnerRate(ledger, customerId, line.serviceId, priced.templateSnapshot);
+    if (rate) {
+      const q = BigInt(Math.round(units(line.quantity) * 1000));
+      priced.amount = Number((BigInt(rate.price) * q + 500n) / 1000n);
+      amount(priced.amount);
+      priced.unitPrice = rate.price;
+    }
     if (!line.description?.trim() || line.description.trim().length > 500)
       throw Error('Enter a job description (up to 500 characters).');
     if (
@@ -111,6 +120,7 @@ export function quoteLine(ledger, line, notCollected = false) {
     return {
       ...rest,
       ...priced,
+      ...(rate ? { partnerPriceId: rate.id } : {}),
       quantity: units(line.quantity),
       description: line.description.trim(),
       sourceNote: String(line.sourceNote ?? '').trim(),
@@ -142,7 +152,10 @@ export function quoteLine(ledger, line, notCollected = false) {
     height = material?.requireSize ? units(line.height) : null;
   // On a price list (Wholesale…): the list's price, ranges and packs from its minimum quantity.
   const priceList = typeof line.priceList === 'string' ? line.priceList : '';
-  const priced = listedService(service, priceList, quantity).service;
+  const rate = partnerRate(ledger, customerId, service.id);
+  const priced = rate
+    ? { ...service, price: rate.price, customPrice: false, priceTiers: [], packPrices: [] }
+    : listedService(service, priceList, quantity).service;
   let raw = BigInt(Math.round(quantity * 1000)),
     divisor = 1000n;
   if (material?.requireSize) {
@@ -222,6 +235,7 @@ export function quoteLine(ledger, line, notCollected = false) {
     height,
     amount: total - lineDiscount,
     grossAmount: total,
+    ...(rate ? { partnerPriceId: rate.id } : {}),
     lineDiscount,
     unitPrice,
     // Charged by quantity range: the range it fell in, shown on the receipt.
@@ -464,7 +478,7 @@ export function prepareCheckout(
     throw Error('Choose a saved customer for a sale that is collected later.');
   const quoted = input.lines.map((line, index) =>
     withCheck({
-      ...quoteLine(working, line, notCollected),
+      ...quoteLine(working, line, notCollected, customer.id),
       customerId: customer.id,
       createdAt: now,
       checkoutId: id,

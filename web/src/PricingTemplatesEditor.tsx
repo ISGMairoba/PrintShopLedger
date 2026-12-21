@@ -1,3 +1,4 @@
+import ListedCombobox from './ListedCombobox';
 import { currency } from './screen-money';
 import { activeLists } from './price-lists.mjs';
 import { ItemSteps } from './StepBuilder';
@@ -412,8 +413,8 @@ function TagsField({
   onChange: (tags: string[]) => void;
 }) {
   const [text, setText] = useState('');
-  const add = () => {
-    const tag = knownSpelling(text, [...value, ...known]);
+  const add = (next = text) => {
+    const tag = knownSpelling(next, [...value, ...known]);
     if (!tag) return;
     if (!value.some((t) => t.toLowerCase() === tag.toLowerCase()) && value.length < 10)
       onChange([...value, tag.slice(0, 30)]);
@@ -421,35 +422,22 @@ function TagsField({
   };
   return (
     <div className="template-tags-field">
-      <label>
-        Tags
-        <span className="template-tag-entry">
-          <input
-            value={text}
-            maxLength={30}
-            list="template-tags"
-            placeholder={value.length >= 10 ? 'Up to 10 tags' : 'Add a tag, e.g. Wedding'}
-            disabled={value.length >= 10}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ',') {
-                e.preventDefault();
-                add();
-              }
-            }}
-          />
-          <button type="button" className="secondary" disabled={!text.trim()} onClick={add}>
-            <Icon name="add" /> Add
-          </button>
-        </span>
-      </label>
-      <datalist id="template-tags">
-        {known
-          .filter((t) => !value.some((v) => v.toLowerCase() === t.toLowerCase()))
-          .map((t) => (
-            <option key={t} value={t} />
-          ))}
-      </datalist>
+      <div className="template-tag-entry">
+        <ListedCombobox
+          label="Tags"
+          value={text}
+          options={known.filter((t) => !value.some((v) => v.toLowerCase() === t.toLowerCase()))}
+          required={false}
+          maxLength={30}
+          disabled={value.length >= 10}
+          placeholder={value.length >= 10 ? 'Up to 10 tags' : 'Add a tag, e.g. Wedding'}
+          onChange={setText}
+          commitTag={add}
+        />
+        <button type="button" className="secondary" disabled={!text.trim()} onClick={() => add()}>
+          <Icon name="add" /> Add
+        </button>
+      </div>
       {value.length > 0 && (
         <ul className="tag-chips" aria-label="Tags">
           {value.map((t) => (
@@ -754,25 +742,15 @@ export default function TemplateEditor({
                   required
                 />
               </label>
-              <label>
-                Category
-                <input
-                  value={d.category}
-                  maxLength={50}
-                  list="template-categories"
-                  placeholder={known.categories.length ? 'Choose or type a category' : 'e.g. Bags'}
-                  onChange={(e) => change({ category: e.target.value })}
-                  onBlur={() => {
-                    const spelt = knownSpelling(d.category, known.categories);
-                    if (spelt !== d.category) change({ category: spelt });
-                  }}
-                />
-                <datalist id="template-categories">
-                  {known.categories.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </label>
+              <ListedCombobox
+                label="Category"
+                value={d.category}
+                options={known.categories}
+                required={false}
+                maxLength={50}
+                placeholder={known.categories.length ? 'Choose or type a category' : 'e.g. Bags'}
+                onChange={(category) => change({ category })}
+              />
               <TagsField value={d.tags ?? []} known={known.tags} onChange={(tags) => change({ tags })} />
               <label>
                 Description

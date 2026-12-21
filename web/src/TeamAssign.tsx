@@ -1,3 +1,4 @@
+import ListedCombobox from './ListedCombobox';
 import { useState } from 'react';
 import Icon from './Icon';
 import Modal from './Modal';
@@ -356,22 +357,18 @@ export function AssignDialog({
         </label>
         {vendor.on && (
           <div className="form-grid">
-            <label>
-              Vendor
-              <input
-                aria-label="Vendor"
-                list="assign-vendors"
+            <div>
+              <ListedCombobox
+                label="Vendor"
+                required={false}
                 maxLength={120}
                 placeholder="Choose from Payees, or type a new name"
+                emptyText="No matching payee. You can enter a new name."
+                options={[...new Set(payees.map((p) => p.name))]}
                 value={vendor.name}
-                onChange={(e) => setVendor({ name: e.target.value })}
+                onChange={(name) => setVendor({ name })}
               />
-              <datalist id="assign-vendors">
-                {payees.map((p) => (
-                  <option key={p.id} value={p.name} />
-                ))}
-              </datalist>
-            </label>
+            </div>
             <label>
               Vendor&apos;s part (%)
               <input

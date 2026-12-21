@@ -209,12 +209,12 @@ export function cartTotal(ledger, cart) {
  * Returns { lines, orderDiscount, gross, total, discountTotal }.
  * @param {any} ledger
  * @param {{ serviceId: string, quantity: number, id?: string }[]} cart
- * @param {{ discount?: { kind: string, value: number, reason?: string } | null, policy?: { maxPercent: number, canFlat: boolean } | null, source?: string, priceList?: string }} [options]
+ * @param {{ discount?: { kind: string, value: number, reason?: string } | null, policy?: { maxPercent: number, canFlat: boolean } | null, source?: string, priceList?: string, customerId?: string | null }} [options]
  */
 export function pricedCart(
   ledger,
   cart,
-  { discount = null, policy = null, source = 'In shop / USB', priceList = '' } = {},
+  { discount = null, policy = null, source = 'In shop / USB', priceList = '', customerId = '' } = {},
 ) {
   const spec = validDiscount(discount);
   const perLine = !!spec && !!policy && !policy.canFlat;
@@ -236,7 +236,7 @@ export function pricedCart(
   });
   const orderDiscount = spec && !perLine ? spec : null;
   const priced = applyOrderDiscount(
-    lines.map((line) => quoteLine(ledger, line)),
+    lines.map((line) => quoteLine(ledger, line, false, customerId ?? '')),
     orderDiscount,
     policy,
   );
@@ -294,7 +294,13 @@ export function quickSaleInput(
     if (!(line.quantity > 0) || Math.abs(Math.round(line.quantity * 1000) - line.quantity * 1000) > 1e-6)
       throw Error('Quantities must be more than zero, with up to three decimal places.');
   if (!Number.isSafeInteger(tendered) || tendered < 0) throw Error('Enter the money received.');
-  const { lines, orderDiscount, total } = pricedCart(ledger, cart, { discount, policy, source, priceList });
+  const { lines, orderDiscount, total } = pricedCart(ledger, cart, {
+    discount,
+    policy,
+    source,
+    priceList,
+    customerId,
+  });
   if (added && added.kind !== 'customer.created') throw Error('Add a new customer.');
   const named = added?.data.id ?? customerId;
   const walkIn = named ? null : walkInCustomer(ledger);

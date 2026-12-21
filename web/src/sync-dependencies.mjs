@@ -14,6 +14,12 @@ export function eventResources(event, ledger) {
     add('account', d.toAccountId);
     add('transaction', d.transactionId);
     add('payee', d.lenderId);
+  } else if (family === 'partner') {
+    const agreement = ledger.partnerItems?.find((p) => p.id === d.id);
+    add('partner', d.id);
+    add('customer', d.customerId ?? agreement?.customerId);
+    add('service', d.serviceId ?? d.id);
+    add('job', d.jobId);
   } else if (event.kind === 'job.due_changed') {
     for (const id of d.jobIds ?? [d.id]) add('job', id);
   } else if (event.kind === 'checkout.completed') {
@@ -22,6 +28,8 @@ export function eventResources(event, ledger) {
     add('checkout', event.id);
     for (const job of d.jobs) {
       add('job', job.id);
+      add('partner', job.partnerPriceId);
+      add('partner', job.partner?.itemId);
       add('service', job.serviceId);
       add('material', job.materialId);
       for (const r of job.templateSnapshot?.references ?? []) add('service', r.serviceId);

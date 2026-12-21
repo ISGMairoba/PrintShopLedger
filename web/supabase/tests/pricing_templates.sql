@@ -91,6 +91,28 @@ set local role authenticated;
 exception when sqlstate 'ZX001' then null;end;
 perform test.checkout(shop,e);raise exception 'Stale cost accepted';exception when sqlstate 'PT409' then null;end;
 execute 'reset role';update public.services set costing=jsonb_set(costing,'{amount}','500000') where shop_id=shop and id='a0000000-0000-4000-8000-000000000005';execute 'set local role authenticated';
+-- A fixed partner rate changes the sale but preserves the validated formula and stock.
+begin
+ reset role;
+ update public.business_settings b set settings=jsonb_set(b.settings,'{features}','{"Partners":true}') where shop_id=shop;
+ set local role authenticated;
+ perform public.apply_partner_event(shop,jsonb_build_object('id',gen_random_uuid(),'kind','partner.price_saved',
+   'data',jsonb_build_object('modifiedBy',auth.uid(),'id','a0000000-0000-4000-8000-000000000099',
+   'baseVersion',0,'customerId',e#>'{data,customerId}','serviceId',e#>'{data,jobs,0,serviceId}',
+   'template',true,'inputs',e#>'{data,jobs,0,templateInputs}','variantPicks','{}'::jsonb,'price',30000)));
+ if jsonb_array_length(public.get_ledger(shop)->'partnerPrices') is distinct from 1 then raise exception 'Partner price missing'; end if;
+ begin perform test.checkout(shop,e);raise exception 'Stale rate accepted';exception when sqlstate 'PT409' then null;end;
+ changed:=jsonb_set(e,'{data,jobs,0,partnerPriceId}','"a0000000-0000-4000-8000-000000000099"');
+ changed:=jsonb_set(changed,'{data,jobs,0,unitPrice}','30000');
+ changed:=jsonb_set(changed,'{data,jobs,0,amount}','1500000');
+ changed:=jsonb_set(changed,'{data,total}','1500000');
+ changed:=jsonb_set(changed,'{data,outstandingBefore}','1500000');
+ changed:=jsonb_set(changed,'{data,outstandingAfter}','500000');
+ perform test.checkout(shop,changed);
+ if not exists(select from public.jobs where shop_id=shop and amount=1500000) then raise exception 'Wrong partner amount';end if;
+ raise exception 'Rollback successful partner check' using errcode='ZX002';
+exception when sqlstate 'ZX002' then null; end;
+
 perform test.checkout(shop,e);
 if (select count(*) from public.jobs where shop_id=shop)<>1 or (select amount from public.jobs where shop_id=shop and id='a0000000-0000-4000-8000-000000000020')<>2880000 then raise exception 'Book job incorrect';end if;
 if (select available from public.materials where shop_id=shop and id='a0000000-0000-4000-8000-000000000003')<>1350 or (select available from public.materials where shop_id=shop and id='a0000000-0000-4000-8000-000000000010')<>47 or (select available from public.materials where shop_id=shop and id='a0000000-0000-4000-8000-000000000004')<>2000 then raise exception 'Stock deducted incorrectly';end if;

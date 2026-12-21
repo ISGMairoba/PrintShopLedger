@@ -35,6 +35,7 @@ import { recordProblem } from './problem-log.mjs';
 import { setMaterialsAtSale, setStockBelowZeroBlocked } from './stock-rule.mjs';
 import { countReminderDue, reservedMap } from './stock-count.mjs';
 import { setMinOrderRule } from './min-order.mjs';
+import { setPartnerPricing } from './partner-prices.mjs';
 import { setPriceLists } from './price-lists.mjs';
 import useSyncConflicts from './app/useSyncConflicts';
 import BatchJobProgressDialog from './BatchJobProgressDialog';
@@ -2072,6 +2073,7 @@ export default function App() {
   setStockBelowZeroBlocked(branding.settings.jobs.stockBelowZero === 'block');
   setMaterialsAtSale(branding.settings.production.materialsAt);
   setMinOrderRule(branding.settings.jobs.minOrder);
+  setPartnerPricing(branding.settings);
   setPriceLists(branding.settings, demo ? 5 : (shop?.accessLevel ?? 0));
   const lockMinutes = branding.settings.security.autoLockMinutes;
   const lockChoices = lockSettings(branding.settings);

@@ -21,7 +21,11 @@ export const lowPartnerStock = (ledger) =>
 
 /** The customers with a partner agreement still running (Customers shows a Partner badge). */
 export const partnerCustomers = (ledger) =>
-  new Set((ledger.partnerItems ?? []).filter((p) => p.status !== 'ended').map((p) => p.customerId));
+  new Set(
+    [...(ledger.partnerItems ?? []), ...(ledger.partnerPrices ?? []).filter((r) => !r.ended)]
+      .filter((p) => p.status !== 'ended')
+      .map((p) => p.customerId),
+  );
 
 /** What the jobs that made the item's stock cost per piece (kobo), else its own cost; null when unknown. */
 export function partnerUnitCost(ledger, item) {

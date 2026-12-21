@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import ListedCombobox from './ListedCombobox';
 import { useTeam } from './TeamContext';
 import { equalShares, sharesProblem, teamPeople } from './team.mjs';
 import { usePaidFromOptions } from './paid-from';
@@ -167,7 +167,6 @@ export default function DoneByFields({
   const team = useTeam();
   const paidFrom = usePaidFromOptions(team?.ledger.moneyAccounts ?? []);
   // One list per Done by (a move can show one per stage).
-  const listId = useId();
   if (!team) return null;
   const people = teamPeople(team.ledger);
   const level = team.actor.level;
@@ -202,25 +201,22 @@ export default function DoneByFields({
       </label>
       {value.vendor && (
         <>
-          <label>
-            Vendor
-            <input
-              aria-label="Vendor"
-              list={listId}
+          <div>
+            <ListedCombobox
+              label="Vendor"
+              required={false}
               maxLength={120}
               placeholder="Choose from Payees, or type a new name"
+              emptyText="No matching payee. You can enter a new name."
+              options={[...new Set(payees.map((p) => p.name))]}
               value={value.vendorName}
-              onChange={(e) => set({ vendorName: e.target.value })}
+              onChange={(name) => set({ vendorName: name })}
             />
-            <datalist id={listId}>
-              {payees.map((p) => (
-                <option key={p.id} value={p.name} />
-              ))}
-            </datalist>
+
             {value.vendorName.trim() && !vendorPayee(team.ledger, value.vendorName) && (
               <small className="muted">New: added to Payees when saved.</small>
             )}
-          </label>
+          </div>
           <label>
             Vendor&apos;s cost (₦)
             <input

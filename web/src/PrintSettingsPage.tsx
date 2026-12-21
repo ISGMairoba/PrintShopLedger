@@ -1,3 +1,4 @@
+import ListedCombobox from './ListedCombobox';
 import { useFeedbackMessage, FeedbackBanner } from './Feedback';
 import { useId, useState, type FormEvent } from 'react';
 import Modal from './Modal';
@@ -416,23 +417,16 @@ export default function PrintSettingsPage({
                   )}
                 </>
               )}
-              <label>
-                Font
-                <input
-                  aria-label="Font"
-                  list="print-fonts"
-                  value={draft.font}
+              <div>
+                <ListedCombobox
+                  label="Font"
                   maxLength={200}
-                  required
-                  onChange={(e) => setDraft({ ...draft, font: e.target.value })}
+                  value={draft.font}
+                  options={fonts}
+                  onChange={(font) => setDraft({ ...draft, font })}
                 />
-                <datalist id="print-fonts">
-                  {fonts.map((font) => (
-                    <option key={font} value={font} />
-                  ))}
-                </datalist>
                 <small>The font must be installed on this computer.</small>
-              </label>
+              </div>
               <label>
                 Font size (pt)
                 <input
