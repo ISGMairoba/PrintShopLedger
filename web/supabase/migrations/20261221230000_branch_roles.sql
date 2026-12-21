@@ -123,7 +123,7 @@ declare d text:=pg_get_functiondef('private.branch_view(uuid)'::regprocedure);
   anchor text:=$a$if coalesce(acc ? '*', false)$a$;
 begin
   if position(anchor in d)=0 then raise exception 'Unexpected branch view'; end if;
-  execute replace(d,anchor,$b$if coalesce(acc ? '*', false) and exists(
+  execute replace(d,anchor,$b$if exists(
       select from public.shop_members m where m.shop_id=p_shop and m.user_id=auth.uid()
         and private.working_rank(m.shop_id,m.user_id,m.rank)<m.rank) then
     keep_branch:=coalesce(private.request_branch(p_shop),'main');
