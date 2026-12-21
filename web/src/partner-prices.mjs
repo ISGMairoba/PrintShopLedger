@@ -1,4 +1,6 @@
 // The agreement belongs to a customer and configuration, never to the shared catalogue item.
+import { tierPrice } from './price-tiers.mjs';
+import { packTotal, usesPacks } from './pack-prices.mjs';
 import { featureOn } from './business-type.mjs';
 
 let enabled = false;
@@ -39,11 +41,24 @@ export function partnerRate(ledger, customerId, serviceId, snapshot = null) {
   );
 }
 
+export function validBatch(n) {
+  return Number.isInteger(n) && n >= 1 && n <= 1000000;
+}
+export function batchPreview(service, material, quote, size) {
+  if (!validBatch(size)) return null;
+  if (quote) return { total: quote.amount, unit: Math.round(quote.amount / size) };
+  if (!service || service.customPrice) return null;
+  const unit = tierPrice(service.price, service.priceTiers, size);
+  if (material?.requireSize) return { unit, total: null };
+  const total = usesPacks(service, material) ? packTotal(unit, service.packPrices, size) : unit * size;
+  return Number.isSafeInteger(total) ? { total, unit: Math.round(total / size) } : null;
+}
 export function savePartnerRate(ledger, data) {
   const prices = ledger.partnerPrices ?? [];
   const old = prices.find((r) => r.id === data.id);
   if ((old?.version ?? 0) !== data.baseVersion || old?.ended) throw Error('Reopen the latest partner price.');
   if (!data.ended) {
+    if (data.batchSize !== undefined && !validBatch(data.batchSize)) throw Error('Enter a valid batch size.');
     if (!partnerEligible(ledger, data.customerId)) throw Error('An active stock agreement is required.');
     if (!Number.isSafeInteger(data.price) || data.price <= 0 || data.price > 1e11)
       throw Error('Enter a valid fixed price.');

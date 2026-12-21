@@ -41,6 +41,35 @@ export function teamReport(ledger, from, to, { includeRecorded = false } = {}) {
       start = r.doneAt;
     }
   }
+  // Allocate once across all confirmed records, even if the stage spans report periods.
+  // Cumulative rounding distributes odd kobo without exceeding the stage budget.
+  const stagePay = new Map();
+  for (const [jobId, records] of byJob) {
+    const job = jobs.get(jobId);
+    if (!counted(job)) continue;
+    const used = new Map();
+    for (const r of records
+      .filter((r) => r.stageRate)
+      .sort(
+        (a, b) =>
+          (a.recordedAt ?? a.doneAt).localeCompare(b.recordedAt ?? b.doneAt) || a.id.localeCompare(b.id),
+      )) {
+      const quantity = job.quantity > 0 ? job.quantity : 1;
+      const budget = r.stageRate.amount * (r.stageRate.basis === 'unit' ? quantity : 1);
+      let fraction = used.get(r.stage) ?? 0;
+      for (const s of r.shares ?? []) {
+        const next = Math.min(1, fraction + s.share / (r.unit === 'quantity' ? quantity : 100));
+        stagePay.set(s, Math.round(next * budget) - Math.round(fraction * budget));
+        fraction = next;
+      }
+      if (r.vendor)
+        fraction = Math.min(
+          1,
+          fraction + (r.vendor.share == null ? 1 : r.vendor.share / (r.unit === 'quantity' ? quantity : 100)),
+        );
+      used.set(r.stage, fraction);
+    }
+  }
   const rows = new Map();
   const row = (personId) => {
     if (!rows.has(personId))
@@ -58,6 +87,11 @@ export function teamReport(ledger, from, to, { includeRecorded = false } = {}) {
         countedJobs: 0,
         countedStages: 0,
         units: 0,
+        stagePay: null,
+        regularStages: 0,
+        regularUnits: 0,
+        regularValue: 0,
+        regularJobs: new Set(),
         value: 0,
         sold: 0,
       });
@@ -72,7 +106,14 @@ export function teamReport(ledger, from, to, { includeRecorded = false } = {}) {
       // Pay per stage and per unit count only work on completed jobs.
       if (counted(job)) {
         p.countedStages += 1;
-        p.units += r.unit === 'quantity' ? s.share : (job?.quantity ?? 1) * (s.share / 100);
+        const units = r.unit === 'quantity' ? s.share : (job?.quantity ?? 1) * (s.share / 100);
+        p.units += units;
+        if (stagePay.has(s)) p.stagePay = (p.stagePay ?? 0) + stagePay.get(s);
+        else if (!r.stageRated) {
+          p.regularStages++;
+          p.regularUnits += units;
+          p.regularJobs.add(r.jobId);
+        }
       }
       p.jobs.add(r.jobId);
       if (recordedLate(r)) p.late += 1;
@@ -97,6 +138,7 @@ export function teamReport(ledger, from, to, { includeRecorded = false } = {}) {
     if (!counted(job) || !people.size) continue;
     const each = Math.floor(job.amount / people.size);
     for (const id of people) {
+      if (row(id).regularJobs.has(jobId)) row(id).regularValue += each;
       row(id).value += each;
       row(id).countedJobs += 1;
     }
@@ -112,22 +154,23 @@ export function teamReport(ledger, from, to, { includeRecorded = false } = {}) {
     if (!rows.has(person.id) && myWork(ledger, person.id).length) row(person.id);
   const commissionOf = (p) => {
     const t = termsOf(ledger, p.personId);
-    if (!t) return null;
+    if (!t) return p.stagePay;
     const work =
       t.kind === 'percent'
-        ? Math.round((p.value * t.rate) / 100)
+        ? Math.round((p.regularValue * t.rate) / 100)
         : t.kind === 'perJob'
-          ? p.countedJobs * t.rate
+          ? p.regularJobs.size * t.rate
           : t.kind === 'perStage'
-            ? p.countedStages * t.rate
+            ? p.regularStages * t.rate
             : t.kind === 'perUnit'
-              ? Math.round(p.units * t.rate)
+              ? Math.round(p.regularUnits * t.rate)
               : 0;
-    return work + Math.round((p.sold * (t.salesRate ?? 0)) / 100);
+    return (p.stagePay ?? 0) + work + Math.round((p.sold * (t.salesRate ?? 0)) / 100);
   };
   const list = [...rows.values()]
     .map((p) => ({
       ...p,
+      regularJobs: p.regularJobs.size,
       commission: commissionOf(p),
       units: Math.round(p.units * 100) / 100,
       jobs: p.jobs.size,

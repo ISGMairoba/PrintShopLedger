@@ -134,7 +134,7 @@ export default function TeamWorkSettings({
           {check(
             'commission',
             'Commission',
-            'Set commission terms for each person (Users → Team) and see commission due in Reports → Team.',
+            'Set commission by person or item stage (Users → Team) and see commission due in Reports → Team.',
           )}
           {rank('assignRank', 'Who can assign work')}
           {rank('othersRank', 'Who can record work for someone else')}

@@ -95,11 +95,17 @@ execute 'reset role';update public.services set costing=jsonb_set(costing,'{amou
 begin
  reset role;
  update public.business_settings b set settings=jsonb_set(b.settings,'{features}','{"Partners":true}') where shop_id=shop;
+ update public.business_settings b set settings=jsonb_set(b.settings,'{teamWork}','{"enabled":true,"commission":true}') where shop_id=shop;
  set local role authenticated;
+ perform public.apply_team_event(shop,jsonb_build_object('id',gen_random_uuid(),'kind','team.terms_set','data',
+   jsonb_build_object('id',e#>'{data,jobs,0,serviceId}','baseVersion',0,'commission',null,
+   'stageRates','{"Printing":{"basis":"unit","amount":500}}'::jsonb)));
+ if public.get_ledger(shop)#>>'{teamTerms,0,stageRates,Printing,amount}' is distinct from '500' then raise exception 'Template stage rate not saved';end if;
  perform public.apply_partner_event(shop,jsonb_build_object('id',gen_random_uuid(),'kind','partner.price_saved',
    'data',jsonb_build_object('modifiedBy',auth.uid(),'id','a0000000-0000-4000-8000-000000000099',
    'baseVersion',0,'customerId',e#>'{data,customerId}','serviceId',e#>'{data,jobs,0,serviceId}',
-   'template',true,'inputs',e#>'{data,jobs,0,templateInputs}','variantPicks','{}'::jsonb,'price',30000)));
+   'template',true,'batchSize',250,'inputs',e#>'{data,jobs,0,templateInputs}','variantPicks','{}'::jsonb,'price',30000)));
+ if public.get_ledger(shop)#>>'{partnerPrices,0,batchSize}' is distinct from '250' then raise exception 'Batch not saved';end if;
  if jsonb_array_length(public.get_ledger(shop)->'partnerPrices') is distinct from 1 then raise exception 'Partner price missing'; end if;
  begin perform test.checkout(shop,e);raise exception 'Stale rate accepted';exception when sqlstate 'PT409' then null;end;
  changed:=jsonb_set(e,'{data,jobs,0,partnerPriceId}','"a0000000-0000-4000-8000-000000000099"');

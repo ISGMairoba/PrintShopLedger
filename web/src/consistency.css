@@ -5521,3 +5521,103 @@ body:has(.pos-screen) .phone-bar {
 .template-tag-entry {
   align-items: end;
 }
+
+.panel.partners,
+.phone-preferences {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.partners > :is(.section-heading, p),
+.phone-preferences > :is(p, h3) {
+  margin: 0;
+}
+.partners .section-heading {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.partners .card-grid:empty {
+  display: none;
+}
+.partners .card-grid + .section-heading,
+.personal-settings > :is(h2, h3),
+.phone-preferences {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.phone-preferences {
+  padding-inline: 0;
+}
+.phone-preferences > button {
+  justify-self: start;
+}
+.shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 44px);
+  align-items: center;
+  gap: 6px;
+}
+.shortcut-row button {
+  padding: 0;
+  min-height: 44px;
+  font-size: 18px;
+}
+.phone-bar {
+  grid-auto-columns: minmax(0, 1fr);
+}
+.phone-bar button {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.initials-form .user-avatar {
+  align-self: center;
+}
+.stage-commissions {
+  margin-block: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.stage-commissions summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.stage-commissions form {
+  margin-top: 12px;
+}
+.stage-commissions form > * {
+  grid-column: 1 / -1;
+}
+.stage-rate-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  align-items: end;
+  gap: 10px;
+}
+.panel.partners > p.muted {
+  padding: 0;
+}
+.partners .card-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.partners .card-grid > article {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+}
+.partners .card-grid > article > :is(h3, p) {
+  margin: 0;
+}
+.partners .card-grid > article > button {
+  justify-self: start;
+}
+.partners .card-grid > article > .text-button {
+  min-height: 44px;
+}

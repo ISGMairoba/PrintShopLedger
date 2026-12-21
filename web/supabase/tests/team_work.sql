@@ -7,7 +7,7 @@ declare
   shop uuid; cust uuid := gen_random_uuid(); j uuid := gen_random_uuid(); ada uuid := gen_random_uuid();
   asg uuid := gen_random_uuid(); w1 uuid := gen_random_uuid(); w2 uuid := gen_random_uuid(); led jsonb; refused text; r jsonb;
   manager uuid := gen_random_uuid(); w3 uuid := gen_random_uuid(); q1 uuid := gen_random_uuid(); q2 uuid := gen_random_uuid();
-  cfg jsonb;
+  cfg jsonb; svc uuid:=gen_random_uuid();
 begin
   insert into auth.users(id, email, email_confirmed_at, raw_user_meta_data, created_at)
   values (owner, 'team-owner@example.invalid', now(), '{}', now());
@@ -51,6 +51,14 @@ begin
   if refused not like 'Choose 0 to 90 days%' then raise exception 'Bad days: %', refused; end if;
   update public.business_settings set settings = settings || '{"teamWork": {"enabled": true}}' where shop_id = shop;
 
+  update public.business_settings set settings=jsonb_set(settings,'{teamWork,commission}','true') where shop_id=shop;
+  insert into public.services(id,shop_id,description,price,created_by,created_by_label,modified_by,modified_by_label,last_event_id)
+  values(svc,shop,'Flyers',500,owner,'Owner',owner,'Owner',gen_random_uuid());
+  update public.jobs set metadata=metadata||jsonb_build_object('serviceId',svc) where shop_id=shop and id=j;
+  set local role authenticated;
+  perform public.apply_team_event(shop,jsonb_build_object('id',gen_random_uuid(),'kind','team.terms_set','data',
+    jsonb_build_object('id',svc,'baseVersion',0,'commission',null,'stageRates','{"Printing":{"basis":"stage","amount":50000}}'::jsonb)));
+  reset role;
   -- A Team person added by name (no login); a cashier cannot.
   set local role authenticated;
   perform public.apply_team_event(shop, jsonb_build_object('id', gen_random_uuid(), 'kind', 'team.person_saved', 'data',
@@ -228,11 +236,13 @@ begin
   perform set_config('request.jwt.claim.sub', owner::text, true);
   perform public.apply_team_event(shop, jsonb_build_object('id', gen_random_uuid(), 'kind', 'team.terms_set', 'data',
     jsonb_build_object('id', ada, 'baseVersion', 0, 'commission', jsonb_build_object('kind', 'perUnit', 'rate', 50, 'salesRate', 2))));
-  if jsonb_array_length(public.get_ledger(shop)->'teamTerms') <> 1 then raise exception 'Owner does not see terms'; end if;
+  if jsonb_array_length(public.get_ledger(shop)->'teamTerms') <> 2 then raise exception 'Owner does not see terms'; end if;
   perform set_config('request.jwt.claim.sub', cashier::text, true);
   if jsonb_array_length(public.get_ledger(shop)->'teamTerms') <> 0 then raise exception 'Cashier sees others'' terms'; end if;
   reset role;
   select data into r from public.team_records where shop_id = shop and id = w1;
+  if r#>>'{stageRate,amount}' is distinct from '50000' then raise exception 'Missing stage rate: %', r;end if;
+  if r#>'{corrections,0,before,stageRate}' is not null then raise exception 'Stage rate copied into correction'; end if;
   if r->'shares'->0->>'share' <> '350' or r->>'status' <> 'confirmed' or r->'corrections'->0->>'approvedBy' <> admin::text then
     raise exception 'Approved request not applied: %', r;
   end if;
