@@ -41,7 +41,7 @@ export const pageDescriptions: Record<Page, string> = {
   'Sale Adjustments': 'Approve and review changes to sales and customer credit.',
   'Material Waste': 'Track extra material use, damage and reprints.',
   'Stock Count': 'Count materials all at once or shelf by shelf; an Admin reviews and finishes the count.',
-  Partners: 'Stock kept for regular clients: agreements, stock on hand, preparing stock in batches.',
+  Partners: 'Fixed customer prices for templates and services, and finished stock agreements.',
   'Business Settings': '',
   'Pricing Templates': 'Manage pricing templates and their costs.',
   'Price & compare': 'Price jobs from templates and compare options for clients.',

@@ -187,6 +187,18 @@ try {
   await fits('Job editor');
   await dialog.getByRole('button', { name: 'Complete checkout', exact: true }).click();
   await dialog.waitFor({ state: 'detached' });
+  const sheet = page.getByRole('dialog').locator('.receipt-sheet');
+  await sheet.waitFor();
+  assert.ok(
+    await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    'Receipt fits without horizontal scrolling',
+  );
+  assert.ok(
+    await sheet.evaluate((el) =>
+      Array.from(el.querySelectorAll('.meta td:not(.k)')).every((cell) => cell.clientWidth > 100),
+    ),
+    'Customer and date have readable space',
+  );
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await fits('Jobs with large amounts');
   await navigate('Payments');

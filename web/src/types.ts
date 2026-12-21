@@ -991,6 +991,7 @@ export interface Ledger {
   materialShelves?: { id: string; shelf: string; modifiedBy?: string; modifiedAt?: string }[];
   /** Partner items: agreement and finished stock on hand (partners.mjs). */
   partnerItems?: PartnerItem[];
+  partnerPrices?: PartnerPrice[];
   payees?: Payee[];
   moneyAccounts?: MoneyAccount[];
   accountEntries?: Record<string, any>[];
@@ -1572,4 +1573,16 @@ export type PartnerItem = {
   createdAt?: string;
   modifiedByLabel?: string;
   modifiedAt?: string;
+};
+
+export type PartnerPrice = {
+  id: string;
+  version: number;
+  customerId: string;
+  serviceId: string;
+  template: boolean;
+  inputs: Record<string, number | string>;
+  variantPicks: Record<string, string>;
+  price: number;
+  ended?: boolean;
 };

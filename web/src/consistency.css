@@ -5416,3 +5416,108 @@ body:has(.pos-screen) .phone-bar {
   color: var(--muted);
   background-color: color-mix(in srgb, currentColor 10%, transparent);
 }
+
+.checkout-customer .customer-picker [role="listbox"] {
+  position: absolute;
+  grid-area: auto;
+  inset-inline: 0;
+  z-index: 40;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+/* Preview on paper regardless of the surrounding theme. Size to the preview panel,
+   including when it sits beside Print Settings on a large screen. */
+.receipt-sheet {
+  container-type: inline-size;
+  min-width: 0;
+}
+.receipt-sheet .psl-w table {
+  table-layout: auto;
+}
+.receipt-sheet .psl-w .items th {
+  background: white;
+  position: static;
+  color: #46544e;
+}
+@media screen and (max-width: 600px) {
+  .receipt-sheet.wide {
+    padding: 14px;
+  }
+}
+@container (max-width: 580px) {
+  .receipt-sheet .psl-w .head tr,
+  .receipt-sheet .psl-w .items tr,
+  .receipt-sheet .psl-w .meta tr {
+    display: grid;
+    gap: 4px 10px;
+  }
+  .receipt-sheet .psl-w .head td {
+    width: 100% !important;
+    text-align: left;
+  }
+  .receipt-sheet .psl-w .logo {
+    max-width: min(100%, 150px);
+    max-height: 62px;
+  }
+  .receipt-sheet .psl-w .meta tr {
+    grid-template-columns: 36% minmax(0, 1fr);
+  }
+  .receipt-sheet .psl-w .meta td {
+    width: auto;
+    padding: 2px 0;
+    font-size: 13px;
+  }
+  .receipt-sheet .psl-w .r {
+    white-space: normal;
+  }
+  .receipt-sheet .psl-w .band td {
+    padding: 8px;
+    letter-spacing: normal;
+  }
+  .receipt-sheet .psl-w .items thead {
+    display: none;
+  }
+  .receipt-sheet .psl-w .items tr {
+    padding-block: 10px;
+    border-top: 1px solid #ccd9d0;
+  }
+  .receipt-sheet .psl-w .items td {
+    padding: 0;
+    border: none;
+    font-size: 14px;
+    min-width: 0;
+  }
+  .receipt-sheet .psl-w .items small {
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .receipt-sheet .psl-w .items td.r {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .receipt-sheet .psl-w .items td.r::before {
+    content: attr(data-label);
+    color: #55635e;
+  }
+  .receipt-sheet .psl-w .items td.r small {
+    width: 100%;
+  }
+  .receipt-sheet .psl-w .sum {
+    width: 100%;
+  }
+  .receipt-sheet .psl-w .sum td,
+  .receipt-sheet .psl-w .acct td {
+    padding: 5px;
+    font-size: 13px;
+  }
+}
+.template-tag-entry > .listed-combobox {
+  flex: 1;
+  min-width: 0;
+}
+.template-tag-entry {
+  align-items: end;
+}

@@ -1,5 +1,7 @@
+import { useSuggestionList } from './useSuggestionList';
 import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { currency, maskAmounts } from './screen-money';
+import { checkoutServices, partnerRate } from './partner-prices.mjs';
 import { partnerItem, partnerSplit } from './partners.mjs';
 import { useTeam } from './TeamContext';
 import { AssignDraftButton, assignDraft, type AssignDraft, type AssignVendors } from './TeamAssign';
@@ -32,7 +34,7 @@ import { StepsDialog } from './StepBuilder';
 import { itemSteps, stagesToSteps, stepsWorkflow, validSteps } from './workflow-steps.mjs';
 import { spanLabel, stagePlan } from './stage-time.mjs';
 import CurrencyInput from './CurrencyInput';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useRef, useLayoutEffect } from 'react';
 import Modal from './Modal';
 import { rebalanceManualAllocations } from './manual-allocation.mjs';
 import Icon from './Icon';
@@ -660,12 +662,26 @@ export default function CheckoutEditor({
       ? applyCustomerEvent(ledger, newCustomer)
       : ledger;
   const customer = working.customers.find((c) => c.id === customerId && !c.archived);
+  const suggestions = useSuggestionList(suggest, active, query);
   const matches = alphabetical(
     working.customers.filter(
       (c) => !c.archived && `${c.name} ${c.phone}`.toLowerCase().includes(query.toLowerCase()),
     ),
     (c) => c.name,
   ).slice(0, 8);
+  // Only append an unambiguous customer name. Shared names and partial phone numbers need a choice.
+  const customerInput = useRef<HTMLInputElement>(null);
+  const [appendName, setAppendName] = useState(false);
+  const completion =
+    suggest &&
+    appendName &&
+    matches.length === 1 &&
+    matches[0].name.toLowerCase().startsWith(query.toLowerCase())
+      ? matches[0]
+      : null;
+  useLayoutEffect(() => {
+    if (completion) customerInput.current?.setSelectionRange(query.length, completion.name.length);
+  }, [completion, query]);
   const choose = (id: string, name: string) => {
     if (!initialCheckout && id !== customerId) setCashOverride(null);
     setCustomerId(id);
@@ -696,7 +712,7 @@ export default function CheckoutEditor({
   );
   const quotedLines = cartLines.map((item) => {
     try {
-      return quoteLine(working, item);
+      return quoteLine(working, item, false, customerId);
     } catch {
       return null;
     }
@@ -1071,6 +1087,10 @@ export default function CheckoutEditor({
                 <div
                   className="customer-picker"
                   onBlur={(event) => {
+                    if (completion && !(event.relatedTarget instanceof HTMLButtonElement)) {
+                      choose(completion.id, completion.name);
+                      return;
+                    }
                     // iOS Safari blurs the field before the tapped suggestion's click arrives, and
                     // reports no relatedTarget; close a moment later unless focus stayed inside.
                     const picker = event.currentTarget;
@@ -1084,20 +1104,27 @@ export default function CheckoutEditor({
                     Customer name or phone
                     <input
                       id="checkout-customer-input"
+                      ref={customerInput}
                       role="combobox"
                       aria-expanded={suggest}
                       aria-controls="customer-matches"
-                      aria-autocomplete="list"
+                      aria-autocomplete="both"
                       aria-activedescendant={
                         suggest && matches[active] ? `customer-option-${active}` : undefined
                       }
-                      value={query}
+                      value={completion ? query + completion.name.slice(query.length) : query}
                       autoComplete="off"
                       // Entering the box highlights the name shown (Walk-in customer), so typing replaces it.
                       onFocus={selectOnFocus}
                       onMouseUp={keepSelectionOnEntry}
                       onChange={(e) => {
                         endEntry();
+                        const inputEvent = e.nativeEvent as InputEvent;
+                        setAppendName(
+                          !inputEvent.isComposing &&
+                            !inputEvent.inputType?.startsWith('delete') &&
+                            e.target.selectionStart === e.target.value.length,
+                        );
                         setQuery(e.target.value);
                         setCustomerId('');
                         setSuggest(!!e.target.value.trim());
@@ -1124,13 +1151,19 @@ export default function CheckoutEditor({
                     />
                   </label>
                   {suggest && (
-                    <div id="customer-matches" role="listbox" aria-label="Customer suggestions">
+                    <div
+                      id="customer-matches"
+                      ref={suggestions}
+                      role="listbox"
+                      aria-label="Customer suggestions"
+                    >
                       {matches.map((c, index) => (
                         <button
                           key={c.id}
                           id={`customer-option-${index}`}
                           type="button"
                           role="option"
+                          tabIndex={-1}
                           aria-selected={index === active}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => choose(c.id, c.name)}
@@ -1230,6 +1263,7 @@ export default function CheckoutEditor({
                   const templateCheck = template
                     ? tryTemplate(working, template, item.templateInputs ?? {}, item.quantity)
                     : null;
+                  const rate = partnerRate(working, customerId, item.serviceId, quote?.templateSnapshot);
                   const quantityVariable = template?.variables.find((v) => v.key === 'quantity');
                   return (
                     <section className="cart-line" key={item.id}>
@@ -1278,23 +1312,20 @@ export default function CheckoutEditor({
                                       group: 'Pricing templates',
                                     }))
                                 : []),
-                              ...working.services
-                                .filter(
-                                  (s) =>
-                                    !s.archived &&
-                                    !s.private &&
-                                    (s.materialId === null ||
-                                      working.materials.some((m) => m.id === s.materialId && !m.archived)),
-                                )
-                                .map((s) => ({
+                              ...checkoutServices(working).map((s) => {
+                                const fixed = partnerRate(working, customerId, s.id);
+                                return {
                                   value: s.id,
-                                  label: s.customPrice
-                                    ? `${s.description} — price entered at sale`
-                                    : maskAmounts(
-                                        `${s.description} — ${currency(s.price)}${s.packPrices?.length ? ` · ${packList(s.packPrices)}` : ''}${s.priceTiers?.length ? ` · ${tierList(s.price, s.priceTiers)}` : ''}`,
-                                      ),
+                                  label: fixed
+                                    ? `${s.description} — ${currency(fixed.price)} · Partner price`
+                                    : s.customPrice
+                                      ? `${s.description} — price entered at sale`
+                                      : maskAmounts(
+                                          `${s.description} — ${currency(s.price)}${s.packPrices?.length ? ` · ${packList(s.packPrices)}` : ''}${s.priceTiers?.length ? ` · ${tierList(s.price, s.priceTiers)}` : ''}`,
+                                        ),
                                   group: working.pricing?.enabled ? w('Services') : undefined,
-                                })),
+                                };
+                              }),
                             ]}
                             onChange={(next) => {
                               if (next === CUSTOM_PRICE) return setCustomFor(item.id);
@@ -1380,11 +1411,17 @@ export default function CheckoutEditor({
                               {belowMinimum(service, item.quantity)}
                             </small>
                           )}
-                          {!template && saleList && (
+                          {!template && !rate && saleList && (
                             <ListNote service={service} list={saleList} quantity={item.quantity} />
                           )}
                         </label>
-                        {service?.customPrice && (
+                        {rate && (
+                          <p className="muted">
+                            Partner price · {currency(rate.price)} per{' '}
+                            {material?.requireSize ? material.measurementUnit : 'item'}
+                          </p>
+                        )}
+                        {service?.customPrice && !rate && (
                           <label>
                             Price per item (₦)
                             <CurrencyInput
@@ -1689,7 +1726,7 @@ export default function CheckoutEditor({
                               (price {currency(quote.grossAmount)}, discount −{currency(quote.lineDiscount)})
                             </small>
                           )}
-                          {service?.priceTiers?.length ? (
+                          {!rate && service?.priceTiers?.length ? (
                             <small>
                               {' '}
                               {quote.quantity} × {currency(quote.unitPrice)} (range price:{' '}

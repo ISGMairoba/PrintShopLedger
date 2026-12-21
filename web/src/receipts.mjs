@@ -389,7 +389,7 @@ export function receiptHtml(record, business, pending = false, adjustments = [],
   const items = m.items
     .map(
       (i) =>
-        `${i.heading ? `<tr class="group"><td colspan="${cols.length + 1}">${e(i.heading)}</td></tr>` : ''}<tr><td><span class="name">${e(i.title)}</span>${sub(i) ? `<small>${sub(i)}</small>` : ''}</td>${cols.map(([, cell]) => `<td class="r">${cell(i)}</td>`).join('')}</tr>`,
+        `${i.heading ? `<tr class="group"><td colspan="${cols.length + 1}">${e(i.heading)}</td></tr>` : ''}<tr><td><span class="name">${e(i.title)}</span>${sub(i) ? `<small>${sub(i)}</small>` : ''}</td>${cols.map(([label, cell]) => `<td class="r" data-label="${e(label)}">${cell(i)}</td>`).join('')}</tr>`,
     )
     .join('');
   const order = ['Customer', 'Date', 'Phone', 'Payment date', 'Cashier'];

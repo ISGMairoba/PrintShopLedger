@@ -1,3 +1,4 @@
+import { useSuggestionList } from './useSuggestionList';
 import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { useId, useState } from 'react';
 import { recentCorrectionJobs, jobChoiceLabel } from './job-search.mjs';
@@ -20,6 +21,7 @@ export default function JobCorrectionPicker({
     [open, setOpen] = useState(false),
     [active, setActive] = useState(0),
     [all, setAll] = useState(false);
+  const suggestions = useSuggestionList(open, active, text);
   const selected = ledger.jobs.find((job) => job.id === value),
     choices: Job[] = recentCorrectionJobs(ledger, all ? '' : text, days),
     visible = choices.slice(0, 100);
@@ -97,13 +99,20 @@ export default function JobCorrectionPicker({
         </button>
       </div>
       {open && (
-        <div id={`${id}-list`} role="listbox" aria-label={w('Recent jobs')} className="listed-combobox-list">
+        <div
+          id={`${id}-list`}
+          ref={suggestions}
+          role="listbox"
+          aria-label={w('Recent jobs')}
+          className="listed-combobox-list"
+        >
           {visible.map((job, index) => (
             <button
               type="button"
               key={job.id}
               id={`${id}-option-${index}`}
               role="option"
+              tabIndex={-1}
               aria-selected={index === active}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(index)}

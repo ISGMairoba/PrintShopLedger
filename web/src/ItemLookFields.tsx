@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import ListedCombobox from './ListedCombobox';
 import Icon from './Icon';
 import ItemIcon, { ITEM_ICONS } from './ItemIcon';
 import { MAX_TAGS, cleanTags, itemCategories, itemTags, suggestCode } from './item-fields.mjs';
@@ -34,7 +34,6 @@ export default function ItemLookFields({
   tagText: string;
   setTagText: (text: string) => void;
 }) {
-  const formId = useId();
   const { icon, category, code, tags } = look;
   const setIcon = (v: string) => onChange({ ...look, icon: v });
   const setCategory = (v: string) => onChange({ ...look, category: v });
@@ -51,7 +50,7 @@ export default function ItemLookFields({
       onError(cause instanceof Error ? cause.message : String(cause));
     }
   };
-  const suggestions = itemCategories(services).filter((c) => c !== category.trim());
+  const suggestions = itemCategories(services);
   const tagSuggestions = itemTags(services).filter(
     (t) => !tags.some((x) => x.toLowerCase() === t.toLowerCase()),
   );
@@ -70,22 +69,18 @@ export default function ItemLookFields({
           {showCode && code.trim() && <small>{code.trim()}</small>}
         </span>
       </div>
-      <label>
-        Category
-        <input
-          maxLength={60}
+      <div>
+        <ListedCombobox
+          label="Category"
           value={category}
-          list={`${formId}-categories`}
+          options={suggestions}
+          onChange={setCategory}
+          maxLength={60}
+          required={false}
           placeholder="e.g. Stationery"
-          onChange={(e) => setCategory(e.target.value)}
         />
-        <datalist id={`${formId}-categories`}>
-          {suggestions.map((c) => (
-            <option key={c} value={c} />
-          ))}
-        </datalist>
         <small>Quick sale shows a button for each category above the items.</small>
-      </label>
+      </div>
       <div className="form-grid">
         {showCode && (
           <label>
@@ -113,35 +108,24 @@ export default function ItemLookFields({
             </small>
           </label>
         )}
-        <label>
-          {`Tags (up to ${MAX_TAGS})`}
-          <input
+        <div>
+          <ListedCombobox
+            label={`Tags (up to ${MAX_TAGS})`}
             value={tagText}
-            list={`${formId}-tags`}
+            options={tagSuggestions}
+            required={false}
             disabled={tags.length >= MAX_TAGS}
             placeholder={
               tags.length >= MAX_TAGS ? 'Remove a tag to add another' : 'Type a tag and press Enter'
             }
-            onChange={(e) => {
-              const text = e.target.value;
+            onChange={(text) => {
               if (text.endsWith(',')) addTag(text.slice(0, -1));
               else setTagText(text);
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                addTag(tagText);
-              }
-            }}
-            onBlur={() => addTag(tagText)}
+            commitTag={addTag}
           />
-          <datalist id={`${formId}-tags`}>
-            {tagSuggestions.map((t) => (
-              <option key={t} value={t} />
-            ))}
-          </datalist>
           <small>Search finds items by tag; tiles show them under the price.</small>
-        </label>
+        </div>
         <label>
           Minimum order (optional)
           <input

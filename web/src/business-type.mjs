@@ -20,17 +20,15 @@ export const optionalFeatures = /** @type {const} */ ([
   ['Pricing Templates', 'Pricing Templates: prices worked out with formulas'],
   ['Quotations', 'Quotations'],
   ['Print Settings', 'Print Settings: printers and print layouts'],
-  [
-    'Partners',
-    'Partners: finished stock kept for regular clients, at a fixed price, made in batches (off unless turned on)',
-  ],
+  ['Partners', 'Partners: fixed customer prices and optional finished stock'],
+  ['Partner stock required', 'Require an active stock agreement for a customer to receive partner prices'],
   [
     'Price lists',
     'Price lists: other prices beside retail, such as Wholesale, for chosen customers or bigger orders (off unless turned on)',
   ],
 ]);
 /** Parts that stay off until a business turns them on, whatever its type. */
-const offByDefault = ['Partners', 'Price lists'];
+const offByDefault = ['Partners', 'Price lists', 'Partner stock required'];
 
 /** Which parts a type shows before any are changed. */
 export function typeFeatures(type) {

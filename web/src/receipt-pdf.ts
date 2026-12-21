@@ -179,14 +179,18 @@ function drawPage(doc: jsPDF, m: Model, media: ReceiptMedia, watermark: string, 
   doc.text(pdfText(`No. ${m.number}`), R - 4 * k, y + band * 0.65, { align: 'right' });
   y += band + 6 * k;
   for (const n of m.notices) {
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(9.5 * k);
+    const height = (7.5 + (doc.splitTextToSize(pdfText(n), U - 8 * k).length - 1) * 4) * k;
+    page(height);
     doc.setFillColor(...(media.color ? ([253, 247, 232] as Colour) : ([238, 238, 238] as Colour)));
-    doc.rect(L, y - 4 * k, U, 7.5 * k, 'F');
+    doc.rect(L, y - 4 * k, U, height, 'F');
     doc.setDrawColor(...accent);
     doc.setLineWidth(1.2 * k);
-    doc.line(L, y - 4 * k, L, y + 3.5 * k);
+    doc.line(L, y - 4 * k, L, y - 4 * k + height);
     doc.setLineWidth(0.2);
-    text(n, L + 4 * k, 9.5, 'bold');
-    y += 10 * k;
+    text(n, L + 4 * k, 9.5, 'bold', INK, 'left', U - 8 * k);
+    y += height + 2.5 * k;
   }
   const common = commonParagraph(m);
   if (common) {
@@ -331,9 +335,18 @@ function drawPage(doc: jsPDF, m: Model, media: ReceiptMedia, watermark: string, 
     });
   }
   y += 4 * k;
+  const paragraph = (content: string, size: number, style: Style, color: Colour, indent = 0) => {
+    doc.setFont(PDF_FONT, style);
+    doc.setFontSize(size * k);
+    for (const row of doc.splitTextToSize(pdfText(content), U - indent)) {
+      page(size * k * 0.42);
+      y += text(row || ' ', L + indent, size, style, color);
+    }
+  };
   if (m.note) {
     page(8 * k);
-    y += text(`Note: ${m.note}`, L, 9, 'italic', MUTED, 'left', U) + 2 * k;
+    paragraph(`Note: ${m.note}`, 9, 'italic', MUTED);
+    y += 2 * k;
   }
   if (m.adjustments.length) {
     page(14 * k);
@@ -342,10 +355,9 @@ function drawPage(doc: jsPDF, m: Model, media: ReceiptMedia, watermark: string, 
     y += 6 * k;
     for (const a of m.adjustments) {
       page((a.lines.length + 1) * 3.8 * k + 3 * k);
-      text(`${a.label} · ${a.ref} · ${m.itemHeading ?? 'Job'} ${a.job}`, L, 9, 'bold');
-      y += 4.2 * k;
+      paragraph(`${a.label} · ${a.ref} · ${m.itemHeading ?? 'Job'} ${a.job}`, 9, 'bold', INK);
       for (const line of a.lines) {
-        y += text(line, L + 3 * k, 8.2, 'normal', MUTED, 'left', U - 3 * k);
+        paragraph(line, 8.2, 'normal', MUTED, 3 * k);
       }
       y += 2 * k;
     }
@@ -355,18 +367,14 @@ function drawPage(doc: jsPDF, m: Model, media: ReceiptMedia, watermark: string, 
     y += 5 * k;
     text('Terms & conditions', L, 10, 'bold');
     y += 5 * k;
-    const rows = doc.splitTextToSize(pdfText(m.termsAndConditions), U) as string[];
-    for (const row of rows) {
-      page(4.5 * k);
-      y += text(row || ' ', L, 8.5, 'normal', MUTED);
-    }
+    paragraph(m.termsAndConditions, 8.5, 'normal', MUTED);
   }
   if (m.footer) {
     page(14 * k);
     y += 6 * k;
     doc.setDrawColor(...RULE);
     doc.line(L, y - 4 * k, R, y - 4 * k);
-    text(m.footer, W / 2, 10, 'normal', MUTED, 'center', U);
+    text(m.footer, L + U / 2, 10, 'normal', MUTED, 'center', U);
   }
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
@@ -377,7 +385,7 @@ function drawPage(doc: jsPDF, m: Model, media: ReceiptMedia, watermark: string, 
     doc.text(pdfText(`${m.title} ${m.number}`), L, H - media.margins.bottom - 2);
     if (pages > 1) doc.text(`Page ${p} of ${pages}`, R, H - media.margins.bottom - 2, { align: 'right' });
     // Anchored to the bottom margin, smaller than the business's own footer.
-    if (credit) doc.text(pdfText(credit), W / 2, creditY, { align: 'center', maxWidth: U });
+    if (credit) doc.text(pdfText(credit), L + U / 2, creditY, { align: 'center', maxWidth: U });
   }
 }
 

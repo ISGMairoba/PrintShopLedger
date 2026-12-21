@@ -1,3 +1,4 @@
+import { savePartnerRate } from './partner-prices.mjs';
 // Partners (plans/partners.md; owner, 26 Nov): finished stock kept for regular clients. A partner item
 // is a service made for one partner (production.partnerOf), with its agreement and stock on hand
 // (ledger.partnerItems, id = the service's id). The server keeps the same rules
@@ -65,6 +66,7 @@ export const END_RULES = /** @type {const} */ ([
 /** Apply a partner change to this device's copy (the server decides again when it syncs). */
 export function applyPartnerEvent(ledger, event) {
   const d = audit(event);
+  if (event.kind === 'partner.price_saved') return savePartnerRate(ledger, d);
   const items = ledger.partnerItems ?? [];
   const item = items.find((p) => p.id === d.id);
   const who = { byLabel: d.modifiedByLabel ?? '', at: d.modifiedAt };

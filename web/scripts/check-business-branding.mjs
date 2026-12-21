@@ -307,7 +307,8 @@ try {
     await nav('Materials');
     await page.getByRole('button', { name: 'Add material', exact: true }).click();
     dialog = page.getByRole('dialog');
-    assert.ok(await dialog.locator('#material-units option[value="box"]').count());
+    await dialog.getByLabel('Measurement unit', { exact: true }).fill('box');
+    await dialog.getByRole('option', { name: 'box', exact: true }).waitFor();
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

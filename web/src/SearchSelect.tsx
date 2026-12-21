@@ -1,3 +1,4 @@
+import { useSuggestionList } from './useSuggestionList';
 import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -36,7 +37,7 @@ export function completion(options: SearchOption[], typed: string) {
 /**
  * A drop-down you can type into: shows the chosen option; typing filters the list (every word
  * must match) and fills in the rest of the first name that starts with what was typed (selected,
- * so the next letter replaces it); arrows and Enter choose; Escape or leaving the box keeps the
+ * so the next letter replaces it); arrows and Enter choose; leaving accepts the displayed completion. Escape keeps the
  * previous choice. Options are listed alphabetically. `pinned` options (No material, All
  * materials…) stay first. Without `value` it keeps its own choice (from `defaultValue`), for forms
  * read on submit through `name`.
@@ -88,6 +89,7 @@ export default function SearchSelect({
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState<string | null>(null),
     [active, setActive] = useState(0);
+  const suggestions = useSuggestionList(open, active, typedText);
   const typing = query !== null && typedText !== '';
   const shown = typing ? all.filter((o) => optionMatches(o, typedText)) : all;
   useEffect(() => {
@@ -100,10 +102,6 @@ export default function SearchSelect({
   useEffect(() => {
     input.current?.setCustomValidity(required && !value ? 'Choose an option from the list.' : '');
   }, [required, value]);
-  useEffect(() => {
-    if (!open) return;
-    document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' });
-  }, [active, open, id]);
   function choose(option: SearchOption | undefined) {
     if (!option || option.disabled) return;
     if (option.value !== value) onChange(option.value);
@@ -152,7 +150,10 @@ export default function SearchSelect({
             // Typing (not deleting) at the end: fill in the rest of the first name that starts so.
             const adding = (e.nativeEvent as InputEvent).inputType?.startsWith('insert') ?? true;
             const caretAtEnd = e.target.selectionStart === typed.length;
-            const match = adding && caretAtEnd ? completion(all, typed) : undefined;
+            const match =
+              adding && !(e.nativeEvent as InputEvent).isComposing && caretAtEnd
+                ? completion(all, typed)
+                : undefined;
             const matches = all.filter((o) => optionMatches(o, typed));
             if (match) {
               setQuery(typed + match.label.slice(typed.length));
@@ -163,7 +164,13 @@ export default function SearchSelect({
               setActive(0);
             }
           }}
-          onBlur={() => setOpen(false)}
+          onBlur={() => {
+            endEntry();
+            // Use the visible name, never a different row hovered with the pointer.
+            const exact = shown.filter((o) => !o.disabled && o.label.toLowerCase() === query?.toLowerCase());
+            if (open && typing && exact.length === 1) choose(exact[0]);
+            else setOpen(false);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
@@ -179,8 +186,7 @@ export default function SearchSelect({
               e.preventDefault();
               e.stopPropagation();
               setOpen(false);
-            } else if (e.key === 'Tab' && open && typing && (shown.length === 1 || query !== typedText))
-              choose(shown[active]);
+            }
           }}
         />
         <button
@@ -206,6 +212,7 @@ export default function SearchSelect({
         <div
           className="listed-combobox-list"
           id={`${id}-list`}
+          ref={suggestions}
           role="listbox"
           aria-label={`${label} options`}
           // Scrolling the list (or its scroll bar) keeps the box focused and the list open.
@@ -225,6 +232,7 @@ export default function SearchSelect({
                   type="button"
                   id={`${id}-option-${index}`}
                   role="option"
+                  tabIndex={-1}
                   data-value={option.value}
                   aria-selected={index === active}
                   aria-disabled={option.disabled || undefined}

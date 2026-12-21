@@ -347,6 +347,18 @@ try {
     }),
     'The focused payment account stays visible while the footer is hidden',
   );
+  await mobilePaidFrom.fill('Tran');
+  assert.equal(await mobilePaidFrom.inputValue(), 'Transfer');
+  assert.ok(
+    await mobilePaidFrom.evaluate((input) => {
+      const list = document.getElementById(input.getAttribute('aria-controls')).getBoundingClientRect();
+      const body = input.closest('.modal-body').getBoundingClientRect();
+      return list.height > 20 && list.top >= body.top && list.bottom <= body.bottom + 1;
+    }),
+    'Suggestion fits above the keyboard',
+  );
+  await mobilePaidFrom.blur();
+  assert.equal(await mobilePaidFrom.inputValue(), 'Transfer', 'Leaving accepts the visible completion');
   await mobile.evaluate(() => {
     delete visualViewport.height;
     delete visualViewport.offsetTop;

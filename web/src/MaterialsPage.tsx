@@ -1,3 +1,4 @@
+import ListedCombobox from './ListedCombobox';
 import { currency } from './screen-money';
 import DialogActions from './DialogActions';
 import { lowAtOtherLocations } from './low-stock-locations.mjs';
@@ -805,34 +806,27 @@ export default function MaterialsPage({
                   Name
                   <input name="name" defaultValue={editing?.name ?? ''} maxLength={160} required />
                 </label>
-                <label>
-                  Measurement unit
-                  <input
-                    name="measurementUnit"
-                    list="material-units"
-                    placeholder="e.g. sheet, metre, square metre"
-                    maxLength={40}
-                    defaultValue={editing?.measurementUnit ?? ''}
-                    required
-                  />
-                </label>
+                <ListedCombobox
+                  label="Measurement unit"
+                  name="measurementUnit"
+                  maxLength={40}
+                  defaultValue={editing?.measurementUnit ?? ''}
+                  options={materialUnits}
+                  placeholder="e.g. sheet, metre, square metre"
+                />
                 {onSetShelf && (
-                  <label>
-                    Shelf or area
-                    <input
+                  <div>
+                    <ListedCombobox
+                      label="Shelf or area"
                       name="shelf"
                       maxLength={80}
-                      list="material-shelves"
-                      placeholder="e.g. Rack A"
+                      required={false}
                       defaultValue={editing ? (shelves[editing.id] ?? '') : ''}
+                      options={[...new Set(Object.values(shelves))].sort()}
+                      placeholder="e.g. Rack A"
                     />
-                    <datalist id="material-shelves">
-                      {[...new Set(Object.values(shelves))].sort().map((shelf) => (
-                        <option key={shelf} value={shelf} />
-                      ))}
-                    </datalist>
                     <small>Where it is kept, to count shelf by shelf (Stock → Count).</small>
-                  </label>
+                  </div>
                 )}
                 <label>
                   Minimum stock level
@@ -896,11 +890,6 @@ export default function MaterialsPage({
                   </small>
                 </label>
               </div>
-              <datalist id="material-units">
-                {materialUnits.map((unit) => (
-                  <option key={unit} value={unit} />
-                ))}
-              </datalist>
             </fieldset>
           </form>
         </Modal>

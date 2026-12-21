@@ -950,7 +950,8 @@ export function checkTemplateDiscount(job, policy = null) {
   if (policy?.canFlat) return;
   const s = job.templateSnapshot;
   if (!s) return;
-  const gross = s.price.amount;
+  const gross = job.partnerPriceId ? (job.grossAmount ?? job.amount) : s.price.amount;
+  if (job.partnerPriceId && job.amount === gross) return;
   const off = gross - job.amount;
   if (off > Math.ceil((gross * s.template.pricing.maxDiscount) / 100))
     throw Error(
@@ -966,11 +967,10 @@ export function checkTemplateDiscount(job, policy = null) {
 export function templateDiscountImpact(job) {
   const s = job.templateSnapshot;
   if (!s) return null;
-  const off = s.price.amount - job.amount;
-  if (
-    off <= Math.ceil((s.price.amount * s.template.pricing.maxDiscount) / 100) &&
-    job.amount >= s.price.minimum
-  )
+  const gross = job.partnerPriceId ? (job.grossAmount ?? job.amount) : s.price.amount;
+  if (job.partnerPriceId && job.amount === gross) return null;
+  const off = gross - job.amount;
+  if (off <= Math.ceil((gross * s.template.pricing.maxDiscount) / 100) && job.amount >= s.price.minimum)
     return null;
   const cost = Math.round(Number(s.price.cost) * 100);
   return { name: s.template.name, amount: job.amount, cost, profit: job.amount - cost };

@@ -170,6 +170,15 @@ try {
   assert.equal(await d.getByLabel('Price list', { exact: true }).inputValue(), 'wholesale');
   await d.getByRole('button', { name: 'Cancel', exact: true }).click();
 
+  await nav('Partners');
+  await page.getByRole('button', { name: 'Add partner price' }).click();
+  d = page.getByRole('dialog', { name: 'Add partner price' });
+  await d.getByRole('combobox', { name: 'Partner', exact: true }).fill('Book');
+  await d.getByRole('combobox', { name: 'Item', exact: true }).fill('Books');
+  await d.getByLabel('Fixed price per unit (₦)').fill('350');
+  await d.getByRole('button', { name: 'Save price' }).click();
+  await d.waitFor({ state: 'detached' });
+  await page.getByText('₦350.00 per unit').waitFor();
   // Partners: the Dashboard's low stock, the Customers badge, Reports → Partners and the Count page.
   await nav('Dashboard');
   await page.getByText('Partner stock below its refill point: 1 item.').waitFor();
