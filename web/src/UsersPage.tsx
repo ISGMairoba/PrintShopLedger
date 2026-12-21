@@ -84,6 +84,7 @@ export default function UsersPage({
   const [accessChange, setAccessChange] = useState<Staff | null>(null);
   const [passwordReset, setPasswordReset] = useState<Staff | null>(null);
   const [pinClear, setPinClear] = useState<Staff | null>(null);
+  const [pageBranch, setPageBranch] = useState('');
   const [pagesFor, setPagesFor] = useState<Staff | null>(null);
   const [branchPages, setBranchPages] = useState(false);
   const [limits, setLimits] = useState<PageLimits>({ branches: {}, people: {} });
@@ -109,7 +110,7 @@ export default function UsersPage({
     if (!supabase || !online || !actor || actor.rank < 3) return;
     const { data, error: failure } = await supabase.rpc('list_page_limits', { p_shop: shopId });
     if (failure) throw new Error(failure.message);
-    setLimits({ branches: data?.branches ?? {}, people: data?.people ?? {} });
+    setLimits({ branches: data?.branches ?? {}, people: data?.people ?? {}, local: data?.local });
   }
   useEffect(() => {
     void loadLimits().catch(() => {});
@@ -118,11 +119,15 @@ export default function UsersPage({
     if (!supabase) throw new Error('Connect to the internet to set pages.');
     setBusy(true);
     try {
-      const { error: failure } = await supabase.rpc('set_person_page_limit', {
-        p_shop: shopId,
-        p_user: user.userId,
-        p_pages: pages,
-      });
+      const { error: failure } = await supabase.rpc(
+        pageBranch ? 'set_staff_branch_pages' : 'set_person_page_limit',
+        {
+          ...(pageBranch ? { p_branch: pageBranch } : {}),
+          p_shop: shopId,
+          p_user: user.userId,
+          p_pages: pages,
+        },
+      );
       if (failure) throw new Error(failure.message);
       await loadLimits();
       onPagesChanged?.();
@@ -534,10 +539,18 @@ export default function UsersPage({
                                 <button
                                   className="text-button"
                                   disabled={busy || !online}
-                                  onClick={() => setPagesFor(user)}
+                                  onClick={() => {
+                                    setPageBranch('');
+                                    setPagesFor(user);
+                                  }}
                                 >
                                   <Icon name="details" /> Pages
-                                  {limits.people[user.userId] ? ' (limited)' : ''}
+                                  {limits.people[user.userId] ||
+                                  Object.keys(limits.local ?? {}).some((key) =>
+                                    key.startsWith(user.userId + ':'),
+                                  )
+                                    ? ' (limited)'
+                                    : ''}
                                 </button>
                               )}
                             </>
@@ -703,7 +716,23 @@ export default function UsersPage({
           name={pagesFor.name}
           rank={pagesFor.rank}
           configured={pageAccess}
-          current={limits.people[pagesFor.userId]}
+          key={pageBranch}
+          branch={pageBranch}
+          onBranch={setPageBranch}
+          locations={
+            canSetBranchPages && pagesFor.rank <= 3 && limits.local
+              ? branches?.filter(({ id }) =>
+                  pagesFor.branches?.length
+                    ? pagesFor.branches.includes('*') || pagesFor.branches.includes(id)
+                    : id === 'main',
+                )
+              : undefined
+          }
+          personal={limits.people[pagesFor.userId]}
+          branchLimit={limits.branches[pageBranch + ':' + pagesFor.rank]}
+          current={
+            pageBranch ? limits.local?.[pagesFor.userId + ':' + pageBranch] : limits.people[pagesFor.userId]
+          }
           busy={busy}
           onSave={(pages) => savePersonPages(pagesFor, pages)}
           onClose={() => setPagesFor(null)}

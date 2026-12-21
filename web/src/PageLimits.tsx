@@ -10,10 +10,19 @@ import { useWords } from './Words';
 // * PersonPages: a Manager or above turns pages off for one person of a lower rank.
 // Neither can give a page the rank does not already have.
 
-export type PageLimits = { branches: Record<string, string[]>; people: Record<string, string[]> };
+export type PageLimits = {
+  local?: Record<string, string[]>;
+  branches: Record<string, string[]>;
+  people: Record<string, string[]>;
+};
 type Configured = Record<string, string[]> | undefined;
 
 export function PersonPages({
+  branch,
+  onBranch,
+  locations,
+  personal,
+  branchLimit,
   name,
   rank,
   configured,
@@ -22,6 +31,11 @@ export function PersonPages({
   onSave,
   onClose,
 }: {
+  branch: string;
+  onBranch: (id: string) => void;
+  locations?: { id: string; name: string }[];
+  personal?: string[];
+  branchLimit?: string[];
   name: string;
   rank: number;
   configured: Configured;
@@ -31,7 +45,11 @@ export function PersonPages({
   onClose: () => void;
 }) {
   const { w } = useWords();
-  const choices: string[] = rankPages(configured, rank).filter((page: string) => page !== 'My Account');
+  const choices: string[] = rankPages(configured, rank).filter(
+    (page: string) =>
+      page !== 'My Account' &&
+      (!branch || ((!personal || personal.includes(page)) && (!branchLimit || branchLimit.includes(page)))),
+  );
   const [on, setOn] = useState<string[]>(() => choices.filter((page) => !current || current.includes(page)));
   const [error, setError] = useState('');
   const all = on.length === choices.length;
@@ -51,12 +69,47 @@ export function PersonPages({
           {error}
         </div>
       )}
+      {!!locations?.length && (
+        <label>
+          Apply to
+          <SearchSelect
+            label="Apply to"
+            value={branch || '*'}
+            disabled={busy}
+            onChange={(id) => id && onBranch(id === '*' ? '' : id)}
+            options={[
+              { value: '*', label: 'All assigned branches' },
+              ...locations.map(({ id, name }) => ({ value: id, label: name })),
+            ]}
+          />
+        </label>
+      )}
       <p>
-        {name} can open the pages a {roleNames[rank as 1]} can open. Turn off any they should not see. My
-        Account is always available.
+        {branch
+          ? 'Only pages already allowed for this person and branch are shown. These choices affect this branch only.'
+          : 'These choices apply across assigned branches. Each branch can restrict access further.'}{' '}
+        My Account is always available.
       </p>
+      {branch && rank > 1 && (
+        <div className="material-actions">
+          {[1, 2]
+            .filter((level) => level < rank)
+            .map((level) => (
+              <button
+                key={level}
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() => setOn(choices.filter((page) => rankPages(configured, level).includes(page)))}
+              >
+                Copy {roleNames[level as 1]} pages
+              </button>
+            ))}
+          <small>Copies the current page list. Staff rank and approval powers stay the same.</small>
+        </div>
+      )}
       {choices.length === 0 ? (
-        <p className="muted">A {roleNames[rank as 1]} can open only My Account.</p>
+        <p className="muted">Only My Account is available.</p>
       ) : (
         <fieldset className="page-limit-list" disabled={busy}>
           <legend>Pages {name} can open</legend>
@@ -73,12 +126,12 @@ export function PersonPages({
         </fieldset>
       )}
       <div className="material-actions">
-        <button disabled={busy} onClick={() => void save(all ? null : [...on, 'My Account'])}>
+        <button disabled={busy} onClick={() => void save(all && !branch ? null : [...on, 'My Account'])}>
           <Icon name="save" /> {busy ? 'Saving…' : 'Save pages'}
         </button>
         {current && (
           <button className="secondary" disabled={busy} onClick={() => void save(null)}>
-            <Icon name="restore" /> Use every {roleNames[rank as 1]} page
+            <Icon name="restore" /> Remove this limit
           </button>
         )}
         <button className="secondary" disabled={busy} onClick={onClose}>
