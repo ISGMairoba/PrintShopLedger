@@ -8,7 +8,7 @@
  * (each item lists the branches in soldAt), 'all' or left out = every item.
  * customers: 'own' = the branch has its own customers only; 'shared' or left out = the customer
  * list is shared (its Customers page shows those who bought there or were added there).
- * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string, walletTransfers?: boolean, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen' | 'inherit', customers?: 'shared' | 'own' }} Branch
+ * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string, walletTransfers?: boolean, staffRoles?: Record<string, number>, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen' | 'inherit', customers?: 'shared' | 'own' }} Branch
  */
 export const MAIN = 'main';
 const ID = /^(main|b-[a-z0-9]{6,20})$/;
@@ -48,10 +48,21 @@ export function validateBranches(input) {
       throw Error('Choose a valid source for branch settings.');
     if (b.sells === 'inherit' && !b.inheritFrom)
       throw Error('Choose a parent branch before inheriting items.');
+    const staffRoles = b.staffRoles ?? {};
+    if (
+      Array.isArray(staffRoles) ||
+      typeof staffRoles !== 'object' ||
+      Object.keys(staffRoles).length > 500 ||
+      Object.entries(staffRoles).some(
+        ([user, level]) => !/^[0-9a-f-]{36}$/.test(user) || ![1, 2].includes(level),
+      )
+    )
+      throw Error('Choose a valid staff role.');
     const sales = kind === 'branch';
     return {
       ...(kind === 'store' ? { kind } : {}),
       ...(b.inheritFrom ? { inheritFrom: String(b.inheritFrom) } : {}),
+      ...(Object.keys(staffRoles).length ? { staffRoles: { ...staffRoles } } : {}),
       ...(sales && b.walletTransfers === true && b.customers !== 'own' ? { walletTransfers: true } : {}),
       ...(sales && b.type ? { type: b.type } : {}),
       ...(sales && id !== MAIN && b.prices ? { prices: b.prices } : {}),
@@ -592,4 +603,23 @@ export function tagNewRecords(before, after, id = localBranch) {
     out[key] = now.map((r) => (known.has(r.id) || r.branchId ? r : { ...r, branchId: id }));
   }
   return out;
+}
+
+/** Keep the signed-in identity intact for offline recovery and branch changes. */
+export function branchMember(member, branch) {
+  const level = branch?.staffRoles?.[member?.userId];
+  if (
+    !member ||
+    member.accessLevel <= 0 ||
+    member.rank >= 4 ||
+    ![1, 2].includes(level) ||
+    level >= member.rank
+  )
+    return member;
+  return {
+    ...member,
+    rank: level,
+    accessLevel: Math.min(member.accessLevel, level),
+    role: level === 1 ? 'cashier' : 'admin',
+  };
 }
