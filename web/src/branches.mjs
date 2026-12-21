@@ -8,7 +8,7 @@
  * (each item lists the branches in soldAt), 'all' or left out = every item.
  * customers: 'own' = the branch has its own customers only; 'shared' or left out = the customer
  * list is shared (its Customers page shows those who bought there or were added there).
- * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen', customers?: 'shared' | 'own' }} Branch
+ * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen' | 'inherit', customers?: 'shared' | 'own' }} Branch
  */
 export const MAIN = 'main';
 const ID = /^(main|b-[a-z0-9]{6,20})$/;
@@ -40,19 +40,21 @@ export function validateBranches(input) {
       throw Error('Choose what each branch does.');
     if (b.prices !== undefined && !['main', 'own'].includes(b.prices))
       throw Error('Choose how each branch prices items.');
-    if (b.sells !== undefined && !['all', 'chosen'].includes(b.sells))
+    if (b.sells !== undefined && !['all', 'chosen', 'inherit'].includes(b.sells))
       throw Error('Choose which items each branch sells.');
     if (b.customers !== undefined && !['shared', 'own'].includes(b.customers))
       throw Error('Choose whether each branch shares customers.');
     if (b.inheritFrom && (kind === 'store' || !ID.test(b.inheritFrom)))
       throw Error('Choose a valid source for branch settings.');
+    if (b.sells === 'inherit' && !b.inheritFrom)
+      throw Error('Choose a parent branch before inheriting items.');
     const sales = kind === 'branch';
     return {
       ...(kind === 'store' ? { kind } : {}),
       ...(b.inheritFrom ? { inheritFrom: String(b.inheritFrom) } : {}),
       ...(sales && b.type ? { type: b.type } : {}),
       ...(sales && id !== MAIN && b.prices ? { prices: b.prices } : {}),
-      ...(sales && id !== MAIN && b.sells === 'chosen' ? { sells: 'chosen' } : {}),
+      ...(sales && (b.sells === 'chosen' || b.sells === 'inherit') ? { sells: b.sells } : {}),
       ...(sales && id !== MAIN && b.customers === 'own' ? { customers: 'own' } : {}),
       id,
       name,
@@ -143,7 +145,20 @@ export function ownPrices(settings, id) {
   return b.prices ? b.prices === 'own' : settings?.branchPricing === 'perBranch';
 }
 
-/** Whether a branch sells only the items chosen for it. */
+/** Follow only explicit catalogue links. A settings link alone never changes the items sold. */
+export function catalogueSource(settings, id) {
+  const branches = branchesOf(settings);
+  let location = id || MAIN;
+  const visited = new Set();
+  while (true) {
+    const node = branches.find((b) => b.id === location);
+    if (!node || node.sells !== 'inherit') return location;
+    if (!node.inheritFrom || visited.has(location)) throw Error('Invalid catalogue link.');
+    visited.add(location);
+    location = node.inheritFrom;
+  }
+}
+/** Only a branch with its own list automatically adds items created here to that list. */
 export const sellsChosen = (settings, id) => branchOf(settings, id)?.sells === 'chosen';
 
 /** Whether a branch keeps its own customers (not shared with the other branches). */
@@ -183,6 +198,7 @@ export function branchCustomersLedger(ledger, settings, id) {
 
 /** Whether an item is sold at a branch. */
 export function soldAt(settings, service, id) {
+  id = catalogueSource(settings, id);
   if (!sellsChosen(settings, id)) return true;
   return Array.isArray(service?.soldAt) && service.soldAt.includes(id);
 }
@@ -383,6 +399,7 @@ export function materialsUsed(services) {
  * @returns {T}
  */
 export function chosenItemsLedger(ledger, settings, id) {
+  id = catalogueSource(settings, id);
   if (!sellsChosen(settings, id)) return ledger;
   const l = /** @type {any} */ (ledger);
   const services = (l.services ?? []).map((s) =>
@@ -418,7 +435,7 @@ let localChosen = false;
 /** The device's branch; chosen = it sells only the items chosen for it (new items are sold there). */
 export function setLocalBranch(id, chosen = false) {
   localBranch = id || MAIN;
-  localChosen = !!chosen && localBranch !== MAIN;
+  localChosen = !!chosen;
 }
 export const localBranchId = () => localBranch;
 /** Whether a record belongs to the branch (this device's by default). */
@@ -539,10 +556,15 @@ export function branchLedger(ledger, id = localBranch) {
 /** Tag records an operation just added with this device's branch (the main branch needs no tag). */
 export function tagNewRecords(before, after, id = localBranch) {
   if (before === after) return after;
-  if (id === MAIN && before.teamPayouts === after.teamPayouts) return after;
+  if (
+    id === MAIN &&
+    before.teamPayouts === after.teamPayouts &&
+    !(localChosen && before.services !== after.services)
+  )
+    return after;
   let out = after;
   // A customer added here belongs to this branch (where they were added; the server does the same).
-  if (Array.isArray(after?.customers)) {
+  if (id !== MAIN && Array.isArray(after?.customers)) {
     const known = new Set((before?.customers ?? []).map((c) => c.id));
     if (after.customers.some((c) => !known.has(c.id) && !c.branchId)) {
       out = { ...out };

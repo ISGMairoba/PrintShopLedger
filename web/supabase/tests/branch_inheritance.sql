@@ -8,8 +8,8 @@ begin
   perform test.add_member(shop,manager,'manager');
   cfg := $base${"businessName": "Team work", "address": "", "phones": "", "email": "", "website": "", "socials": "", "logo": "", "primary": "#124b40", "accent": "#d9a126", "theme": "system", "options": {"paymentMethods": [{"label": "Cash", "kind": "Cash", "enabled": true}], "expenseCategories": ["Materials", "Other"], "jobSources": ["In shop / USB", "Other"], "stockReasons": ["Restocking", "Stock Count Correction", "Returned Stock", "Damaged Stock"], "materialUnits": ["sheet"], "jobStages": ["Added", "In Queue", "Printing", "Completed", "Collected"]}, "corrections": {"recentDays": 14}, "pageAccess": {"1": ["Point of Service", "My Sales", "Jobs", "Print Settings", "My Account"], "2": ["Dashboard", "Point of Service", "My Sales", "Jobs", "Customers", "Payments", "Users", "My Account"]}, "receipt": {"showLogo": true, "showAddress": true, "showContacts": true, "footer": "Thanks"}}$base$::jsonb || '{
     "businessName":"Organisation","pricing":{"enabled":true,"templates":[],"customRank":3},
-    "branches":[{"id":"main","name":"Kano"},{"id":"b-wrapup","name":"Studio"},
-      {"id":"b-outlet","name":"Outlet","inheritFrom":"b-wrapup"},
+    "branches":[{"id":"main","name":"Kano","sells":"chosen"},{"id":"b-wrapup","name":"Studio"},
+      {"id":"b-outlet","name":"Outlet","sells":"inherit","inheritFrom":"b-wrapup"},
       {"id":"b-second","name":"Second","inheritFrom":"b-outlet"}],
     "pageAccess":{"1":["Point of Service","My Account"],"2":["Dashboard","My Account"],"3":["Dashboard","Business Settings","My Account"]},
     "branchSettings":{
@@ -37,9 +37,15 @@ begin
   exception when others then if sqlerrm <> 'Choose an open sales branch as the settings source.' then raise; end if; end;
   perform set_config('request.jwt.claim.sub',manager::text,true);
   begin
+    update public.business_settings set settings=jsonb_set(cfg,'{branches,0,sells}','"all"') where shop_id=shop;
+    raise exception 'Manager bypassed selected catalogue';
+  exception when others then if sqlerrm not like 'Only a General Manager or Developer can change branch inheritance%' then raise; end if; end;
+  begin
     perform public.save_business_settings(shop,current_version,jsonb_set(cfg,'{branchSettings,b-outlet,profile,address}','"Unauthorised"'));
     raise exception 'Unassigned manager edited sibling';
   exception when others then if sqlerrm <> 'You cannot change settings for an unassigned branch.' then raise; end if; end;
+  -- Managers with Branches settings retain their existing all/chosen control for secondary locations.
+  cfg := jsonb_set(cfg,'{branches,1,sells}','"chosen"');
   perform public.save_business_settings(shop,current_version,jsonb_set(cfg,'{branchSettings,main,profile,businessName}','"Main edited"'));
   if private.branch_settings(shop,null)->>'businessName' is distinct from 'Main edited' then
     raise exception 'Assigned manager could not update Main'; end if;

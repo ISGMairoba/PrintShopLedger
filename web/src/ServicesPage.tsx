@@ -53,6 +53,7 @@ type Props = {
    */
   soldAt?: {
     branches: { id: string; name: string }[];
+    locationsFor: (item: Service) => string[];
     current: string;
     set: (serviceId: string, branchIds: string[]) => Promise<void>;
   };
@@ -504,13 +505,7 @@ export default function ServicesPage({
                               {chosenHere && !service.soldAt?.includes(soldAt.current) && (
                                 <span className="badge unpaid">Not sold here</span>
                               )}{' '}
-                              Sold at:{' '}
-                              {[
-                                'branches selling every item',
-                                ...soldAt.branches
-                                  .filter((b) => service.soldAt?.includes(b.id))
-                                  .map((b) => b.name),
-                              ].join(', ')}
+                              Sold at: {soldAt.locationsFor(service).join(', ') || 'No open sales branch'}
                             </small>
                           )}
                           {service.costing && (
@@ -720,7 +715,7 @@ export default function ServicesPage({
         >
           <p>
             Branches that sell every item always sell it. Tick the branches that sell only chosen items and
-            should sell this one.
+            should sell this one. Linked catalogues follow their source.
           </p>
           {error && (
             <p role="alert" className="notice">

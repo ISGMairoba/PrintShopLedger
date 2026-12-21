@@ -39,7 +39,7 @@ test('each branch keeps what it does, its prices and the items it sells', () => 
   );
   assert.equal(out[2].sells, undefined);
   assert.throws(() => validateBranches([{ id: 'main', name: 'M', type: 'bakery' }]), /what each branch does/);
-  // The main branch always uses the main prices and sells every item.
+  // Main always uses the base prices, even with a selected catalogue.
   assert.deepEqual(
     validateBranches([{ id: 'main', name: 'M', prices: 'own', sells: 'chosen' }])[0].prices,
     undefined,
@@ -327,4 +327,39 @@ test('AUD-30: another location’s view counts its stock; this device keeps its 
     [40],
   );
   setLocalBranch('main');
+});
+
+test('Main and linked sales branches can share one selected catalogue without sharing stock', () => {
+  const branches = validateBranches([
+    { id: 'main', name: 'Main', sells: 'chosen' },
+    { id: 'b-print01', name: 'Print', inheritFrom: 'main', sells: 'inherit' },
+    { id: 'b-print02', name: 'Second', inheritFrom: 'b-print01', sells: 'inherit' },
+    { id: 'b-other01', name: 'Independent', inheritFrom: 'main' },
+  ]);
+  const item = { id: 'pen', soldAt: ['main'] };
+  const other = { id: 'bag', soldAt: ['b-print02'] };
+  for (const id of ['main', 'b-print01', 'b-print02']) {
+    assert.equal(soldAt({ branches }, item, id), true);
+    assert.equal(soldAt({ branches }, other, id), false);
+    const view = chosenItemsLedger({ services: [item, other], materials: [] }, { branches }, id);
+    assert.equal(view.services[1].notSoldHere, true);
+    assert.equal(other.archived, undefined);
+  }
+  assert.equal(soldAt({ branches }, other, 'b-other01'), true);
+  branches[1].sells = 'all';
+  assert.equal(soldAt({ branches }, other, 'b-print02'), true);
+  assert.throws(() => validateBranches([{ id: 'main', name: 'Main', sells: 'inherit' }]), /parent/);
+});
+
+test('new items on a selected Main catalogue keep explicit selections on replay', () => {
+  setLocalBranch('main', true);
+  try {
+    const next = tagNewRecords({ services: [] }, { services: [{ id: 'new' }, { id: 'other', soldAt: [] }] });
+    assert.deepEqual(
+      next.services.map((s) => s.soldAt),
+      [['main'], []],
+    );
+  } finally {
+    setLocalBranch('main');
+  }
 });
