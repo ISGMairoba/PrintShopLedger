@@ -36,6 +36,15 @@ try {
   const { ledger, settings } = fixture();
   ledger.services.push({
     ...ledger.services[3],
+    id: id(82),
+    description: 'Cutting',
+    customPrice: true,
+    private: false,
+    costing: undefined,
+    price: 0,
+  });
+  ledger.services.push({
+    ...ledger.services[3],
     id: id(50),
     description: 'Flyers',
     price: 10000,
@@ -179,6 +188,39 @@ try {
   await d.getByRole('button', { name: 'Save price' }).click();
   await d.waitFor({ state: 'detached' });
   await page.getByText('₦350.00 per unit').waitFor();
+  await page.getByRole('button', { name: 'Add partner price' }).click();
+  d = page.getByRole('dialog', { name: 'Add partner price' });
+  await d.getByRole('combobox', { name: 'Partner', exact: true }).fill('Book');
+  await d.getByRole('combobox', { name: 'Item', exact: true }).fill('Cutting');
+  await d.getByLabel('Fixed price per unit (₦)').fill('250');
+  await d.getByRole('button', { name: 'Save price' }).click();
+  await d.waitFor({ state: 'detached' });
+  await page.getByText('₦250.00 per unit').waitFor();
+
+  await nav('Counter');
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+  d = page.getByRole('dialog', { name: 'Add job' });
+  const cust = d.getByRole('combobox', { name: 'Customer name or phone' });
+  const svc = d.getByRole('combobox', { name: 'Service', exact: true });
+  await cust.fill('Book');
+  await svc.fill('Books');
+  await svc.blur();
+  await d.getByLabel('Number of books', { exact: true }).fill('50');
+  await d.getByText(/Partner price · ₦350.00/).waitFor();
+  assert.match(await d.locator('.template-breakdown').innerText(), /₦17,500\.00[\s\S]*₦350\.00 per/);
+  await d.getByLabel(/^Sheets per book/).fill('30');
+  await d.getByText(/Partner price ·/).waitFor({ state: 'hidden' });
+  await svc.fill('Cutting');
+  await svc.blur();
+  await d.getByLabel('Job description', { exact: true }).fill('Cutting');
+  await d.getByLabel('Quantity', { exact: true }).fill('2');
+  await d.getByText(/Partner price · ₦250.00/).waitFor();
+  assert.match(await d.innerText(), /Total: ₦500\.00/);
+  await cust.fill('');
+  await cust.blur();
+  await d.getByText(/Partner price ·/).waitFor({ state: 'hidden' });
+  await d.getByLabel('Price per item (₦)', { exact: true }).waitFor();
+  await d.getByRole('button', { name: 'Cancel', exact: true }).click();
   // Partners: the Dashboard's low stock, the Customers badge, Reports → Partners and the Count page.
   await nav('Dashboard');
   await page.getByText('Partner stock below its refill point: 1 item.').waitFor();

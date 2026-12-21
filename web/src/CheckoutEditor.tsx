@@ -1733,7 +1733,7 @@ export default function CheckoutEditor({
                               {maskAmounts(tierList(service.price, service.priceTiers))})
                             </small>
                           ) : null}
-                          {service?.packPrices?.length && !quote.requireSize ? (
+                          {!rate && service?.packPrices?.length && !quote.requireSize ? (
                             <small>
                               {maskAmounts(
                                 packSummary(service.price, service.packPrices, quote.quantity) ||
@@ -1750,6 +1750,7 @@ export default function CheckoutEditor({
                           inputs={item.templateInputs ?? {}}
                           quantity={item.quantity}
                           amount={priced?.jobs[index]?.amount ?? quote?.amount}
+                          unitPrice={rate?.price}
                           error=""
                         />
                       )}

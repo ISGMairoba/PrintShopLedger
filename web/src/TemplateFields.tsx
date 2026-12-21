@@ -565,6 +565,7 @@ export function TemplateEstimate({
   inputs,
   quantity,
   amount,
+  unitPrice,
   error,
 }: {
   ledger: Ledger;
@@ -573,6 +574,7 @@ export function TemplateEstimate({
   quantity: string;
   /** Price after this line's discounts, when known. */
   amount?: number;
+  unitPrice?: number;
   error: string;
 }) {
   const priced = tryTemplate(ledger, template, inputs, quantity);
@@ -586,7 +588,7 @@ export function TemplateEstimate({
           {priced.quote && (
             <small>
               {' '}
-              {currency(priced.quote.unitPrice)} per {q?.unit || 'item'}
+              {currency(unitPrice ?? priced.quote.unitPrice)} per {q?.unit || 'item'}
             </small>
           )}
         </span>
