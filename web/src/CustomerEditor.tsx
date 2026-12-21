@@ -219,8 +219,8 @@ export default function CustomerEditor({
               />
               {phoneTakenBy && (
                 <small className="field-error" role="alert">
-                  Already used by {customerInfo(phoneTakenBy.name)} ({customerCode(phoneTakenBy.id, customers)})
-                  {phoneTakenBy.archived ? ', archived' : ''}.
+                  Already used by {customerInfo(phoneTakenBy.name)} (
+                  {customerCode(phoneTakenBy.id, customers)}){phoneTakenBy.archived ? ', archived' : ''}.
                 </small>
               )}
               {usedElsewhere && (

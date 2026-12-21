@@ -116,8 +116,9 @@ export default function SplitCorrectionDialog({
       }
     >
       <p>
-        {customerInfo(customer?.name ?? 'Customer')} · Sale #{(first.checkoutId ?? first.id).slice(0, 8).toUpperCase()} ·{' '}
-        {currency(total(ledger))} in {payments.length} parts · {first.paidOn}
+        {customerInfo(customer?.name ?? 'Customer')} · Sale #
+        {(first.checkoutId ?? first.id).slice(0, 8).toUpperCase()} · {currency(total(ledger))} in{' '}
+        {payments.length} parts · {first.paidOn}
       </p>
       {error && (
         <p className="notice" role="alert">

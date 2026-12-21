@@ -96,7 +96,9 @@ function OfflineButton({ onOffline }: { onOffline?: () => void }) {
       <button type="button" className="secondary" onClick={onOffline}>
         Continue offline
       </button>
-      <small>Use this device’s saved workspace. Changes sync automatically when the connection returns.</small>
+      <small>
+        Use this device’s saved workspace. Changes sync automatically when the connection returns.
+      </small>
     </>
   ) : null;
 }

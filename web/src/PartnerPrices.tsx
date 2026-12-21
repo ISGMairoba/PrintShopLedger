@@ -185,7 +185,11 @@ function PriceDialog({
                 onChange={setCustomer}
                 options={ledger.customers
                   .filter((c) => !c.archived && c.id !== walkIn?.id)
-                  .map((c) => ({ value: c.id, label: customerInfo([c.name, c.phone].filter(Boolean).join(' · ')), keywords: c.name + ' ' + c.phone }))}
+                  .map((c) => ({
+                    value: c.id,
+                    label: customerInfo([c.name, c.phone].filter(Boolean).join(' · ')),
+                    keywords: c.name + ' ' + c.phone,
+                  }))}
               />
             </label>
             {customer && !eligible && (

@@ -250,16 +250,19 @@ export default function PartnersPage({
           error={error}
           onClose={() => setDialog(null)}
           onSave={(customer, service, values) =>
-            run(async () => {
-              if (service.production?.partnerOf !== customer.id) await onSaveService(service, customer.id);
-              const existing = dialog.kind === 'edit' ? dialog.item : null;
-              await onSave('partner.item_saved', {
-                id: service.id,
-                customerId: customer.id,
-                baseVersion: existing?.version ?? 0,
-                ...values,
-              });
-            }, `${service.description} is a partner item for ${customerInfo(customer.name)}.`)
+            run(
+              async () => {
+                if (service.production?.partnerOf !== customer.id) await onSaveService(service, customer.id);
+                const existing = dialog.kind === 'edit' ? dialog.item : null;
+                await onSave('partner.item_saved', {
+                  id: service.id,
+                  customerId: customer.id,
+                  baseVersion: existing?.version ?? 0,
+                  ...values,
+                });
+              },
+              `${service.description} is a partner item for ${customerInfo(customer.name)}.`,
+            )
           }
         />
       )}

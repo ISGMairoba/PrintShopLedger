@@ -75,8 +75,8 @@ export default function CreditRefundDialog({
       }
     >
       <p>
-        {customerInfo(customer?.name ?? 'Customer')} has <strong>{currency(credit)}</strong> credit (money paid ahead and
-        not used).
+        {customerInfo(customer?.name ?? 'Customer')} has <strong>{currency(credit)}</strong> credit (money
+        paid ahead and not used).
       </p>
       {error && (
         <p className="notice" role="alert">

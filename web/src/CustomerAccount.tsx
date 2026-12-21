@@ -53,7 +53,8 @@ export default function CustomerAccount({
   return (
     <Modal title={`Account: ${customerInfo(customer.name)}`} wide onClose={onClose}>
       <p>
-        Phone: {customerInfo(customer.phone)} · Outstanding: {currency(customerBalanceFast(ledger, customer.id))} · Wallet:{' '}
+        Phone: {customerInfo(customer.phone)} · Outstanding:{' '}
+        {currency(customerBalanceFast(ledger, customer.id))} · Wallet:{' '}
         {currency(walletBalance(ledger, customer.id))}
       </p>
       {walletTools &&

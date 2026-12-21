@@ -132,8 +132,8 @@ export default function BranchWallet({
             (review ? (
               <div className="notice">
                 <p>
-                  Move {currency(review.amount)} of {customerInfo(customer.name)}’s credit from {src?.label} to {dst?.label}
-                  ? {src?.label} will owe {dst?.label} this amount. No cash changes hands.
+                  Move {currency(review.amount)} of {customerInfo(customer.name)}’s credit from {src?.label}{' '}
+                  to {dst?.label}? {src?.label} will owe {dst?.label} this amount. No cash changes hands.
                 </p>
                 <div className="material-actions">
                   <button

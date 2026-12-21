@@ -5,7 +5,8 @@ try {
   hidden = globalThis.localStorage?.getItem(key) === '1';
 } catch {}
 function apply() {
-  if (typeof document !== 'undefined') document.documentElement.toggleAttribute('data-hide-customers', hidden);
+  if (typeof document !== 'undefined')
+    document.documentElement.toggleAttribute('data-hide-customers', hidden);
 }
 apply();
 export const customersHidden = () => hidden;

@@ -5695,11 +5695,13 @@ label:is(.check-label, .checkbox, .material-checkbox)
 
 /* Keep customer values intact for search and save. */
 @media screen {
-  html[data-hide-customers] :is([data-customer-private], #checkout-customer-input, input[aria-label^="Search customers"]) {
+  html[data-hide-customers]
+    :is([data-customer-private], #checkout-customer-input, input[aria-label^="Search customers"]) {
     -webkit-text-security: disc;
   }
   @supports not (-webkit-text-security: disc) {
-    html[data-hide-customers] :is([data-customer-private], #checkout-customer-input, input[aria-label^="Search customers"]) {
+    html[data-hide-customers]
+      :is([data-customer-private], #checkout-customer-input, input[aria-label^="Search customers"]) {
       color: transparent;
       text-shadow: none;
       caret-color: var(--accent);

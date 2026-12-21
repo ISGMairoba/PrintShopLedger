@@ -1067,8 +1067,10 @@ export default function CheckoutEditor({
               <div className="notice notice-warning" role="alert">
                 <strong>
                   The customer added offline ({customerInfo(offlineCustomer.event.data.name)}
-                  {offlineCustomer.event.data.phone ? `, ${customerInfo(offlineCustomer.event.data.phone)}` : ''}) cannot be
-                  created.
+                  {offlineCustomer.event.data.phone
+                    ? `, ${customerInfo(offlineCustomer.event.data.phone)}`
+                    : ''}
+                  ) cannot be created.
                 </strong>
                 <p>{clash.message}</p>
                 <p>
@@ -1169,7 +1171,8 @@ export default function CheckoutEditor({
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => choose(c.id, c.name)}
                         >
-                          <strong>{customerInfo(c.name)}</strong> <span>{customerInfo(c.phone || 'No phone recorded')}</span>
+                          <strong>{customerInfo(c.name)}</strong>{' '}
+                          <span>{customerInfo(c.phone || 'No phone recorded')}</span>
                         </button>
                       ))}
                       {!matches.length && <p>No matching customer.</p>}
@@ -1498,8 +1501,9 @@ export default function CheckoutEditor({
                           service.production.partnerOf !== customerId && (
                             <PartnerOverride
                               partner={
-                                customerInfo(ledger.customers.find((c) => c.id === service.production?.partnerOf)?.name) ??
-                                'a partner'
+                                customerInfo(
+                                  ledger.customers.find((c) => c.id === service.production?.partnerOf)?.name,
+                                ) ?? 'a partner'
                               }
                               allowed={discountPolicy.canFlat}
                               value={item.partnerOverride ?? ''}

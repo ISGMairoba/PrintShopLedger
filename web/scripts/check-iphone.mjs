@@ -153,6 +153,14 @@ try {
   await dialog.waitFor({ state: 'detached' });
   await (await openMore(page)).getByRole('button', { name: 'Audit view', exact: true }).click();
   await fits('Customers audit');
+  const privacy = (name) => page.getByRole('button', { name, exact: true });
+  const table = page.locator('.customers-table').first();
+  await privacy('Hide customer info').click();
+  assert.doesNotMatch(await table.innerText(), /CustomerXXXX|08012345678|AddressXXXX/);
+  await privacy('Hide amounts').click();
+  await privacy('Show customer info').click();
+  assert.match(await table.innerText(), /CustomerXXXX/);
+  await privacy('Show amounts').click();
   await navigate('Jobs');
   await page.getByRole('button', { name: 'New job', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Add job' });
@@ -279,6 +287,7 @@ try {
   await page.setViewportSize({ width: 844, height: 390 });
   await fits('iPhone 13 landscape');
   assert.deepEqual(errors, []);
+  await checkSlowWorkspace(browser);
   console.log(
     'iPhone 13 WebKit checks passed: long records, large amounts, sidebar, lists, audit, filters, date inputs, editors and landscape.',
   );
@@ -288,4 +297,56 @@ try {
 } finally {
   await browser?.close();
   server.kill();
+}
+
+async function checkSlowWorkspace(browser) {
+  const page = await browser.newPage({ ...devices['iPhone 13'], serviceWorkers: 'block' });
+  const member = {
+    id: 'test-shop',
+    name: 'Test Shop',
+    userId: 'staff',
+    staffName: 'Test Staff',
+    username: 'staff',
+    accessLevel: 3,
+    rank: 3,
+    role: 'manager',
+  };
+  let restored = false;
+  let requests = 0;
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.hostname === '127.0.0.1') return route.continue();
+    if (url.pathname.endsWith('/list_business_shops') || url.pathname.endsWith('/list_my_shops')) {
+      requests++;
+      if (!restored) return route.fulfill({ status: 503, json: { message: 'Unavailable' } });
+      const staff = url.pathname.endsWith('/list_my_shops');
+      return route.fulfill({ json: staff ? [member] : [{ id: member.id, name: member.name }] });
+    }
+    return route.fulfill({ status: 503, json: { message: 'Unavailable' } });
+  });
+  await page.addInitScript((member) => {
+    for (const [key, id] of [
+      ['printshopledger-business-auth', 'biz'],
+      ['sb-wxggsackpbqyixkznpez-auth-token', member.userId],
+    ]) {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          access_token: 'sample',
+          refresh_token: 'sample',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          user: { id },
+        }),
+      );
+    }
+    localStorage.setItem('printshopledger-business-workspaces:biz:staff', JSON.stringify([member]));
+  }, member);
+  await page.goto('http://127.0.0.1:4173');
+  await page.getByRole('button', { name: 'Retry workspace lookup' }).waitFor();
+  await page.getByRole('button', { name: 'Continue offline' }).click();
+  await page.locator('.sync-label').filter({ hasText: 'Offline' }).first().waitFor({ state: 'attached' });
+  restored = true;
+  await page.locator('.sync-label').filter({ hasText: 'Connected' }).first().waitFor({ state: 'attached' });
+  assert(requests >= 4);
+  await page.close();
 }
