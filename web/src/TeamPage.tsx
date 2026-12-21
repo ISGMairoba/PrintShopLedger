@@ -346,6 +346,12 @@ export default function TeamPage({
   return (
     <section className="panel">
       <h2>Team</h2>
+      {!!ledger.unassignedPayouts?.length && (
+        <p role="alert">
+          Some earlier payments or deductions have no recorded branch. Branch balances exclude them. Check the
+          full payment history before paying commission.
+        </p>
+      )}
       <p className="muted">
         Everyone who does work. App users are on the Team automatically; add anyone else by name. They never
         get a sign-in.

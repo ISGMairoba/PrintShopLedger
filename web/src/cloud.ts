@@ -6,7 +6,7 @@ import { requireConflictReviewer } from './conflict-review';
 import { resolveExpenseState } from './expense-conflicts.mjs';
 import { checkoutReviewBase, replacePendingCheckout, adoptJobStatus } from './checkout-conflicts.mjs';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import { branchFetch } from './device-branch';
+import { branchFetch, requestBranch, storedBranch } from './device-branch';
 import { applyEvent } from './domain.mjs';
 import { mutateState, readState } from './storage';
 import { normalizeLedger } from './materials.mjs';
@@ -145,10 +145,17 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   };
   await check();
   let state = await readState(scope);
+  // The entire sync uses one location, including conflict review and window downloads.
+  // A remembered user's queue must never inherit the foreground user's location.
+  const branch = db === supabase ? requestBranch() : (state.cacheBranch ?? storedBranch(scope) ?? 'main');
+
+  if (state.pending.length && state.cacheBranch && state.cacheBranch !== branch)
+    throw Error('Return to the original branch to sync its waiting work.');
   const conflictIds = Object.keys(state.syncConflicts ?? {});
   if (conflictIds.length) {
     const { data, error } = await db
       .rpc('list_sync_conflicts', { p_shop: shopId, p_events: conflictIds })
+      .setHeader('x-psl-branch', branch)
       .abortSignal(AbortSignal.timeout(30000));
     if (error) throw Error(error.message);
     await check();
@@ -158,6 +165,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       if (!event) continue;
       const { error: uploadError } = await db
         .rpc('submit_sync_conflict', { p_shop: shopId, p_event: event, p_message: state.syncConflicts![id] })
+        .setHeader('x-psl-branch', branch)
         .abortSignal(AbortSignal.timeout(30000));
       // A kind of change the remote review cannot take yet stays held on this device (it is shown
       // there for review) and does not stop the rest of the work from syncing.
@@ -172,6 +180,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
     if (resolved.size) {
       const { data: latest, error: readError } = await db
         .rpc('get_ledger', { p_shop: shopId })
+        .setHeader('x-psl-branch', branch)
         .abortSignal(AbortSignal.timeout(60000));
       if (readError) throw Error(readError.message);
       await check();
@@ -191,10 +200,16 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       continue;
     const { error } = await db
       .rpc(rpcFor(event.kind), { p_shop: shopId, p_event: event })
+      .setHeader('x-psl-branch', branch)
       .abortSignal(AbortSignal.timeout(30000));
     // A team work record the server refuses (Team work switched off meanwhile, a rule it breaks) is
     // set aside with its reason so the rest still syncs: it records who did work, not money or stock.
-    if (error && event.kind.startsWith('team.') && /^(P0001|PT409|42501)$/.test(error.code ?? '')) {
+    if (
+      error &&
+      event.kind.startsWith('team.') &&
+      !event.kind.startsWith('team.payout') &&
+      /^(P0001|PT409|42501)$/.test(error.code ?? '')
+    ) {
       await check();
       await mutateState(scope, (current) => ({
         ...current,
@@ -220,6 +235,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       }));
       const { error: uploadError } = await db
         .rpc('submit_sync_conflict', { p_shop: shopId, p_event: event, p_message: error.message })
+        .setHeader('x-psl-branch', branch)
         .abortSignal(AbortSignal.timeout(30000));
       if (uploadError)
         throw Error(
@@ -244,25 +260,32 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   // A device keeping recent history only (My Account → This device) downloads its full copy
   // trimmed by the server; switching between that and Everything downloads everything again.
   const cutoff = keepCutoff(keepChoice(scope));
-  const full = needsFullSync(before) || !!cutoff !== !!before.ledger.historySummary?.cutoff;
+  const full =
+    before.cacheBranch !== branch ||
+    needsFullSync(before) ||
+    !!cutoff !== !!before.ledger.historySummary?.cutoff;
   const { data, error } =
     full && cutoff
-      ? await windowCopy(shopId, cutoff, db)
+      ? await windowCopy(shopId, cutoff, db, branch)
       : await db
           .rpc('get_ledger_changes', {
             p_shop: shopId,
             p_since: full ? null : before.syncCursor,
             p_slim: true,
           })
+          .setHeader('x-psl-branch', branch)
           .abortSignal(AbortSignal.timeout(60000));
   if (error) throw Error(error.message);
   await check();
   const now = new Date().toISOString();
   const result = data as { cursor: string; full: boolean; ledger: Partial<Ledger> };
   return mutateState(scope, (current) => {
+    if (current.pending.length && current.cacheBranch && current.cacheBranch !== branch)
+      throw Error('Branch changed during sync. Refresh before continuing.');
     if (result.full)
       return {
         ...current,
+        cacheBranch: branch,
         ledger: projectPending(normalizeLedger(result.ledger as Ledger), current),
         syncCursor: result.cursor,
         fullSyncAt: now,
@@ -447,8 +470,16 @@ export async function resolveRemoteConflict(
 }
 
 /** The recent-history copy from the ledger-window server function (same shape as a full sync). */
-async function windowCopy(shopId: string, cutoff: string, db: SupabaseClient = supabase!) {
-  const { data, error } = await db.functions.invoke('ledger-window', { body: { shopId, cutoff } });
+async function windowCopy(
+  shopId: string,
+  cutoff: string,
+  db: SupabaseClient = supabase!,
+  branch = requestBranch(),
+) {
+  const { data, error } = await db.functions.invoke('ledger-window', {
+    headers: { 'x-psl-branch': branch },
+    body: { shopId, cutoff },
+  });
   if (!error) return { data, error: null };
   let message = error.message;
   const response = (error as { context?: Response }).context;
@@ -461,6 +492,42 @@ async function windowCopy(shopId: string, cutoff: string, db: SupabaseClient = s
 /** Sync all: the next sync downloads the whole business again instead of only the changes. */
 export const requestFullSync = (scope: string) =>
   mutateState(scope, ({ fullSyncAt: _full, ...current }) => current);
+/** Commit a switch only after the destination returns a complete, usable copy. */
+export async function downloadBranch(scope: string, shopId: string, branch: string) {
+  if (!navigator.onLine || !navigator.locks || !supabase) throw Error('Connect to switch branches.');
+  const db = supabase;
+  return navigator.locks.request(`printshopledger-sync:${scope}`, async () => {
+    const check = async () => {
+      if ((await db.auth.getSession()).data.session?.user.id !== scope.split(':')[0])
+        throw Error('Your sign-in changed. Sign in again.');
+    };
+    await check();
+    const cutoff = keepCutoff(keepChoice(scope));
+    const { data, error } = cutoff
+      ? await windowCopy(shopId, cutoff, db, branch)
+      : await db
+          .rpc('get_ledger_changes', { p_shop: shopId, p_since: null, p_slim: true })
+          .setHeader('x-psl-branch', branch)
+          .abortSignal(AbortSignal.timeout(60000));
+    if (error) throw Error(error.message);
+    if (!data?.full || !data.ledger) throw Error('Could not load the selected branch. Try again.');
+    await check();
+    const now = new Date().toISOString();
+    return mutateState(scope, (current) => {
+      if (current.pending.length || Object.keys(current.syncConflicts ?? {}).length)
+        throw Error('Finish syncing this branch before switching.');
+      return {
+        ...current,
+        cacheBranch: branch,
+        ledger: normalizeLedger(data.ledger),
+        syncCursor: data.cursor,
+        fullSyncAt: now,
+        lastSynced: now,
+      };
+    });
+  });
+}
+
 export async function syncLedger(scope: string, shopId: string) {
   if (!navigator.locks) throw new Error('Cloud sync requires a browser with Web Locks support.');
   return navigator.locks.request(`printshopledger-sync:${scope}`, () => synchronize(scope, shopId));

@@ -503,7 +503,9 @@ export function prepareCheckout(
     jobs.some((j) => !j.id || j.id === id || working.jobs.some((old) => old.id === j.id))
   )
     throw Error('Each job needs a unique ID.');
-  working = { ...working, jobs: [...working.jobs, ...jobs] };
+  // Replay receives the full owner cache. Scope existing debts before adding the
+  // draft jobs, which only acquire their branch tag when the event is committed.
+  working = { ...working, jobs: [...working.jobs.filter((j) => counts(working, j)), ...jobs] };
   const plan = paymentPlan(
     working,
     customer.id,

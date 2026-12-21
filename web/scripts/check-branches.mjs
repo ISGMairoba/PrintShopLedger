@@ -61,10 +61,22 @@ try {
     serviceWorkers: 'block',
   });
   const sent = [];
+  let rejectSwitch = false;
   const handler = async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.startsWith('/rest/'))
       sent.push([path.split('/').pop(), route.request().headers()['x-psl-branch'] ?? null]);
+    if (
+      rejectSwitch &&
+      path.endsWith('/get_ledger_changes') &&
+      route.request().headers()['x-psl-branch'] === 'main'
+    ) {
+      return route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Branch unavailable' }),
+      });
+    }
     let result = {};
     if (path === '/auth/v1/token')
       result = { access_token: token, token_type: 'bearer', expires_in: 3600, refresh_token: 'r', user };
@@ -176,6 +188,14 @@ try {
   assert.equal(await page.getByText('Kano job', { exact: true }).count(), 0);
   // My Account switches the device back to the main branch.
   await nav.getByRole('button', { name: 'My Account', exact: true }).click();
+  rejectSwitch = true;
+  await choose(page, 'Switch this device to', 'Kano Road');
+  await page
+    .getByText(/Branch unavailable/)
+    .first()
+    .waitFor();
+  await page.locator('.eyebrow').filter({ hasText: 'Zoo Road' }).waitFor();
+  rejectSwitch = false;
   await choose(page, 'Switch this device to', 'Kano Road');
   await page.locator('.eyebrow').filter({ hasText: 'PrintShopLedger · Kano Road' }).waitFor();
   await nav.getByRole('button', { name: 'Jobs', exact: true }).click();

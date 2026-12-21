@@ -164,3 +164,20 @@ test('a missing outbox restores the unsynced changes from the backup, not an emp
   assert.equal(loaded.repaired, true);
   assert.deepEqual(loaded.state.pending, backup);
 });
+
+test('repair restores the queued branch even when both metadata and outbox are lost', async () => {
+  const pending = [{ id: 'one', kind: 'checkout.completed', data: {} }];
+  const original = {
+    ledger: { ...emptyLedger(), customers: [{ id: 'c1' }] },
+    pending,
+    cacheBranch: 'b-branch2',
+  };
+  const store = memory(Object.fromEntries(splitState(scope, original)));
+  const backup = structuredClone(store.data.get(`${scope}|outbox`));
+  assert.equal(backup[0].queuedBranch, 'b-branch2');
+  store.data.delete(`${scope}|meta`);
+  store.data.delete(`${scope}|outbox`);
+  const result = await loadState(store, scope, { writable: true, backup: () => backup });
+  assert.equal(result.state.cacheBranch, 'b-branch2');
+  assert.deepEqual(result.state.pending, pending);
+});

@@ -1592,11 +1592,11 @@ function TransactionsTab({
 }
 
 /** Reports → Team: each person's work over a period (team-report.mjs). */
-function TeamTab({ freshness, busy, error, pdf, csv }: TabProps) {
+function TeamTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
   const team = useTeam();
   const { range, valid, controls } = useRange();
   const [includeRecorded, setIncludeRecorded] = useState(false);
-  const ledger = team?.ledger;
+
   const report = useMemo(
     () => (valid && ledger ? teamReport(ledger, range.from, range.to, { includeRecorded }) : null),
     [ledger, range.from, range.to, valid, includeRecorded],
