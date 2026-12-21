@@ -4109,14 +4109,38 @@ html[data-hide-amounts] input.currency-input:not(:focus) {
 }
 
 /* My Account → Initials: the avatar beside the field. */
-.initials-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
+.personal-settings .initials-form {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
 }
-.initials-form label {
-  flex: 1 1 200px;
+.initials-form > :is(label, input, small) {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0;
+}
+.initials-form > .user-avatar {
+  grid-column: 1;
+  grid-row: 2;
+}
+.initials-form > input {
+  grid-row: 2;
+  width: 100%;
+}
+.initials-form > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 6px;
+}
+@media (min-width: 720px) {
+  .personal-settings .initials-form {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+  }
+  .initials-form > button {
+    grid-area: 2 / 3;
+    margin-top: 0;
+  }
 }
 .initials-form .user-avatar {
   width: 48px;
@@ -5572,9 +5596,6 @@ body:has(.pos-screen) .phone-bar {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
-.initials-form .user-avatar {
-  align-self: center;
-}
 .stage-commissions {
   margin-block: 16px;
   padding: 14px;
@@ -5620,4 +5641,54 @@ body:has(.pos-screen) .phone-bar {
 }
 .partners .card-grid > article > .text-button {
   min-height: 44px;
+}
+
+/* In a list, the full label is one continuous tap target. Leave isolated
+   switches and mixed rows with text inputs at their normal control height. */
+:is(.page-limit-list, .check-list, .page-access-grid, .branch-items-group, .material-choice-list),
+:where(div, fieldset, section):has(> .check-label + .check-label):not(
+    :has(> :not(legend, h3, .check-label))
+  ) {
+  row-gap: 0;
+  align-content: start;
+}
+:is(.page-limit-list, .check-list, .page-access-grid, .branch-items-group, .material-choice-list)
+  > label:has(input[type="checkbox"]),
+label:is(.check-label, .checkbox, .material-checkbox):has(
+    + label:is(.check-label, .checkbox, .material-checkbox)
+  ),
+label:is(.check-label, .checkbox, .material-checkbox)
+  + label:is(.check-label, .checkbox, .material-checkbox) {
+  min-height: 28px;
+  padding-block: 3px;
+  margin-block: 0;
+  gap: 8px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.material-choice-list > .material-checkbox > span {
+  min-height: 0;
+}
+.page-limit-list .person-choice {
+  min-width: 0;
+}
+.page-limit-list .person-choice > small {
+  display: inline;
+  margin: 0 0 0 6px;
+  font-weight: 400;
+  line-height: inherit;
+}
+.done-by > .check-label {
+  min-height: 28px;
+  margin-block: 4px;
+}
+.panel.partners .section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.panel.partners .section-heading h3 {
+  margin: 0;
 }
