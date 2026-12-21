@@ -16,7 +16,7 @@ type Branch = {
   kind?: 'branch' | 'store';
   type?: 'both' | 'print' | 'retail';
   prices?: 'main' | 'own';
-  sells?: 'all' | 'chosen';
+  sells?: 'all' | 'chosen' | 'inherit';
   customers?: 'shared' | 'own';
 };
 export type BranchStaff = { userId: string; name: string; role: string; rank: number; archived?: boolean };
@@ -122,7 +122,12 @@ export default function BranchesSettings({
                       <SearchSelect
                         label={`Branch ${i + 1} settings source`}
                         value={b.inheritFrom ?? ''}
-                        onChange={(value) => change(b.id, { inheritFrom: value || undefined })}
+                        onChange={(value) =>
+                          change(b.id, {
+                            inheritFrom: value || undefined,
+                            sells: !value && b.sells === 'inherit' ? 'chosen' : b.sells,
+                          })
+                        }
                         pinned={[{ value: '', label: 'Organisation defaults' }]}
                         options={active
                           .filter((other) => other.id !== b.id && other.kind !== 'store')
@@ -149,6 +154,33 @@ export default function BranchesSettings({
                     ))}
                   </select>
                 </label>
+                {(list.length > 1 || b.sells) && (
+                  <label>
+                    Items it sells
+                    <select
+                      disabled={!canSetAccess}
+                      aria-label={`Branch ${i + 1} items`}
+                      value={b.sells ?? 'all'}
+                      onChange={(e) =>
+                        change(b.id, { sells: e.target.value as 'all' | 'chosen' | 'inherit' })
+                      }
+                    >
+                      <option value="all">Every item</option>
+                      <option value="chosen">Only chosen items</option>
+                      {b.inheritFrom && (
+                        <option value="inherit">
+                          Follow {list.find((other) => other.id === b.inheritFrom)?.name}’s items
+                        </option>
+                      )}
+                    </select>
+                    {b.sells === 'inherit' && (
+                      <small>
+                        Follows the source’s item list as it changes. Prices and stock stay separate. New
+                        items here do not change the source’s selection.
+                      </small>
+                    )}
+                  </label>
+                )}
                 {i > 0 && (
                   <>
                     <label>
@@ -160,17 +192,6 @@ export default function BranchesSettings({
                       >
                         <option value="main">Main branch prices</option>
                         <option value="own">Its own prices (Price here on the Services page)</option>
-                      </select>
-                    </label>
-                    <label>
-                      Items it sells
-                      <select
-                        aria-label={`Branch ${i + 1} items`}
-                        value={b.sells ?? 'all'}
-                        onChange={(e) => change(b.id, { sells: e.target.value as 'all' | 'chosen' })}
-                      >
-                        <option value="all">Every item</option>
-                        <option value="chosen">Only chosen items</option>
                       </select>
                     </label>
                     <label>
@@ -188,7 +209,7 @@ export default function BranchesSettings({
                 )}
               </div>
             )}
-            {i > 0 && b.kind !== 'store' && b.sells === 'chosen' && (
+            {b.kind !== 'store' && b.sells === 'chosen' && (
               <div className="material-actions">
                 {items ? (
                   <button type="button" className="secondary" onClick={() => setChoosing(b)}>
@@ -198,6 +219,9 @@ export default function BranchesSettings({
                   <small className="muted">The General Manager chooses this branch's items.</small>
                 )}
                 <small className="muted">
+                  {!chosenCount(b.id) && items && (
+                    <strong>No items selected. Checkout will have no catalogue items here. </strong>
+                  )}
                   Items are saved straight away; save the branch settings too so the branch starts using the
                   list.
                 </small>

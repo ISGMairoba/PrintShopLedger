@@ -155,7 +155,9 @@ export function applyServiceEvent(input, event) {
       ...(Array.isArray(data.soldAt)
         ? {
             soldAt: [
-              ...new Set(data.soldAt.filter((id) => typeof id === 'string' && /^b-[a-z0-9]{6,20}$/.test(id))),
+              ...new Set(
+                data.soldAt.filter((id) => typeof id === 'string' && /^(main|b-[a-z0-9]{6,20})$/.test(id)),
+              ),
             ],
           }
         : {}),

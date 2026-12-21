@@ -8,6 +8,8 @@ import {
   branchLedger,
   branchCustomersLedger,
   chosenItemsLedger,
+  catalogueSource,
+  soldAt,
   hasBranches,
   withLocationMinimums,
   MAIN,
@@ -4036,7 +4038,14 @@ export default function App() {
                                 chooseItems
                                   ? {
                                       branches: chosenBranches,
-                                      current: activeBranch?.id ?? MAIN,
+                                      locationsFor: (item) =>
+                                        openBranches
+                                          .filter(
+                                            (b) =>
+                                              b.kind !== 'store' && soldAt(branding.settings, item, b.id),
+                                          )
+                                          .map((b) => b.name),
+                                      current: catalogueSource(branding.settings, activeBranch?.id),
                                       set: saveItemBranches,
                                     }
                                   : undefined
@@ -4397,7 +4406,7 @@ export default function App() {
                           </p>
                           <p>
                             Branches that sell every item sell it anyway. Tick the branches that sell only
-                            chosen items and should sell it too.
+                            chosen items and should sell it too. Linked catalogues follow their source.
                           </p>
                           {chosenBranches.map((b) => (
                             <label key={b.id} className="check-label">
