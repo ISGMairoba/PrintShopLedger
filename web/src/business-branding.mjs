@@ -275,7 +275,7 @@ export const defaultBranding = () => ({
   poweredBy: poweredByDefaults(),
   /** Branches beyond the main one ([] = only the main branch); see branches.mjs. */
   branches:
-    /** @type {{ id: string, name: string, address: string, phone: string, archived: boolean }[]} */ ([]),
+    /** @type {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string }[]} */ ([]),
   /** Which branches each staff member works in: { memberId: ['main', …] or ['*'] }. */
   branchAccess: /** @type {Record<string, string[]>} */ ({}),
   /** The sign-in and lock screens' colours (null: PrintShopLedger's own). */
@@ -473,7 +473,7 @@ export function validateBranding(input) {
   // Each branch's own settings are checked the same way as the business's.
   value.branchSettings = validateBranchSettingsShape(value.branchSettings, value.branches);
   for (const [id, own] of Object.entries(value.branchSettings)) {
-    const merged = withBranchSettings({ ...value, branchSettings: { [id]: own } }, id);
+    const merged = withBranchSettings(value, id);
     const checked = validateBranding({ ...merged, branchSettings: {} });
     for (const [group, keys] of Object.entries(BRANCH_SETTING_GROUPS))
       if (own[group])
@@ -482,7 +482,15 @@ export function validateBranding(input) {
             .filter((k) => own[group][k] !== undefined)
             .map((k) => [
               k,
-              k === 'options' ? { ...checked.options, paymentMethods: undefined } : checked[k],
+              k === 'options'
+                ? { ...checked.options, paymentMethods: undefined }
+                : k === 'pricing'
+                  ? Object.fromEntries(
+                      Object.entries(checked.pricing).filter(([name]) =>
+                        Object.hasOwn(own[group].pricing, name),
+                      ),
+                    )
+                  : checked[k],
             ]),
         );
   }

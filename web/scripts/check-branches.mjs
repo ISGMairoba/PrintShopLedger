@@ -204,6 +204,9 @@ try {
   assert.deepEqual(errors, []);
   // The business owner (Every branch): the Dashboard shows all branches together and side by side.
   settings.branchAccess = { [id]: ['*'] };
+  settings.pageAccess[3] = [...settings.pageAccess[3], 'Business Settings'];
+  settings.branches[1].inheritFrom = 'main';
+  settings.branchSettings = { main: { profile: { businessName: 'Main trading name' } } };
   const owner = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
   await owner.route('https://*.supabase.co/**', handler);
   const op = await owner.newPage();
@@ -227,6 +230,20 @@ try {
   await choose(op, 'Show branch', 'Zoo Road');
   await compare.waitFor({ state: 'detached' });
   await op.screenshot({ path: '/tmp/branches-owner.png', fullPage: true });
+  assert.deepEqual(errors, []);
+  await ownerNav.getByRole('button', { name: 'Business Settings', exact: true }).click();
+  const business = op.getByLabel('Business name', { exact: true });
+  await business.waitFor();
+  assert.equal(await business.inputValue(), 'Mairoba Studios');
+  const trading = op.getByLabel('Trading name', { exact: true });
+  for (const branch of ['Kano Road', 'Zoo Road']) {
+    await choose(op, 'Settings for', branch + ' (its own)');
+    await trading.waitFor();
+    assert.equal(await trading.inputValue(), 'Main trading name');
+  }
+  await choose(op, 'Settings for', 'Organisation defaults');
+  await business.waitFor();
+  assert.equal(await business.inputValue(), 'Mairoba Studios');
   assert.deepEqual(errors, []);
   await owner.close();
   console.log('Branches passed');

@@ -1,3 +1,4 @@
+import SearchSelect from './SearchSelect';
 import { useState } from 'react';
 import BranchItemsDialog from './BranchItemsDialog';
 import Icon from './Icon';
@@ -11,6 +12,7 @@ type Branch = {
   address: string;
   phone: string;
   archived: boolean;
+  inheritFrom?: string;
   kind?: 'branch' | 'store';
   type?: 'both' | 'print' | 'retail';
   prices?: 'main' | 'own';
@@ -113,6 +115,25 @@ export default function BranchesSettings({
             </div>
             {b.kind !== 'store' && (
               <div className="form-grid">
+                {canSetAccess &&
+                  (b.inheritFrom || active.some((other) => other.id !== b.id && other.kind !== 'store')) && (
+                    <label>
+                      Inherit settings from
+                      <SearchSelect
+                        label={`Branch ${i + 1} settings source`}
+                        value={b.inheritFrom ?? ''}
+                        onChange={(value) => change(b.id, { inheritFrom: value || undefined })}
+                        pinned={[{ value: '', label: 'Organisation defaults' }]}
+                        options={active
+                          .filter((other) => other.id !== b.id && other.kind !== 'store')
+                          .map((other) => ({ value: other.id, label: other.name }))}
+                      />
+                      <small>
+                        Follows profile, appearance, workflows and other settings, including security. Local
+                        overrides stay in place. Stock and balances stay separate.
+                      </small>
+                    </label>
+                  )}
                 <label>
                   What it does
                   <select

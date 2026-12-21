@@ -216,10 +216,10 @@ test('a branch can keep its own receipts, dropdowns & workflow and job settings'
   );
 });
 
-test('everything but the business name can be a branch’s own', async () => {
+test('a branch can customise colours and email while inheriting its trading name', async () => {
   const { defaultBranding, validateBranding } = await import('../src/business-branding.mjs');
   const { settingsForBranch, setBranchSettings, branchSettingGroup } = await import('../src/branches.mjs');
-  assert.equal(branchSettingGroup('businessName'), null);
+  assert.equal(branchSettingGroup('businessName'), 'profile');
   assert.equal(branchSettingGroup('branchAccess'), null);
   assert.equal(branchSettingGroup('pageAccess'), null);
   assert.equal(branchSettingGroup('primary'), 'appearance');

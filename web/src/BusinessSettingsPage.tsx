@@ -44,7 +44,13 @@ import { useWords } from './Words';
 import MessagesSettings from './MessagesSettings';
 import { KEEP_CHOICES } from './history-keep.mjs';
 import { useBusinessOptions } from './BusinessOptionsContext';
-import { branchSettingGroup, ownsGroup, setBranchSettings, withBranchSettings } from './branches.mjs';
+import {
+  pricingOverride,
+  branchSettingGroup,
+  ownsGroup,
+  setBranchSettings,
+  withBranchSettings,
+} from './branches.mjs';
 
 /** Tabs a branch can keep its own settings in, and the group each one saves. */
 const BRANCH_TABS: Record<string, string> = {
@@ -61,7 +67,7 @@ const BRANCH_TABS: Record<string, string> = {
   Security: 'security',
 };
 const GROUP_NAMES: Record<string, string> = {
-  profile: 'contact details and logos (the business name stays the same everywhere)',
+  profile: 'trading name, contact details and logos',
   appearance: 'colours and appearance',
   receipts: 'receipts & documents',
   workflow: 'dropdowns & workflow (expense categories, stages…)',
@@ -124,6 +130,8 @@ export default function BusinessSettingsPage({
   // "Settings for": the whole business ('') or one branch's own settings.
   const [scope, setScope] = useState('');
   const scopeName = branchList?.find((b) => b.id === scope)?.name ?? '';
+  const parentId = settings.branches.find((b) => b.id === scope)?.inheritFrom;
+  const parentName = settings.branches.find((b) => b.id === parentId)?.name ?? 'Organisation defaults';
   const source = scope ? (withBranchSettings(settings, scope) as Branding) : settings;
   const [draft, setDraft] = useState(settings),
     [base, setBase] = useState(version),
@@ -231,9 +239,8 @@ export default function BusinessSettingsPage({
       const part = optionPart(label);
       if (scope) {
         // A branch's own: its group in branchSettings (other settings stay the whole business's).
-        // The business name (and anything else without a group) stays the whole business's.
         // Every group changed is saved together (Save all can cover several).
-        const own = keys.filter((key) => branchSettingGroup(key));
+        const own = keys.filter((key) => dirtyKeys.includes(key) && branchSettingGroup(key));
         if (!own.length) return;
         let next = settings;
         for (const group of new Set(own.map((key) => branchSettingGroup(key)!))) {
@@ -244,7 +251,13 @@ export default function BusinessSettingsPage({
                 key,
                 key === 'options' && part
                   ? mergeOptionsSection(source.options, draft.options, part)
-                  : draft[key],
+                  : key === 'pricing'
+                    ? pricingOverride(
+                        settings.branchSettings[scope]?.pricing?.pricing,
+                        source.pricing,
+                        draft.pricing,
+                      )
+                    : draft[key],
               ]),
           );
           next = { ...next, branchSettings: setBranchSettings(next, scope, group, values) };
@@ -333,7 +346,7 @@ export default function BusinessSettingsPage({
       setDraft(withBranchSettings(saved.settings, scope) as Branding);
       setDirtyKeys([]);
       setDirtyOptions([]);
-      setMessage(`${scopeName} follows the whole business's ${GROUP_NAMES[group]} again.`);
+      setMessage(`${scopeName} inherits ${GROUP_NAMES[group]} from ${parentName} again.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error), 'error');
     } finally {
@@ -366,13 +379,13 @@ export default function BusinessSettingsPage({
             value={scope}
             disabled={dirty || busy}
             onChange={setScope}
-            pinned={[{ value: '', label: 'The whole business' }]}
+            pinned={[{ value: '', label: 'Organisation defaults' }]}
             options={branchList.map((b) => ({ value: b.id, label: `${b.name} (its own)` }))}
           />
           <small>
             {dirty
               ? 'Save or undo your changes before switching.'
-              : 'A branch can keep its own receipts, dropdowns & workflow, and job settings. Its payment methods are those of its own money accounts.'}
+              : 'Choose a branch to customise it. Changes to organisation defaults reach every branch that inherits them.'}
           </small>
         </label>
       )}
@@ -446,8 +459,8 @@ export default function BusinessSettingsPage({
               {ownsGroup(settings, scope, BRANCH_TABS[tab]) ? (
                 <>
                   <span>
-                    {scopeName} keeps its own {GROUP_NAMES[BRANCH_TABS[tab]]}. Changes saved here apply only
-                    there.
+                    {scopeName} has local changes to {GROUP_NAMES[BRANCH_TABS[tab]]}. Other settings follow{' '}
+                    {parentName}. Branches linked to {scopeName} inherit these changes.
                   </span>
                   <button
                     type="button"
@@ -455,12 +468,12 @@ export default function BusinessSettingsPage({
                     disabled={busy || dirty || (!demo && !online)}
                     onClick={() => void followBusiness(BRANCH_TABS[tab])}
                   >
-                    Follow the whole business again
+                    Reset this group to {parentName}
                   </button>
                 </>
               ) : (
                 <span>
-                  {scopeName} follows the whole business's {GROUP_NAMES[BRANCH_TABS[tab]]}. Change anything
+                  {scopeName} inherits {GROUP_NAMES[BRANCH_TABS[tab]]} from {parentName}. Change anything
                   below and save to give {scopeName} its own.
                 </span>
               )}
@@ -490,12 +503,11 @@ export default function BusinessSettingsPage({
                     ] as const
                   ).map(([key, label, max]) => (
                     <label key={key}>
-                      {label}
+                      {scope && key === 'businessName' ? 'Trading name' : label}
                       <input
-                        aria-label={label}
+                        aria-label={scope && key === 'businessName' ? 'Trading name' : label}
                         type={key === 'email' ? 'email' : key === 'website' ? 'url' : 'text'}
                         required={key === 'businessName'}
-                        disabled={!!scope && key === 'businessName'}
                         maxLength={max}
                         value={draft[key]}
                         onChange={(e) => field(key, e.target.value)}
@@ -989,6 +1001,13 @@ export default function BusinessSettingsPage({
               </div>
               <fieldset hidden={tab !== 'Pricing templates'} disabled={busy || !ready}>
                 <legend>Pricing templates</legend>
+                {scope && (
+                  <p className="muted">
+                    {settings.branchSettings[scope]?.pricing?.pricing?.templates
+                      ? 'This branch has an earlier copy of the template catalogue. Reset this group to follow its source again. This also resets local pricing controls.'
+                      : 'The template catalogue and template limit follow the source. Change local pricing permissions below.'}
+                  </p>
+                )}
                 <label className="check-label">
                   <input
                     type="checkbox"
@@ -1001,6 +1020,7 @@ export default function BusinessSettingsPage({
                   Most active templates
                   <input
                     aria-label="Most active templates"
+                    disabled={!!scope}
                     type="number"
                     min={1}
                     max={TEMPLATE_LIMIT}
