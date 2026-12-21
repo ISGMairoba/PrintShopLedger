@@ -1,3 +1,4 @@
+import { walletLeg } from './full-corrections.mjs';
 import { currency } from './screen-money';
 import {
   CUSTOM_PRICE,
@@ -341,7 +342,9 @@ export function SaleAdjustmentEditor({
       ? 'sale.service_changed'
       : action;
   const [customerPayments] = useState(() =>
-    structuredClone(ledger.payments.filter((p) => p.customerId === job.customerId && !p.refundId)),
+    structuredClone(
+      ledger.payments.filter((p) => p.customerId === job.customerId && !p.refundId && !walletLeg(p)),
+    ),
   );
   const [paymentEdits, setPaymentEdits] = useState(() =>
     customerPayments.map((p) => ({

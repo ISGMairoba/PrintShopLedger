@@ -3853,6 +3853,23 @@ export default function App() {
                             <CustomersPage
                               key={`${scope}:${customerToOpen}`}
                               initialAccountId={customerToOpen}
+                              walletTools={
+                                !demo && shop && shop.accessLevel >= 4 && multiBranch
+                                  ? {
+                                      shopId: shop.id,
+                                      enabled: salesBranches
+                                        .filter((b) => b.walletTransfers && b.customers !== 'own')
+                                        .map((b) => b.id),
+                                      available:
+                                        online &&
+                                        !restriction &&
+                                        !busy &&
+                                        !hasConflict &&
+                                        !state.pending.length,
+                                      refresh: syncNow,
+                                    }
+                                  : undefined
+                              }
                               branches={ownerBranches}
                               onStatement={
                                 demo ||

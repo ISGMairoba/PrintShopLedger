@@ -1,3 +1,4 @@
+import { walletLeg } from './full-corrections.mjs';
 // Correct a payment from the payment itself (Payments page or receipt): its amount, method, date
 // and reference. ₦0 removes a duplicate payment; the jobs it paid show as owed again.
 // It is saved as a `payment.corrected` sale adjustment, so the drawer, reports and history treat it
@@ -7,7 +8,7 @@ import { paymentCorrectionToken } from './full-corrections.mjs';
 import { applySaleAdjustment } from './sale-adjustments.mjs';
 
 /** Whether a payment can be corrected here (refunds are corrected by their own sale adjustment). */
-export const correctablePayment = (payment) => !!payment && !payment.refundId;
+export const correctablePayment = (payment) => !!payment && !payment.refundId && !walletLeg(payment);
 
 /**
  * The job the correction is filed under: the oldest job this payment paid, or else the customer's

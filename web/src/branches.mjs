@@ -8,7 +8,7 @@
  * (each item lists the branches in soldAt), 'all' or left out = every item.
  * customers: 'own' = the branch has its own customers only; 'shared' or left out = the customer
  * list is shared (its Customers page shows those who bought there or were added there).
- * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen' | 'inherit', customers?: 'shared' | 'own' }} Branch
+ * @typedef {{ id: string, name: string, address: string, phone: string, archived: boolean, inheritFrom?: string, walletTransfers?: boolean, kind?: 'branch' | 'store', type?: 'both' | 'print' | 'retail', prices?: 'main' | 'own', sells?: 'all' | 'chosen' | 'inherit', customers?: 'shared' | 'own' }} Branch
  */
 export const MAIN = 'main';
 const ID = /^(main|b-[a-z0-9]{6,20})$/;
@@ -52,6 +52,7 @@ export function validateBranches(input) {
     return {
       ...(kind === 'store' ? { kind } : {}),
       ...(b.inheritFrom ? { inheritFrom: String(b.inheritFrom) } : {}),
+      ...(sales && b.walletTransfers === true && b.customers !== 'own' ? { walletTransfers: true } : {}),
       ...(sales && b.type ? { type: b.type } : {}),
       ...(sales && id !== MAIN && b.prices ? { prices: b.prices } : {}),
       ...(sales && (b.sells === 'chosen' || b.sells === 'inherit') ? { sells: b.sells } : {}),

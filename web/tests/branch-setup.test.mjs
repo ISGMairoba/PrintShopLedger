@@ -363,3 +363,28 @@ test('new items on a selected Main catalogue keep explicit selections on replay'
     setLocalBranch('main');
   }
 });
+
+test('wallet transfers default off and require sales branches with shared customers', () => {
+  const out = validateBranches([
+    { id: 'main', name: 'Main' },
+    { id: 'b-studio', name: 'Studio', walletTransfers: true },
+    { id: 'b-other1', name: 'Private', customers: 'own', walletTransfers: true },
+    { id: 'b-store1', name: 'Warehouse', kind: 'store', walletTransfers: true },
+  ]);
+  assert.deepEqual(
+    out.map((b) => !!b.walletTransfers),
+    [false, true, false, false],
+  );
+});
+
+test('transfer legs cannot be corrected as independent payments', async () => {
+  const { correctablePayment } = await import('../src/payment-correction.mjs');
+  const payment = {
+    amount: 0,
+    method: 'Other',
+    reference: 'Wallet ' + crypto.randomUUID(),
+    methodLabel: 'Credit to Studio',
+  };
+  assert.equal(correctablePayment(payment), false);
+  assert.equal(correctablePayment({ ...payment, methodLabel: 'Other' }), true);
+});
