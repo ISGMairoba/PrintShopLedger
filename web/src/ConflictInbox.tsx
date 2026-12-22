@@ -1,3 +1,5 @@
+import { currency, useAmountsHidden } from './screen-money';
+import { customersHidden } from './customer-privacy.mjs';
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
 import { useFeedbackMessage } from './Feedback';
@@ -26,7 +28,7 @@ const fieldLabel = (key: string) =>
   );
 const fieldValue = (key: string, value: unknown) =>
   ['price', 'amount', 'creditLimit'].includes(key)
-    ? '₦' + (Number(value) / 100).toLocaleString('en-NG')
+    ? currency(Number(value))
     : typeof value === 'boolean'
       ? value
         ? 'Yes'
@@ -35,24 +37,106 @@ const fieldValue = (key: string, value: unknown) =>
 const date = (v: string) => new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
 const summary = (event: LedgerEvent) =>
   event.kind === 'checkout.completed'
-    ? renameActive(`${event.data.jobs.length} job(s)`) +
-      ` · ₦${(event.data.total / 100).toLocaleString('en-NG')}`
-    : ('description' in event.data ? event.data.description : undefined) ||
-      ('name' in event.data ? event.data.name : undefined) ||
-      event.kind.replaceAll('.', ' ');
+    ? renameActive(`${event.data.jobs.length} job(s)`) + ` · ${currency(event.data.total)}`
+    : event.kind.startsWith('customer.') && customersHidden()
+      ? 'Customer change'
+      : ('description' in event.data ? event.data.description : undefined) ||
+        ('name' in event.data ? event.data.name : undefined) ||
+        event.kind.replaceAll('.', ' ');
+function Affected({ source, ledger }: { source: LedgerEvent; ledger: Ledger }) {
+  const reference = (id: string) => id.slice(0, 8);
+  if (source.kind === 'checkout.completed')
+    return (
+      <ul>
+        {source.data.jobs.map((job) => (
+          <li key={job.id}>
+            {job.service} · {currency(job.amount)} · #{reference(job.id)}
+          </li>
+        ))}
+        <li>Cash received · {currency(source.data.cashReceived)}</li>
+      </ul>
+    );
+  if (
+    source.kind === 'material.stock_added' ||
+    source.kind === 'material.stock_set' ||
+    source.kind === 'material.split'
+  ) {
+    const d = source.data;
+    const material = (id: string) => ledger.materials.find((m) => m.id === id)?.name ?? '#' + reference(id);
+    return (
+      <ul>
+        <li>
+          {material(d.id)} ·{' '}
+          {source.kind === 'material.stock_added'
+            ? '+' + (d.quantity ?? '')
+            : source.kind === 'material.stock_set'
+              ? 'Set to ' + d.available
+              : 'Split / join ' + (d.quantity ?? '')}
+        </li>
+        {d.toId && <li>{material(d.toId)}</li>}
+      </ul>
+    );
+  }
+  const ids: string[] =
+    'jobIds' in source.data && source.data.jobIds?.length
+      ? source.data.jobIds
+      : [source.data.id ?? source.id];
+  return (
+    <ul>
+      {ids.map((id) => (
+        <li key={id}>
+          {source.kind.split('.')[0]} #{reference(id)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 export default function ConflictInbox({
+  ledger,
   scope,
   shopId,
   online,
   onChanged,
   canConfigureAccounts = false,
 }: {
+  ledger: Ledger;
   canConfigureAccounts?: boolean;
   scope: string;
   shopId: string;
   online: boolean;
   onChanged: () => void;
 }) {
+  useAmountsHidden();
+  const [drop, setDrop] = useState<{ conflict: RemoteConflict; token: string } | null>(null);
+  async function prepareDrop(id: string) {
+    setBusy(true);
+    setError('');
+    try {
+      const next = await getRemoteConflict(scope, shopId, id, true);
+      if (next.conflict.status !== 'pending') throw Error('Already reviewed. Refresh the inbox.');
+      setReason('');
+      setDrop(next);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmDrop() {
+    if (!drop || busy || !reason.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await resolveRemoteConflict(scope, shopId, drop.conflict.event_id, drop.token, [], reason.trim());
+      setDrop(null);
+      await refresh();
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
   const [items, setItems] = useState<RemoteConflict[]>([]),
     [review, setReview] = useState<Review | null>(null),
     [busy, setBusy] = useState(false),
@@ -93,6 +177,7 @@ export default function ConflictInbox({
     setError('');
     try {
       const next = await getRemoteConflict(scope, shopId, id);
+      if (!next.ledger) throw Error('Missing review data.');
       setReview(next);
       const d = next.conflict.source.data;
       setMaterialId(
@@ -228,7 +313,7 @@ export default function ConflictInbox({
         while the reviewed records are unchanged.
       </p>
       {!online && <p className="notice">Connect to review conflicts.</p>}
-      {error && !review && (
+      {error && !review && !drop && (
         <p className="notice notice-error" role="alert">
           {error}
         </p>
@@ -250,12 +335,25 @@ export default function ConflictInbox({
             {item.status === 'pending' ? 'Review required' : 'Resolved'}
           </p>
           <p>{item.message}</p>
+          <Affected source={item.source} ledger={ledger} />
+          <small>Request #{item.event_id.slice(0, 8)}</small>
           {item.status === 'pending' ? (
-            <button disabled={!online || busy} onClick={() => void open(item.event_id)}>
-              <Icon name="details" /> Review conflict
-            </button>
+            <div className="actions">
+              <button disabled={!online || busy} onClick={() => void open(item.event_id)}>
+                <Icon name="details" /> Review conflict
+              </button>
+              <button
+                className="secondary"
+                disabled={!online || busy}
+                onClick={() => void prepareDrop(item.event_id)}
+              >
+                Drop pending change
+              </button>
+            </div>
           ) : (
             <p>
+              {item.decision === 'business' ? 'Dropped · Business copy kept' : 'Reviewed changes applied'}
+              <br />
               Reviewed by {item.reviewer_label} · {item.resolved_at && date(item.resolved_at)}
               <br />
               {item.reason}
@@ -263,6 +361,47 @@ export default function ConflictInbox({
           )}
         </article>
       ))}
+      {drop && (
+        <Modal
+          title="Drop pending change?"
+          busy={busy}
+          onClose={() => setDrop(null)}
+          footer={
+            <>
+              <button className="secondary" disabled={busy} onClick={() => setDrop(null)}>
+                Cancel
+              </button>
+              <button
+                className="danger"
+                disabled={!online || busy || !reason.trim()}
+                onClick={() => void confirmDrop()}
+              >
+                Confirm drop
+              </button>
+            </>
+          }
+        >
+          <p>
+            {drop.conflict.actor_label} · {date(drop.conflict.submitted_at)} · #
+            {drop.conflict.event_id.slice(0, 8)}
+          </p>
+          <strong>{summary(drop.conflict.source)}</strong>
+          <Affected source={drop.conflict.source} ledger={ledger} />
+          <p>
+            This entire request will be closed without applying it. Existing business records stay unchanged.
+            Check for another copy first. This decision cannot be undone.
+          </p>
+          <label>
+            Reason for dropping
+            <textarea required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          {error && (
+            <p role="alert" className="notice notice-error">
+              {error}
+            </p>
+          )}
+        </Modal>
+      )}
       {review && !checkout && (
         <Modal title="Remote conflict review" wide busy={busy} onClose={() => setReview(null)}>
           <p>{review.conflict.message}</p>

@@ -1,3 +1,4 @@
+import { assembleLedger } from './ledger-download.mjs';
 import { sameEvent } from './sale-adjustments.mjs';
 import { acknowledgeReviews, blockedWork, projectPending } from './sync-dependencies.mjs';
 import { mergeChanges, needsFullSync, sameCheckpoint, validateDownload } from './sync-delta.mjs';
@@ -179,11 +180,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       (data as RemoteConflict[]).filter((item) => item.status === 'resolved').map((item) => item.event_id),
     );
     if (resolved.size) {
-      const { data: latest, error: readError } = await db
-        .rpc('get_ledger', { p_shop: shopId })
-        .setHeader('x-psl-branch', branch)
-        .abortSignal(AbortSignal.timeout(60000));
-      if (readError) throw Error(readError.message);
+      const latest = (await downloadCopy(db, shopId, branch, check)).data.ledger;
       await check();
       state = await mutateState(scope, (current) =>
         acknowledgeReviews(
@@ -266,17 +263,18 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
     before.cacheBranch !== branch ||
     needsFullSync(before) ||
     !!cutoff !== !!before.ledger.historySummary?.cutoff;
-  const { data, error } =
-    full && cutoff
-      ? await windowCopy(shopId, cutoff, db, branch)
-      : await db
-          .rpc('get_ledger_changes', {
-            p_shop: shopId,
-            p_since: full ? null : before.syncCursor,
-            p_slim: true,
-          })
-          .setHeader('x-psl-branch', branch)
-          .abortSignal(AbortSignal.timeout(60000));
+  const { data, error } = full
+    ? cutoff
+      ? await windowCopy(shopId, cutoff, db, branch, check)
+      : await downloadCopy(db, shopId, branch, check)
+    : await db
+        .rpc('get_ledger_changes', {
+          p_shop: shopId,
+          p_since: before.syncCursor,
+          p_slim: true,
+        })
+        .setHeader('x-psl-branch', branch)
+        .abortSignal(AbortSignal.timeout(60000));
   if (error) throw Error(error.message);
   await check();
   const now = new Date().toISOString();
@@ -417,10 +415,7 @@ export async function transferStock(
  */
 export async function fetchFullLedger(scope: string, shopId: string): Promise<Ledger> {
   if (!supabase) throw Error('Sign in to load earlier records.');
-  const { data, error } = await supabase
-    .rpc('get_ledger_changes', { p_shop: shopId, p_since: null, p_slim: true })
-    .abortSignal(AbortSignal.timeout(90000));
-  if (error) throw Error(error.message);
+  const { data } = await downloadCopy(supabase, shopId, requestBranch());
   const result = data as { ledger: Partial<Ledger> };
   return projectPending(normalizeLedger(result.ledger as Ledger), await readState(scope)) as Ledger;
 }
@@ -446,13 +441,17 @@ export async function listRemoteConflicts(scope: string, shopId: string) {
   if (error) throw Error(error.message);
   return data as RemoteConflict[];
 }
-export async function getRemoteConflict(scope: string, shopId: string, eventId: string) {
+export async function getRemoteConflict(scope: string, shopId: string, eventId: string, summaryOnly = false) {
   const client = await requireConflictReviewer(supabase!, scope, shopId);
   const { data, error } = await client
     .rpc('get_sync_conflict', { p_shop: shopId, p_event: eventId })
+    .setHeader('x-psl-review', 'summary')
     .abortSignal(AbortSignal.timeout(30000));
   if (error) throw Error(error.message);
-  return { ...data, ledger: normalizeLedger(data.ledger) } as {
+  if (summaryOnly)
+    return { conflict: data.conflict as RemoteConflict, token: data.token as string, ledger: null };
+  const ledger = data.ledger ?? (await downloadCopy(client, shopId, requestBranch())).data.ledger;
+  return { ...data, ledger: normalizeLedger(ledger) } as {
     conflict: RemoteConflict;
     ledger: Ledger;
     token: string;
@@ -479,12 +478,26 @@ export async function resolveRemoteConflict(
   if (error) throw Error(error.message);
 }
 
+async function downloadCopy(db: SupabaseClient, shopId: string, branch: string, check = async () => {}) {
+  const data = await assembleLedger(async (part: string | null, since: string | null) => {
+    await check();
+    const query = db
+      .rpc('get_ledger_changes', { p_shop: shopId, p_since: since, p_slim: true })
+      .setHeader('x-psl-branch', branch);
+    if (part) query.setHeader('x-psl-part', part);
+    const { data, error } = await query.abortSignal(AbortSignal.timeout(60000));
+    if (error) throw Error(error.message);
+    return data;
+  });
+  return { data, error: null };
+}
 /** The recent-history copy from the ledger-window server function (same shape as a full sync). */
 async function windowCopy(
   shopId: string,
   cutoff: string,
   db: SupabaseClient = supabase!,
   branch = requestBranch(),
+  check = async () => {},
 ) {
   const { data, error } = await db.functions.invoke('ledger-window', {
     headers: { 'x-psl-branch': branch },
@@ -497,6 +510,13 @@ async function windowCopy(
     try {
       message = (await response.json()).error || message;
     } catch {}
+  if (/statement timeout/i.test(message)) {
+    const { data } = await downloadCopy(db, shopId, branch, check);
+    return {
+      data: { ...data, ledger: trimHistory(normalizeLedger(data.ledger), cutoff).ledger },
+      error: null,
+    };
+  }
   return { data: null, error: { message } };
 }
 /** Sync all: the next sync downloads the whole business again instead of only the changes. */
@@ -514,11 +534,8 @@ export async function downloadBranch(scope: string, shopId: string, branch: stri
     await check();
     const cutoff = keepCutoff(keepChoice(scope));
     const { data, error } = cutoff
-      ? await windowCopy(shopId, cutoff, db, branch)
-      : await db
-          .rpc('get_ledger_changes', { p_shop: shopId, p_since: null, p_slim: true })
-          .setHeader('x-psl-branch', branch)
-          .abortSignal(AbortSignal.timeout(60000));
+      ? await windowCopy(shopId, cutoff, db, branch, check)
+      : await downloadCopy(db, shopId, branch, check);
     if (error) throw Error(error.message);
     validateDownload(data, true);
     await check();

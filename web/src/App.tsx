@@ -3481,6 +3481,7 @@ export default function App() {
                                   />
                                 )}
                                 <ConflictInbox
+                                  ledger={ledger}
                                   canConfigureAccounts={shop?.accessLevel === 5}
                                   key={scope}
                                   scope={scope}
