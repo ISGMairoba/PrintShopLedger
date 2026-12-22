@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency } from './screen-money';
 import { AssignButton, TeamChips } from './TeamAssign';
 import { jobBalanceFast, lastPaymentFast } from './balances.mjs';
@@ -221,8 +222,8 @@ export default function JobTable({
                   </div>
                 </td>
                 <td>
-                  {customer?.name ?? 'Unknown customer'}
-                  <small className="phone">{customer?.phone ?? ''}</small>
+                  {customerInfo(customer?.name ?? 'Unknown customer')}
+                  <small className="phone">{customerInfo(customer?.phone ?? '')}</small>
                 </td>
                 <td>
                   <strong>{currency(job.amount)}</strong>
@@ -378,7 +379,8 @@ export default function JobTable({
                     </strong>
                   </label>
                   <span>
-                    {customer?.name ?? 'Unknown customer'} · {customer?.phone ?? ''}
+                    {customerInfo(customer?.name ?? 'Unknown customer')} ·{' '}
+                    {customerInfo(customer?.phone ?? '')}
                   </span>
                 </div>
                 <p>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { cachedAccess, workspaceKey } from './offline-workspace.mjs';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { businessAuth, supabase } from '../cloud';
 import type { FeedbackTone } from '../Feedback';
@@ -33,6 +34,10 @@ function keptOffline(client: typeof supabase, result: { data: { session: Session
   const offline =
     !navigator.onLine || (result.error as { name?: string } | null)?.name === 'AuthRetryableFetchError';
   if (!offline) return null;
+  return storedSession(client);
+}
+
+function storedSession(client: typeof supabase) {
   try {
     const kept = JSON.parse(localStorage.getItem(sessionKey(client)) ?? 'null') as Session | null;
     return kept?.user?.id && kept.refresh_token ? kept : null;
@@ -56,20 +61,46 @@ export function useAuthSessions(
   const [authStartupError, setAuthStartupError] = useState('');
   /** The staff member whose sign-in was kept from before this opening (null: none), for the open lock. */
   const [keptStaff, setKeptStaff] = useState<string | null | undefined>(supabase ? undefined : null);
+  const resumed = useRef(false);
+  const [offlineKey, setOfflineKey] = useState('');
+  function resumeOffline() {
+    const staff = authReady ? session : storedSession(supabase);
+    const business = authReady ? businessSession : storedSession(businessAuth);
+    const key = cachedAccess(business, staff);
+    if (!key || !staff || !business) return;
+    if (!authReady) {
+      resumed.current = true;
+      setSession(staff);
+      setBusinessSession(business);
+      setKeptStaff(staff.user.id);
+      setAuthReady(true);
+    }
+    setOfflineKey(key);
+  }
+  const canResume = useMemo(
+    () =>
+      !authReady
+        ? cachedAccess(storedSession(businessAuth), storedSession(supabase))
+        : !offlineKey && cachedAccess(businessSession, session),
+    [authReady, offlineKey, businessSession, session],
+  );
+  useEffect(() => {
+    if (offlineKey && offlineKey !== businessSession?.user.id + ':' + session?.user.id) setOfflineKey('');
+  }, [offlineKey, businessSession, session]);
   useEffect(() => {
     if (!supabase) return;
     let active = true;
     setAuthStartupError('');
     const deadline = setTimeout(() => {
-      if (active)
+      if (active && !resumed.current)
         setAuthStartupError(
           'Your saved sign-in is taking too long to load. Check your connection and retry.',
         );
     }, 25000);
     Promise.all([supabase.auth.getSession(), businessAuth!.auth.getSession()])
       .then(([staff, business]) => {
-        if (!active) return;
         clearTimeout(deadline);
+        if (!active || resumed.current) return;
         const staffSession = keptOffline(supabase, staff);
         const businessKept = keptOffline(businessAuth, business);
         if ((staff.error && !staffSession) || (business.error && !businessKept))
@@ -81,7 +112,7 @@ export function useAuthSessions(
       })
       .catch((error) => {
         clearTimeout(deadline);
-        if (active) {
+        if (active && !resumed.current) {
           setMessage(errorMessage(error), 'error');
           setAuthReady(true);
         }
@@ -100,7 +131,18 @@ export function useAuthSessions(
       businessListener.subscription.unsubscribe();
     };
   }, [authEpoch]);
-  return { session, setSession, businessSession, setBusinessSession, authReady, authStartupError, keptStaff };
+  return {
+    offlineKey,
+    setOfflineKey,
+    resumeOffline: canResume ? resumeOffline : undefined,
+    session,
+    setSession,
+    businessSession,
+    setBusinessSession,
+    authReady,
+    authStartupError,
+    keptStaff,
+  };
 }
 
 /**
@@ -113,40 +155,63 @@ export function useWorkspaces({
   demo,
   online,
   staffEpoch,
+  onBusinessExpired,
+  offlineKey,
+  setOfflineKey,
 }: {
   businessSession: Session | null;
   session: Session | null;
   demo: boolean;
   online: boolean;
   staffEpoch: number;
+  onBusinessExpired: () => Promise<void>;
+  offlineKey: string;
+  setOfflineKey: (key: string) => void;
 }) {
   const [shops, setShops] = useState<Shop[]>([]);
   const [shop, setShop] = useState<Shop | null>(null);
   const [workspaceLookup, setWorkspaceLookup] = useState({ key: '', status: 'loading', error: '' });
   const workspaceIdentity = `${businessSession?.user.id ?? ''}:${session?.user.id ?? 'locked'}`;
+  const manual = offlineKey === workspaceIdentity;
+  const [denied, setDenied] = useState('');
+  const current = useRef('');
+  const recovered = useRef('');
   useEffect(() => {
     if (!businessSession || demo || !supabase) {
+      current.current = '';
+      setDenied('');
       setShops([]);
       setShop(null);
       return;
     }
     let active = true;
-    setWorkspaceLookup({ key: workspaceIdentity, status: 'loading', error: '' });
+    // A successful retry already refreshed the membership. Do not fetch a second time.
+    if (!manual && recovered.current === workspaceIdentity && online) {
+      recovered.current = '';
+      return;
+    }
+    recovered.current = '';
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const background = manual;
+    if (!background) setWorkspaceLookup({ key: workspaceIdentity, status: 'loading', error: '' });
     // The SDK can wait for an auth lock before fetch starts, so fetch's abort
     // signal alone does not bound the time spent on this screen.
     const deadline = setTimeout(() => {
-      if (active)
+      if (active && !background)
         setWorkspaceLookup({
           key: workspaceIdentity,
           status: 'error',
           error: 'The business server is taking too long to respond. Please retry.',
         });
     }, 25000);
-    const cacheKey = `printshopledger-business-workspaces:${businessSession.user.id}:${session?.user.id ?? 'locked'}`;
-    async function loadShops() {
+    const cacheKey = workspaceKey(workspaceIdentity);
+    function schedule() {
+      if (active && online) retry = setTimeout(() => void loadShops(true), 12000);
+    }
+    async function loadShops(remote: boolean) {
       try {
         let available: Shop[];
-        if (navigator.onLine) {
+        if (remote) {
           const [businessResult, staff] = await Promise.all([
             businessAuth!.rpc('list_business_shops').abortSignal(AbortSignal.timeout(20000)),
             session
@@ -154,8 +219,35 @@ export function useWorkspaces({
               : Promise.resolve({ data: [], error: null }),
           ]);
           const { data: businesses, error: businessError } = businessResult;
+          if (!active) return;
+          if ([businessResult, staff].some((r) => 'status' in r && [401, 403].includes(r.status))) {
+            // A refusal invalidates the shortcut. Keep pending sales for a verified sign-in.
+            try {
+              localStorage.removeItem(cacheKey);
+            } catch {}
+            if (businessResult.status === 401) {
+              clearTimeout(deadline);
+              await onBusinessExpired();
+              return;
+            }
+            setDenied(workspaceIdentity);
+            current.current = '';
+            setOfflineKey('');
+            setShops([]);
+            setShop(null);
+            clearTimeout(deadline);
+            setWorkspaceLookup({
+              key: workspaceIdentity,
+              status: 'error',
+              error: businessError?.message || staff.error?.message || 'Sign in again to verify your access.',
+            });
+            return;
+          }
           if (businessError) throw businessError;
           if (staff.error) throw staff.error;
+          setDenied('');
+          if (manual) recovered.current = workspaceIdentity;
+          setOfflineKey('');
           available = (businesses ?? []).map((business: { id: string; name: string }) => ({
             ...business,
             userId: '',
@@ -177,21 +269,42 @@ export function useWorkspaces({
         }
         if (active) {
           clearTimeout(deadline);
+          current.current = workspaceIdentity;
+          if (!remote && manual) schedule();
           setShops(available);
-          setShop((current) => available.find((item) => item.id === current?.id) ?? available[0] ?? null);
+          setShop(
+            (previous) =>
+              available.find((item) => item.id === previous?.id) ??
+              (previous && background
+                ? null
+                : (available.find((item) => item.accessLevel > 0) ?? available[0] ?? null)),
+          );
           setWorkspaceLookup({ key: workspaceIdentity, status: 'ready', error: '' });
         }
       } catch (error) {
         clearTimeout(deadline);
+        if (active && remote && background && current.current === workspaceIdentity) {
+          schedule();
+          return;
+        }
         if (active)
           setWorkspaceLookup({ key: workspaceIdentity, status: 'error', error: errorMessage(error) });
       }
     }
-    void loadShops();
+    void loadShops(online && !manual);
     return () => {
       active = false;
+      clearTimeout(retry);
       clearTimeout(deadline);
     };
-  }, [businessSession?.user.id, session?.user.id, demo, online, staffEpoch]);
-  return { shops, shop, setShop, workspaceLookup, setWorkspaceLookup, workspaceIdentity };
+  }, [businessSession?.user.id, session?.user.id, demo, online, staffEpoch, manual]);
+  return {
+    denied: denied === workspaceIdentity,
+    shops,
+    shop,
+    setShop,
+    workspaceLookup,
+    setWorkspaceLookup,
+    workspaceIdentity,
+  };
 }

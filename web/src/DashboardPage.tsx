@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency as screenCurrency } from './screen-money';
 import { lowPartnerStock } from './partner-report.mjs';
 import { useTeam } from './TeamContext';
@@ -373,10 +374,10 @@ export default function DashboardPage({
                       <span>
                         {onReceipt ? (
                           <button type="button" className="text-button" onClick={() => onReceipt(r.record)}>
-                            {r.customer}
+                            {customerInfo(r.customer)}
                           </button>
                         ) : (
-                          r.customer
+                          customerInfo(r.customer)
                         )}
                         <small>
                           {r.items.slice(0, 2).join(', ')}

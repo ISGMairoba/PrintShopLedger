@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { money } from './domain.mjs';
 import { activeLists, maySwitchList } from './price-lists.mjs';
 import DialogActions from './DialogActions';
@@ -75,7 +76,7 @@ export default function CustomerEditor({
     setError('');
     try {
       const found = await link.link(phone);
-      notify(`${found.name} is now a customer at this branch.`, 'success');
+      notify(`${customerInfo(found.name)} is now a customer at this branch.`, 'success');
       onSaved?.(found.id);
       onClose();
     } catch (cause) {
@@ -120,7 +121,7 @@ export default function CustomerEditor({
       if (phoneIssue) throw new Error(phoneIssue);
       if (phoneTakenBy)
         throw new Error(
-          `This phone number already belongs to ${phoneTakenBy.name}. Use that customer or enter a different number.`,
+          `This phone number already belongs to ${customerInfo(phoneTakenBy.name)}. Use that customer or enter a different number.`,
         );
       if (usedElsewhere || (askServer && link && (await link.elsewhere(fields.phone))))
         throw new Error(
@@ -167,6 +168,7 @@ export default function CustomerEditor({
             <label>
               Full name
               <input
+                data-customer-private
                 name="name"
                 maxLength={160}
                 defaultValue={customer?.name ?? prefill?.name ?? ''}
@@ -178,6 +180,7 @@ export default function CustomerEditor({
               <label>
                 Called as
                 <input
+                  data-customer-private
                   name="calledAs"
                   maxLength={80}
                   defaultValue={customer?.calledAs ?? ''}
@@ -203,6 +206,7 @@ export default function CustomerEditor({
             <label>
               Phone number
               <input
+                data-customer-private
                 name="phone"
                 type="tel"
                 maxLength={40}
@@ -215,8 +219,8 @@ export default function CustomerEditor({
               />
               {phoneTakenBy && (
                 <small className="field-error" role="alert">
-                  Already used by {phoneTakenBy.name} ({customerCode(phoneTakenBy.id, customers)})
-                  {phoneTakenBy.archived ? ', archived' : ''}.
+                  Already used by {customerInfo(phoneTakenBy.name)} (
+                  {customerCode(phoneTakenBy.id, customers)}){phoneTakenBy.archived ? ', archived' : ''}.
                 </small>
               )}
               {usedElsewhere && (
@@ -231,6 +235,7 @@ export default function CustomerEditor({
             <label>
               Address
               <input
+                data-customer-private
                 name="address"
                 maxLength={500}
                 defaultValue={customer?.address ?? ''}

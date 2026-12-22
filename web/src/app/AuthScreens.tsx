@@ -90,10 +90,31 @@ export function AuthShell({ children }: { children: ReactNode }) {
 }
 
 /** Shown while saved sign-ins load; offers a retry if loading stalls. */
-export function StartupScreen({ error, onRetry }: { error: string; onRetry: () => void }) {
+function OfflineButton({ onOffline }: { onOffline?: () => void }) {
+  return onOffline ? (
+    <>
+      <button type="button" className="secondary" onClick={onOffline}>
+        Continue offline
+      </button>
+      <small>
+        Use this device’s saved workspace. Changes sync automatically when the connection returns.
+      </small>
+    </>
+  ) : null;
+}
+export function StartupScreen({
+  error,
+  onRetry,
+  onOffline,
+}: {
+  error: string;
+  onRetry: () => void;
+  onOffline?: () => void;
+}) {
   return (
     <AuthShell>
       <h1>{error ? 'Could not restore your sign-in' : 'Opening PrintShopLedger…'}</h1>
+      <OfflineButton onOffline={onOffline} />
       {error && (
         <>
           <p role="alert">{error}</p>
@@ -280,12 +301,14 @@ export function PasswordRecovery({
 
 /** Shown while the signed-in business's workspaces load, or when that lookup fails. */
 export function WorkspaceLoading({
+  onOffline,
   failed,
   error,
   online,
   onRetry,
   onSignOut,
 }: {
+  onOffline?: () => void;
   failed: boolean;
   error: string;
   online: boolean;
@@ -295,6 +318,7 @@ export function WorkspaceLoading({
   return (
     <AuthShell>
       <h1>{failed ? 'Could not load your business' : 'Loading business workspace…'}</h1>
+      <OfflineButton onOffline={onOffline} />
       {failed && (
         <>
           <p>

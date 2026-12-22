@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency } from './screen-money';
 import SearchSelect from './SearchSelect';
 import { useId, useState } from 'react';
@@ -117,8 +118,8 @@ export default function PaymentCorrectionDialog({
       }
     >
       <p>
-        {customer?.name ?? 'Customer'} · {w('Payment')} #{payment.id.slice(0, 8).toUpperCase()} ·{' '}
-        {currency(payment.amount)} · {payment.methodLabel ?? payment.method} · {payment.paidOn}
+        {customerInfo(customer?.name ?? 'Customer')} · {w('Payment')} #{payment.id.slice(0, 8).toUpperCase()}{' '}
+        · {currency(payment.amount)} · {payment.methodLabel ?? payment.method} · {payment.paidOn}
       </p>
       {error && (
         <p className="notice" role="alert">

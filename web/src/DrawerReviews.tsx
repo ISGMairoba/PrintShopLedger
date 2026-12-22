@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { money } from './domain.mjs';
 import { currency } from './screen-money';
 import { paymentName } from './business-options.mjs';
@@ -184,7 +185,7 @@ export default function DrawerReviews({
                         minute: '2-digit',
                       })}
                     </td>
-                    <td>{r.customerSnapshot?.name || customerName(r.customerId)}</td>
+                    <td>{customerInfo(r.customerSnapshot?.name || customerName(r.customerId))}</td>
                     <td>{saleDescription(r)}</td>
                     <td>{currency(r.total)}</td>
                     <td>

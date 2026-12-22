@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { walletLeg } from './full-corrections.mjs';
 import { useAmountsHidden } from './screen-money';
 import { useTeam } from './TeamContext';
@@ -179,7 +180,7 @@ export default function JobsPaymentsPage({
       (payment) =>
         !payment.carryForward &&
         inPeriod(payment.paidOn, period) &&
-        `${payment.id} ${customerName(payment.customerId)} ${payment.reference} ${paymentName(payment)}`
+        `${payment.id} ${customerInfo(customerName(payment.customerId))} ${payment.reference} ${paymentName(payment)}`
           .toLowerCase()
           .includes(search),
     ),
@@ -555,7 +556,7 @@ export default function JobsPaymentsPage({
                               {payment.reference && ` · ${payment.reference}`}
                             </small>
                           </td>
-                          <td>{customerName(payment.customerId)}</td>
+                          <td>{customerInfo(customerName(payment.customerId))}</td>
                           <td>
                             {currency(payment.amount)}
                             {ledger.saleAdjustments.some((r) => r.paymentId === payment.id) && (

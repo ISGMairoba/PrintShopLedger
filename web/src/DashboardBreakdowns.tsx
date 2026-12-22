@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency as screenCurrency } from './screen-money';
 import { useState } from 'react';
 import { rankDashboardRows } from './dashboard.mjs';
@@ -126,7 +127,11 @@ export default function DashboardBreakdowns({
             currency={customerMetric === 'sales'}
             key={`${customerMetric}-${customerCount}`}
             title={`Top ${customerCount} customers by ${customerMetric}`}
-            rows={topCustomers.map((row) => ({ id: row.id, name: row.name, value: row[customerMetric] }))}
+            rows={topCustomers.map((row) => ({
+              id: row.id,
+              name: customerInfo(row.name),
+              value: row[customerMetric],
+            }))}
             formatValue={format(customerMetric)}
           />
         </section>

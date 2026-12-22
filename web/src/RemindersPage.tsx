@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency, documentCurrency } from './screen-money';
 import { useMessages } from './MessagesContext';
 import { useEffect, useState } from 'react';
@@ -106,7 +107,7 @@ export default function RemindersPage({
       });
       if (result === 'cancelled') return;
       await onSave(reminderEvent(row, result === 'shared' ? 'whatsapp' : 'download', actor) as ReminderEvent);
-      notify(`${shareResult(result)} Reminder recorded for ${row.name}.`, 'success');
+      notify(`${shareResult(result)} Reminder recorded for ${customerInfo(row.name)}.`, 'success');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not prepare the reminder.');
     } finally {
@@ -181,9 +182,9 @@ export default function RemindersPage({
                   {rows.map((r) => (
                     <tr key={r.customerId}>
                       <td>
-                        <strong>{r.name}</strong>
+                        <strong>{customerInfo(r.name)}</strong>
                         <small>
-                          {r.phone || 'No phone'}
+                          {customerInfo(r.phone || 'No phone')}
                           {r.archived ? ' · Archived' : ''}
                         </small>
                       </td>

@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency } from './screen-money';
 import SearchSelect from './SearchSelect';
 import { useId, useState } from 'react';
@@ -115,8 +116,9 @@ export default function SplitCorrectionDialog({
       }
     >
       <p>
-        {customer?.name ?? 'Customer'} · Sale #{(first.checkoutId ?? first.id).slice(0, 8).toUpperCase()} ·{' '}
-        {currency(total(ledger))} in {payments.length} parts · {first.paidOn}
+        {customerInfo(customer?.name ?? 'Customer')} · Sale #
+        {(first.checkoutId ?? first.id).slice(0, 8).toUpperCase()} · {currency(total(ledger))} in{' '}
+        {payments.length} parts · {first.paidOn}
       </p>
       {error && (
         <p className="notice" role="alert">

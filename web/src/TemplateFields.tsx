@@ -989,6 +989,7 @@ export function CompareOptions({
                 Customer name (optional)
                 <input
                   aria-label="Customer name for the comparison"
+                  data-customer-private
                   value={customerName}
                   maxLength={160}
                   onChange={(e) => setCustomerName(e.target.value)}
@@ -998,6 +999,7 @@ export function CompareOptions({
                 Phone (optional)
                 <input
                   aria-label="Phone for the comparison"
+                  data-customer-private
                   value={customerPhone}
                   maxLength={40}
                   inputMode="tel"

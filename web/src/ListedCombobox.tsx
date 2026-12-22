@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { useSuggestionList } from './useSuggestionList';
 import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
 import { useId, useState, useLayoutEffect, useRef } from 'react';
@@ -55,6 +56,7 @@ export default function ListedCombobox({
     setOpen(false);
     setActive(0);
   }
+  const personal = name === 'customer' || name === 'statement-customer';
   return (
     <div className="listed-combobox">
       <label htmlFor={id}>{label}</label>
@@ -65,6 +67,7 @@ export default function ListedCombobox({
           maxLength={maxLength}
           id={id}
           aria-label={label}
+          data-customer-private={personal || undefined}
           name={name}
           role="combobox"
           aria-expanded={open}
@@ -178,7 +181,7 @@ export default function ListedCombobox({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => choose(item)}
             >
-              {item}
+              {personal ? customerInfo(item) : item}
               {details?.[item] && <small> · {details[item]}</small>}
             </button>
           ))}

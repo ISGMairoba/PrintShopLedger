@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency } from './screen-money';
 import { partnerCustomers } from './partner-report.mjs';
 import { customerList, listName } from './price-lists.mjs';
@@ -287,17 +288,17 @@ export default function CustomersPage({
                   {pagedCustomers.shown.map((customer) => (
                     <tr key={customer.id}>
                       <td>
-                        <strong>{customer.name}</strong>
+                        <strong>{customerInfo(customer.name)}</strong>
                         {partners.has(customer.id) && <span className="badge badge-branch">Partner</span>}
                         {customerList(customer) && (
                           <span className="badge badge-branch">{listName(customerList(customer))}</span>
                         )}
                         {customer.phone && customer.phone !== customer.name && (
-                          <small>{customer.phone}</small>
+                          <small>{customerInfo(customer.phone)}</small>
                         )}
                         <small className="record-id">{customerCode(customer.id, ledger.customers)}</small>
                       </td>
-                      <td>{customer.address || '-'}</td>
+                      <td>{customerInfo(customer.address || '-')}</td>
                       <td className="cell-fit">{currency(customer.creditLimit)}</td>
                       <td className="cell-fit">{jobs(customer.id)}</td>
                       <td className="cell-fit">

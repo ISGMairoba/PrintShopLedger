@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import { currency } from './screen-money';
 import { useState } from 'react';
 import Icon from './Icon';
@@ -34,7 +35,7 @@ export default function HeldSales({
         {held.map((h) => (
           <li key={h.id} className={isOld(h) ? 'held-old' : undefined}>
             <span>
-              <strong>{heldLabel(h)}</strong>
+              <strong>{heldLabel({ ...h, customerName: customerInfo(h.customerName) })}</strong>
               <small className="muted">
                 {h.kind === 'quick' ? 'Quick sale' : 'Checkout'} ·{' '}
                 {h.total === null ? '—' : currency(h.total)} · held{' '}
@@ -50,7 +51,7 @@ export default function HeldSales({
                 type="button"
                 className="text-button danger-text"
                 disabled={busy}
-                aria-label={`${confirming === h.id ? 'Yes, discard' : 'Discard'} held sale: ${heldLabel(h)}`}
+                aria-label={`${confirming === h.id ? 'Yes, discard' : 'Discard'} held sale: ${heldLabel({ ...h, customerName: customerInfo(h.customerName) })}`}
                 onClick={() => {
                   if (confirming !== h.id) return setConfirming(h.id);
                   setConfirming('');

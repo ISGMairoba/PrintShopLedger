@@ -1,3 +1,4 @@
+import { customerInfo } from './customer-privacy.mjs';
 import PartnerPrices from './PartnerPrices';
 import SearchSelect from './SearchSelect';
 import { currency } from './screen-money';
@@ -249,16 +250,19 @@ export default function PartnersPage({
           error={error}
           onClose={() => setDialog(null)}
           onSave={(customer, service, values) =>
-            run(async () => {
-              if (service.production?.partnerOf !== customer.id) await onSaveService(service, customer.id);
-              const existing = dialog.kind === 'edit' ? dialog.item : null;
-              await onSave('partner.item_saved', {
-                id: service.id,
-                customerId: customer.id,
-                baseVersion: existing?.version ?? 0,
-                ...values,
-              });
-            }, `${service.description} is a partner item for ${customer.name}.`)
+            run(
+              async () => {
+                if (service.production?.partnerOf !== customer.id) await onSaveService(service, customer.id);
+                const existing = dialog.kind === 'edit' ? dialog.item : null;
+                await onSave('partner.item_saved', {
+                  id: service.id,
+                  customerId: customer.id,
+                  baseVersion: existing?.version ?? 0,
+                  ...values,
+                });
+              },
+              `${service.description} is a partner item for ${customerInfo(customer.name)}.`,
+            )
           }
         />
       )}
@@ -332,7 +336,7 @@ export default function PartnersPage({
 const name = (ledger: Ledger, item: PartnerItem) => {
   const who = ledger.customers.find((c) => c.id === item.customerId)?.name ?? 'Partner';
   const what = ledger.services.find((s) => s.id === item.id)?.description ?? 'Removed item';
-  return `${who}: ${what}`;
+  return `${customerInfo(who)}: ${what}`;
 };
 const endLabel = (rule: string) => END_RULES.find(([k]) => k === rule)?.[1] ?? rule;
 const moveLabel = (m: PartnerItem['moves'][number]) =>
@@ -422,7 +426,7 @@ function AgreementDialog({
             placeholder="Choose a customer"
             options={ledger.customers
               .filter((c) => !c.archived)
-              .map((c) => ({ value: c.id, label: c.name, keywords: c.phone }))}
+              .map((c) => ({ value: c.id, label: customerInfo(c.name), keywords: c.name + ' ' + c.phone }))}
           />
         </label>
         <label>
