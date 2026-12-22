@@ -154,7 +154,7 @@ try {
   await (await openMore(page)).getByRole('button', { name: 'Audit view', exact: true }).click();
   await fits('Customers audit');
   const privacy = (name) => page.getByRole('button', { name, exact: true });
-  const table = page.locator('.customers-table').first();
+  const table = page.locator('main .table-wrap').first();
   await privacy('Hide customer info').click();
   assert.doesNotMatch(await table.innerText(), /CustomerXXXX|08012345678|AddressXXXX/);
   await privacy('Hide amounts').click();

@@ -190,7 +190,7 @@ export function useWorkspaces({
     }
     recovered.current = '';
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const background = manual || current.current === workspaceIdentity;
+    const background = manual;
     if (!background) setWorkspaceLookup({ key: workspaceIdentity, status: 'loading', error: '' });
     // The SDK can wait for an auth lock before fetch starts, so fetch's abort
     // signal alone does not bound the time spent on this screen.
@@ -232,7 +232,7 @@ export function useWorkspaces({
             setWorkspaceLookup({
               key: workspaceIdentity,
               status: 'error',
-              error: 'Sign in again to verify your access.',
+              error: businessError?.message || staff.error?.message || 'Sign in again to verify your access.',
             });
             return;
           }
