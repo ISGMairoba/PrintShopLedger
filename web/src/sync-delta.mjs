@@ -1,17 +1,21 @@
 // Delta sync: after one full download, a device asks only for what changed since its cursor
 // (public.get_ledger_changes) and merges it into its copy. A full download still happens on the
 // first sync, after a repair, whenever this device has unsent or held work (its copy then
-// carries local changes on top of the business copy), once a day as a safety net, and when
+// carries local changes on top of the business copy), and when
 // someone presses Sync all (which clears fullSyncAt).
 export const FULL_SYNC_EVERY = 24 * 60 * 60 * 1000;
 
+// The last complete copy or verified repair starts the next daily interval.
+export function verificationDue(state, now = Date.now()) {
+  const at = Date.parse(state.lastVerifiedAt ?? state.fullSyncAt);
+  return !needsFullSync(state, now) && (!Number.isFinite(at) || at > now || now - at >= FULL_SYNC_EVERY);
+}
 /** Whether the next download must be the whole business. */
 export function needsFullSync(state, now = Date.now()) {
   return (
     !validCursor(state.syncCursor) ||
     !Number.isFinite(Date.parse(state.fullSyncAt)) ||
     Date.parse(state.fullSyncAt) > now ||
-    now - Date.parse(state.fullSyncAt) > FULL_SYNC_EVERY ||
     state.pending.length > 0 ||
     Object.keys(state.syncConflicts ?? {}).length > 0 ||
     !!state.storageRecovered
@@ -39,9 +43,14 @@ export function validateDownload(result, fullRequested, previousCursor = '') {
 // Re-read inside the IndexedDB transaction. A different tab can request a repair,
 // change the history setting, or recover its storage while the request is in flight.
 export function sameCheckpoint(before, current) {
-  return ['syncCursor', 'cacheBranch', 'fullSyncAt', 'lastSynced', 'storageRecovered'].every(
-    (field) => before[field] === current[field],
-  );
+  return [
+    'syncCursor',
+    'cacheBranch',
+    'fullSyncAt',
+    'lastVerifiedAt',
+    'lastSynced',
+    'storageRecovered',
+  ].every((field) => before[field] === current[field]);
 }
 
 // These four lists are unfiltered by cursor in valuation_for and get_ledger_changes.

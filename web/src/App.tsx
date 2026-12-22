@@ -3589,6 +3589,7 @@ export default function App() {
                                 />
                               )}
                               <DeviceStorageCard
+                                lastVerifiedAt={state.lastVerifiedAt ?? state.fullSyncAt}
                                 pending={state.pending.length}
                                 lastSynced={state.lastSynced}
                                 syncing={syncStatus === 'syncing'}
