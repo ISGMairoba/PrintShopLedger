@@ -8,14 +8,45 @@ export const FULL_SYNC_EVERY = 24 * 60 * 60 * 1000;
 /** Whether the next download must be the whole business. */
 export function needsFullSync(state, now = Date.now()) {
   return (
-    !state.syncCursor ||
-    !state.fullSyncAt ||
+    !validCursor(state.syncCursor) ||
+    !Number.isFinite(Date.parse(state.fullSyncAt)) ||
+    Date.parse(state.fullSyncAt) > now ||
     now - Date.parse(state.fullSyncAt) > FULL_SYNC_EVERY ||
     state.pending.length > 0 ||
     Object.keys(state.syncConflicts ?? {}).length > 0 ||
     !!state.storageRecovered
   );
 }
+
+// Transaction IDs are decimal xid8 strings. Never round a checkpoint to a JS number.
+const validCursor = (value) =>
+  typeof value === 'string' && /^\d{1,20}$/.test(value) && BigInt(value) <= 18446744073709551615n;
+
+/** A rejected response must leave both the saved checkpoint and the offline copy untouched. */
+export function validateDownload(result, fullRequested, previousCursor = '') {
+  if (
+    !validCursor(result?.cursor) ||
+    typeof result.full !== 'boolean' ||
+    (fullRequested && !result.full) ||
+    (!result.full && (!validCursor(previousCursor) || BigInt(result.cursor) < BigInt(previousCursor))) ||
+    !['services', 'materials', 'customers', 'jobs', 'payments', 'checkouts'].every((key) =>
+      Array.isArray(result.ledger?.[key]),
+    )
+  )
+    throw Error('Incomplete sync response. Your saved copy is unchanged. Retry sync.');
+}
+
+// Re-read inside the IndexedDB transaction. A different tab can request a repair,
+// change the history setting, or recover its storage while the request is in flight.
+export function sameCheckpoint(before, current) {
+  return ['syncCursor', 'cacheBranch', 'fullSyncAt', 'lastSynced', 'storageRecovered'].every(
+    (field) => before[field] === current[field],
+  );
+}
+
+// These four lists are unfiltered by cursor in valuation_for and get_ledger_changes.
+// An explicit empty list removes stale entries. An omitted list carries no update.
+const snapshots = new Set(['stockValues', 'lateCosts', 'locationStock', 'stockRequests']);
 
 /**
  * Merge changed records into a ledger: a record with a known id replaces it in place; a new one
@@ -26,16 +57,24 @@ export function needsFullSync(state, now = Date.now()) {
 export function mergeChanges(ledger, changes) {
   const next = { ...ledger };
   for (const [name, items] of Object.entries(changes ?? {})) {
-    if (!Array.isArray(items) || !items.length) continue;
-    const list = [...(ledger[name] ?? [])];
-    const at = new Map(list.map((item, index) => [item.id, index]));
-    for (const item of items) {
-      const index = at.get(item.id);
-      if (index === undefined) {
-        at.set(item.id, list.length);
-        list.push(item);
-      } else list[index] = item;
+    if (!Array.isArray(items)) continue;
+    if (snapshots.has(name)) {
+      next[name] = items;
+      continue;
     }
+    if (!items.length) continue;
+    // Index only incoming changes. A one-line correction to a large ledger should
+    // not allocate a second index for every historical record.
+    const updates = new Map(items.map((item) => [item.id, item]));
+    const list = [...(ledger[name] ?? [])];
+    for (let i = 0; i < list.length && updates.size; i++) {
+      const id = list[i].id;
+      if (updates.has(id)) {
+        list[i] = updates.get(id);
+        updates.delete(id);
+      }
+    }
+    for (const item of updates.values()) list.push(item);
     next[name] = list;
   }
   return next;
