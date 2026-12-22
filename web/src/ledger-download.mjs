@@ -5,6 +5,10 @@ const incomplete = () => Error('Incomplete branch download. Your saved copy is u
 
 // Each read has its own snapshot. Replay changes since the FIRST snapshot so writes
 // during download cannot be skipped. No part is ever saved on its own.
+/**
+ * @param {ReturnType<typeof import('./download-cache.mjs').downloadCache> | null} [cache]
+ * @param {(count:number)=>void} [progress]
+ */
 export async function assembleLedger(read, cache = null, progress = undefined) {
   const first = await read('core', null);
   if (first?.full === true && !first.part) {
@@ -68,6 +72,10 @@ export async function assembleLedger(read, cache = null, progress = undefined) {
 
 // Shared by the browser and both history functions. Keep the branch and auth
 // client pinned for every request, including the final catch-up.
+/**
+ * @param {ReturnType<typeof import('./download-cache.mjs').downloadCache> | null} [cache]
+ * @param {(count:number)=>void} [progress]
+ */
 export function readLedger(
   client,
   shopId,
