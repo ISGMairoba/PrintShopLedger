@@ -1,6 +1,6 @@
 import { sameEvent } from './sale-adjustments.mjs';
 import { acknowledgeReviews, blockedWork, projectPending } from './sync-dependencies.mjs';
-import { mergeChanges, needsFullSync } from './sync-delta.mjs';
+import { mergeChanges, needsFullSync, sameCheckpoint, validateDownload } from './sync-delta.mjs';
 import { keepChoice, keepCutoff, needsFreshWindow } from './history-keep.mjs';
 import { requireConflictReviewer } from './conflict-review';
 import { resolveExpenseState } from './expense-conflicts.mjs';
@@ -255,11 +255,12 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   }
   await check();
   // Download only what changed since the last sync when this device's copy is exactly the
-  // business copy; otherwise (first sync, unsent or held work, every half hour) everything.
+  // business copy; otherwise (first sync, unsent or held work, daily safety check) everything.
   const before = await readState(scope);
   // A device keeping recent history only (My Account → This device) downloads its full copy
   // trimmed by the server; switching between that and Everything downloads everything again.
-  const cutoff = keepCutoff(keepChoice(scope));
+  const history = keepChoice(scope);
+  const cutoff = keepCutoff(history);
   const full =
     before.cacheBranch !== branch ||
     needsFullSync(before) ||
@@ -279,7 +280,10 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   await check();
   const now = new Date().toISOString();
   const result = data as { cursor: string; full: boolean; ledger: Partial<Ledger> };
+  validateDownload(result, full, before.syncCursor);
   return mutateState(scope, (current) => {
+    if (!sameCheckpoint(before, current) || history !== keepChoice(scope))
+      throw Error('The saved workspace changed during download. Retry sync.');
     if (current.pending.length && current.cacheBranch && current.cacheBranch !== branch)
       throw Error('Branch changed during sync. Refresh before continuing.');
     if (result.full)
@@ -293,7 +297,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       };
     // Work started on this device while the changes were downloading: keep the cursor, so the
     // next sync (which sends that work) downloads these changes again with everything else.
-    if (current.pending.length || current.syncCursor !== before.syncCursor) return current;
+    if (current.pending.length || Object.keys(current.syncConflicts ?? {}).length) return current;
     // A change to a record older than this device keeps: download the recent copy again next time.
     if (needsFreshWindow(current.ledger, result.ledger)) {
       const { fullSyncAt: _full, ...rest } = current;
@@ -510,7 +514,7 @@ export async function downloadBranch(scope: string, shopId: string, branch: stri
           .setHeader('x-psl-branch', branch)
           .abortSignal(AbortSignal.timeout(60000));
     if (error) throw Error(error.message);
-    if (!data?.full || !data.ledger) throw Error('Could not load the selected branch. Try again.');
+    validateDownload(data, true);
     await check();
     const now = new Date().toISOString();
     return mutateState(scope, (current) => {
