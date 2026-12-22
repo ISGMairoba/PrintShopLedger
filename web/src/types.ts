@@ -1166,6 +1166,7 @@ export interface LocalState {
   /** Delta sync: the server cursor of the last download, and when the last full download was. */
   syncCursor?: string;
   fullSyncAt?: string;
+  lastVerifiedAt?: string;
   /** Set when this device's damaged offline copy was replaced; cleared after the next download. */
   storageRecovered?: string;
   /** Team work changes the server refused (dropped so the rest syncs), with its reason. */

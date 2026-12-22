@@ -13,6 +13,7 @@ export const LOW_SPACE = 200 * 1048576;
 export default function DeviceStorageCard({
   pending,
   lastSynced,
+  lastVerifiedAt,
   syncing = false,
   onSyncAll,
   history,
@@ -20,6 +21,7 @@ export default function DeviceStorageCard({
 }: {
   pending: number;
   lastSynced?: string;
+  lastVerifiedAt?: string;
   syncing?: boolean;
   /** Download the whole business again (instead of only what changed). */
   onSyncAll?: () => Promise<void>;
@@ -98,8 +100,11 @@ export default function DeviceStorageCard({
           <p className="muted">
             {asked && asked !== (lastSynced ?? 'never')
               ? 'Everything was downloaded again.'
-              : 'Normally this device downloads only what changed, and everything once a day. Sync all downloads the whole business now.'}
+              : 'This device normally downloads changes. About once a day it checks for missing or changed records and repairs affected groups. Sync all replaces the entire saved copy.'}
           </p>
+          {lastVerifiedAt && (
+            <p className="muted">Last verified: {new Date(lastVerifiedAt).toLocaleString('en-NG')}</p>
+          )}
           {syncError && (
             <p className="danger-text" role="alert">
               {syncError}

@@ -1,7 +1,14 @@
+import { indexLedger, recoverLedger } from './ledger-verification.mjs';
 import { assembleLedger } from './ledger-download.mjs';
 import { sameEvent } from './sale-adjustments.mjs';
 import { acknowledgeReviews, blockedWork, projectPending } from './sync-dependencies.mjs';
-import { mergeChanges, needsFullSync, sameCheckpoint, validateDownload } from './sync-delta.mjs';
+import {
+  mergeChanges,
+  needsFullSync,
+  verificationDue,
+  sameCheckpoint,
+  validateDownload,
+} from './sync-delta.mjs';
 import { trimHistory } from './history-window.mjs';
 import { keepChoice, keepCutoff, needsFreshWindow } from './history-keep.mjs';
 import { requireConflictReviewer } from './conflict-review';
@@ -138,6 +145,36 @@ function rpcFor(kind: string) {
   if (kind.startsWith('service.')) return 'apply_service_event';
   return 'apply_ledger_event';
 }
+// Never let an unavailable verifier block ordinary sync or repeatedly hammer the server.
+const verifyAfter = new Map<string, number>();
+async function verifyCopy(
+  db: SupabaseClient,
+  shopId: string,
+  branch: string,
+  scope: string,
+  before: Awaited<ReturnType<typeof readState>>,
+  cutoff: string | null,
+  check: () => Promise<void>,
+) {
+  if (!verificationDue(before) || (verifyAfter.get(scope) ?? 0) > Date.now()) return null;
+  try {
+    const local = await indexLedger(before.ledger);
+    await check();
+    const { data, error } = await db.functions.invoke('ledger-verify', {
+      headers: { 'x-psl-branch': branch },
+      body: { shopId, cutoff, known: [...local.blocks.keys()] },
+    });
+    if (error) throw error;
+    const result = await recoverLedger(local, data, before.syncCursor);
+    validateDownload(result, true);
+    if ((result.ledger.historySummary?.cutoff ?? null) !== cutoff) throw Error('History window changed.');
+    verifyAfter.delete(scope);
+    return { data: result, error: null };
+  } catch {
+    verifyAfter.set(scope, Date.now() + 60 * 60 * 1000);
+    return null;
+  }
+}
 async function synchronize(scope: string, shopId: string, db: SupabaseClient = supabase!) {
   if (!db || !navigator.onLine) throw Error('Connect to the internet to sync.');
   const check = async () => {
@@ -253,7 +290,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   }
   await check();
   // Download only what changed since the last sync when this device's copy is exactly the
-  // business copy; otherwise (first sync, unsent or held work, daily safety check) everything.
+  // business copy; otherwise (first sync, unsent or held work) everything.
   const before = await readState(scope);
   // A device keeping recent history only (My Account → This device) downloads its full copy
   // trimmed by the server; switching between that and Everything downloads everything again.
@@ -263,18 +300,22 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
     before.cacheBranch !== branch ||
     needsFullSync(before) ||
     !!cutoff !== !!before.ledger.historySummary?.cutoff;
-  const { data, error } = full
-    ? cutoff
-      ? await windowCopy(shopId, cutoff, db, branch, check)
-      : await downloadCopy(db, shopId, branch, check)
-    : await db
-        .rpc('get_ledger_changes', {
-          p_shop: shopId,
-          p_since: before.syncCursor,
-          p_slim: true,
-        })
-        .setHeader('x-psl-branch', branch)
-        .abortSignal(AbortSignal.timeout(60000));
+  const verified = full ? null : await verifyCopy(db, shopId, branch, scope, before, cutoff, check);
+  await check();
+  const { data, error } =
+    verified ??
+    (full
+      ? cutoff
+        ? await windowCopy(shopId, cutoff, db, branch, check)
+        : await downloadCopy(db, shopId, branch, check)
+      : await db
+          .rpc('get_ledger_changes', {
+            p_shop: shopId,
+            p_since: before.syncCursor,
+            p_slim: true,
+          })
+          .setHeader('x-psl-branch', branch)
+          .abortSignal(AbortSignal.timeout(60000)));
   if (error) throw Error(error.message);
   await check();
   const now = new Date().toISOString();
@@ -289,13 +330,14 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       // A removal or permission change may turn an incremental request into a
       // replacement. Apply the same retention rule as ledger-window before saving it.
       const cloud = normalizeLedger(result.ledger as Ledger);
-      const copy = !full && cutoff ? trimHistory(cloud, cutoff).ledger : cloud;
+      const copy = !verified && !full && cutoff ? trimHistory(cloud, cutoff).ledger : cloud;
       return {
         ...current,
         cacheBranch: branch,
         ledger: projectPending(copy, current),
         syncCursor: result.cursor,
-        fullSyncAt: now,
+        fullSyncAt: verified ? current.fullSyncAt : now,
+        lastVerifiedAt: now,
         lastSynced: now,
       };
     }
@@ -549,6 +591,7 @@ export async function downloadBranch(scope: string, shopId: string, branch: stri
         ledger: normalizeLedger(data.ledger),
         syncCursor: data.cursor,
         fullSyncAt: now,
+        lastVerifiedAt: now,
         lastSynced: now,
       };
     });

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FULL_SYNC_EVERY,
+  verificationDue,
   mergeChanges,
   needsFullSync,
   sameCheckpoint,
@@ -32,7 +33,7 @@ test('changed records replace theirs in place; new ones are added', () => {
   assert.equal(ledger.jobs[1].amount, 2, 'the old copy is not changed');
 });
 
-test('a full download is needed at first, with unsent work, after a repair, after Sync all and once a day', () => {
+test('a full download is needed at first, with unsent work, after a repair, after Sync all, with daily verification otherwise', () => {
   const now = Date.parse('2026-10-21T22:00:00Z');
   const ready = { syncCursor: '123', fullSyncAt: new Date(now - 60000).toISOString(), pending: [] };
   assert.equal(needsFullSync(ready, now), false);
@@ -45,10 +46,11 @@ test('a full download is needed at first, with unsent work, after a repair, afte
     needsFullSync({ ...ready, fullSyncAt: new Date(now - 23 * 3600000).toISOString() }, now),
     false,
   );
-  assert.equal(
-    needsFullSync({ ...ready, fullSyncAt: new Date(now - FULL_SYNC_EVERY - 1).toISOString() }, now),
-    true,
-  );
+  const due = { ...ready, fullSyncAt: new Date(now - FULL_SYNC_EVERY - 1).toISOString() };
+  assert.equal(needsFullSync(due, now), false);
+  assert.equal(verificationDue(due, now), true);
+  assert.equal(verificationDue({ ...due, lastVerifiedAt: new Date(now).toISOString() }, now), false);
+  assert.equal(verificationDue({ ...due, pending: [{ id: 'p' }] }, now), false);
 });
 
 test('retries correct an old record once, retain unrelated history and append new IDs in order', () => {

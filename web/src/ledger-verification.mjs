@@ -1,0 +1,72 @@
+// Keep the server's order. End blocks at stable record IDs so a single insertion
+// doesn't move every following boundary. Cap block size even for unusual IDs.
+function boundary(id) {
+  let value = 0;
+  for (const char of String(id)) value = Math.imul(31, value) + char.charCodeAt(0);
+  return (value & 127) === 0;
+}
+async function digest(value) {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
+}
+export async function indexLedger(ledger) {
+  const blocks = new Map();
+  const order = [];
+  const metadata = [];
+  for (const [name, rows] of Object.entries(ledger)) {
+    if (!Array.isArray(rows)) {
+      metadata.push([name, rows]);
+      continue;
+    }
+    const keys = [];
+    let start = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (i + 1 === rows.length || i - start >= 255 || boundary(rows[i]?.id)) {
+        const block = rows.slice(start, i + 1);
+        const key = await digest([name, block]);
+        keys.push(key);
+        blocks.set(key, block);
+        start = i + 1;
+      }
+    }
+    order.push([name, keys]);
+  }
+  return { order, metadata, blocks };
+}
+
+// The phone sends only digests. Never use the client's list to select records
+// from the database. Only the caller's authorized branch copy can be returned.
+export async function differences(ledger, known, cursor) {
+  const { order, metadata, blocks } = await indexLedger(ledger);
+  const seen = new Set(known);
+  const changed = Array.from(blocks).filter(([key]) => !seen.has(key));
+  return { order, metadata, changed, cursor, checksum: await digest([order, metadata, cursor]) };
+}
+
+export async function recoverLedger(local, reply, previous) {
+  const { order, metadata, changed, cursor, checksum } = reply;
+  if (
+    !Array.isArray(order) ||
+    !Array.isArray(metadata) ||
+    !Array.isArray(changed) ||
+    typeof cursor !== 'string' ||
+    !/^\d{1,20}$/.test(cursor) ||
+    BigInt(cursor) < BigInt(previous) ||
+    (await digest([order, metadata, cursor])) !== checksum
+  )
+    throw Error('Invalid verification summary.');
+  const incoming = new Map(changed);
+  const entries = [...metadata];
+  for (const [name, keys] of order) {
+    const rows = [];
+    for (const key of keys) {
+      const block = local.blocks.get(key) ?? incoming.get(key);
+      if (!Array.isArray(block) || (!local.blocks.has(key) && (await digest([name, block])) !== key))
+        throw Error('Incomplete repair. Retry verification.');
+      rows.push(...block);
+    }
+    entries.push([name, rows]);
+  }
+  return { ledger: Object.fromEntries(entries), cursor, full: true };
+}
