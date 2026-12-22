@@ -1,3 +1,4 @@
+import { readLedger } from '../../../src/ledger-download.mjs';
 // History kept on a device (stage 2): the first download for a device that keeps recent history
 // only. Reads the business copy as the signed-in staff member (same rules as the app), then leaves
 // out old closed records with the app's own trimHistory, so the figures cannot drift.
@@ -37,9 +38,8 @@ Deno.serve(async (request: Request) => {
     global: { headers: { Authorization: authorization, ...(branch ? { 'x-psl-branch': branch } : {}) } },
     auth: { persistSession: false },
   });
-  const { data, error } = await client.rpc('get_ledger_changes', { p_shop: body.shopId, p_since: null });
-  if (error) return reply(400, { error: error.message });
   try {
+    const data = await readLedger(client, body.shopId, branch);
     const { ledger, dropped, carried } = trimHistory(normalizeLedger(data.ledger), body.cutoff);
     return reply(200, { ...data, full: true, ledger, window: { cutoff: body.cutoff, dropped, carried } });
   } catch (cause) {

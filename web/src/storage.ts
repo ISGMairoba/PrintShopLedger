@@ -1,3 +1,4 @@
+import { downloadCache } from './download-cache.mjs';
 import { checkStockBelowZero } from './stock-rule.mjs';
 import { checkWritesAllowed } from './subscription-rule.mjs';
 import { assertIndependent } from './sync-dependencies.mjs';
@@ -94,6 +95,21 @@ async function run<T>(
   });
 }
 
+// Use a separate key prefix so loadState never treats staged pages as ledger pieces.
+export function stagedDownload(scope: string, shopId: string, branch: string) {
+  const prefix = 'download-v1:' + JSON.stringify([scope, shopId]) + ':';
+  return downloadCache(
+    {
+      get: (key: string) => run('readonly', (store) => store.get(prefix + key)),
+      put: (key: string, value: unknown) => run('readwrite', (store) => store.put(prefix + key, value)),
+      clear: () =>
+        run('readwrite', async (store) => {
+          for (const key of await store.keys(prefix)) await store.delete(key);
+        }),
+    },
+    branch,
+  );
+}
 export async function readState(scope: string): Promise<LocalState> {
   const loaded = await run('readonly', (store) =>
     loadState(store, scope, {
