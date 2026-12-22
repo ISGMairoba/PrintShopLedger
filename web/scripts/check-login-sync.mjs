@@ -323,7 +323,10 @@ try {
     await page.getByLabel('Username', { exact: true }).fill('wrong');
     await page.getByLabel('Password', { exact: true }).fill('wrong-password');
     await page.getByRole('button', { name: 'Sign in user', exact: true }).click();
-    await page.getByText(/Username or password incorrect/).first().waitFor();
+    await page
+      .getByText(/Username or password incorrect/)
+      .first()
+      .waitFor();
     await page.getByLabel('Username', { exact: true }).fill('expired');
     await page.getByLabel('Password', { exact: true }).fill('correct-password');
     await page.getByRole('button', { name: 'Sign in user', exact: true }).click();
