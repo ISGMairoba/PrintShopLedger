@@ -155,6 +155,7 @@ export function useWorkspaces({
   demo,
   online,
   staffEpoch,
+  onBusinessExpired,
   offlineKey,
   setOfflineKey,
 }: {
@@ -163,6 +164,7 @@ export function useWorkspaces({
   demo: boolean;
   online: boolean;
   staffEpoch: number;
+  onBusinessExpired: () => Promise<void>;
   offlineKey: string;
   setOfflineKey: (key: string) => void;
 }) {
@@ -223,6 +225,11 @@ export function useWorkspaces({
             try {
               localStorage.removeItem(cacheKey);
             } catch {}
+            if (businessResult.status === 401) {
+              clearTimeout(deadline);
+              await onBusinessExpired();
+              return;
+            }
             setDenied(workspaceIdentity);
             current.current = '';
             setOfflineKey('');

@@ -335,7 +335,7 @@ async function checkSlowWorkspace(browser) {
           access_token: 'sample',
           refresh_token: 'sample',
           expires_at: Math.floor(Date.now() / 1000) + 3600,
-          user: { id },
+          user: { id, user_metadata: {} },
         }),
       );
     }

@@ -114,6 +114,7 @@ export function StartupScreen({
   return (
     <AuthShell>
       <h1>{error ? 'Could not restore your sign-in' : 'Opening PrintShopLedger…'}</h1>
+      <OfflineButton onOffline={onOffline} />
       {error && (
         <>
           <p role="alert">{error}</p>
@@ -317,6 +318,7 @@ export function WorkspaceLoading({
   return (
     <AuthShell>
       <h1>{failed ? 'Could not load your business' : 'Loading business workspace…'}</h1>
+      <OfflineButton onOffline={onOffline} />
       {failed && (
         <>
           <p>

@@ -329,6 +329,7 @@ export default function App() {
     session,
     demo,
     online: connected,
+    onBusinessExpired: requireBusinessLogin,
     offlineKey,
     setOfflineKey,
     staffEpoch,
@@ -2073,6 +2074,22 @@ export default function App() {
       })();
     }
   }, [demo, businessSession?.user.id, online, workspaceLookup.status, workspaceLookup.key, shops.length]);
+  // A rejected business session cannot be repaired with a staff password.
+  async function requireBusinessLogin() {
+    setBusy(true);
+    setSwitchUser(false);
+    setRegistering(false);
+    setOfflineKey('');
+    setSession(null);
+    setBusinessSession(null);
+    setShop(null);
+    setMessage('Your business sign-in has expired. Sign in with your business email to continue.', 'error');
+    await Promise.allSettled([
+      businessAuth!.auth.signOut({ scope: 'local' }),
+      supabase!.auth.signOut({ scope: 'local' }),
+    ]);
+    setBusy(false);
+  }
   async function staffLogin(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!shop || !businessAuth || busy) return;
@@ -2092,8 +2109,17 @@ export default function App() {
         const response = (error as { context?: Response }).context;
         if (response)
           try {
-            message = (await response.json()).error || message;
+            const failure = await response.json();
+            message = failure.error || failure.message || message;
           } catch {}
+        // A wrong staff password is also a 401. Only reset a rejected business identity.
+        if (
+          /sign in to (the|this) business (again|first)/i.test(message) ||
+          (response?.status === 401 && /invalid jwt|jwt expired|token has expired/i.test(message))
+        ) {
+          await requireBusinessLogin();
+          return;
+        }
         throw new Error(message);
       }
       freshPassword.current = true;

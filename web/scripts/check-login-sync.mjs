@@ -181,6 +181,12 @@ try {
         noBusiness = false;
         failBusiness = true;
         result = shop;
+      } else if (path.endsWith('/staff-login') && route.request().postDataJSON().username === 'expired') {
+        status = 401;
+        result = { error: 'Sign in to the business again.' };
+      } else if (path.endsWith('/staff-login') && route.request().postDataJSON().username === 'wrong') {
+        status = 401;
+        result = { error: 'Username or password incorrect, or access is unavailable.' };
       } else if (path.endsWith('/staff-login'))
         result = {
           access_token: route.request().postDataJSON().username === 'supervisor' ? supervisorToken : token,
@@ -312,6 +318,17 @@ try {
     await page.getByRole('button', { name: 'Retry workspace lookup', exact: true }).click();
     await page.locator('main header h1').waitFor();
     assert.equal(creations, 1);
+    if (mobile) await openMenu();
+    await page.getByRole('button', { name: 'Logout', exact: true }).click();
+    await page.getByLabel('Username', { exact: true }).fill('wrong');
+    await page.getByLabel('Password', { exact: true }).fill('wrong-password');
+    await page.getByRole('button', { name: 'Sign in user', exact: true }).click();
+    await page.getByText(/Username or password incorrect/).first().waitFor();
+    await page.getByLabel('Username', { exact: true }).fill('expired');
+    await page.getByLabel('Password', { exact: true }).fill('correct-password');
+    await page.getByRole('button', { name: 'Sign in user', exact: true }).click();
+    await page.getByLabel('Business email', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Staff sign in' }).count(), 0);
     assert.deepEqual(errors, []);
     await context.close();
   }
