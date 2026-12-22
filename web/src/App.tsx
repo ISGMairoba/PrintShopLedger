@@ -20,6 +20,8 @@ import {
   seesAllBranches,
   sellsChosen,
   settingsForBranch,
+  templateOwner,
+  saveTemplateList,
 } from './branches.mjs';
 import { usePageLimit } from './usePageLimit';
 import { setRequestBranch, storeBranch, storedBranch } from './device-branch';
@@ -523,6 +525,11 @@ export default function App() {
       shop.role !== 'cashier' &&
       shop.accessLevel >= 2 &&
       canAccessPage('Services', shop.accessLevel, pageAccess));
+  const locationId = activeBranch?.id ?? MAIN;
+  const owner = templateOwner(businessBranding.settings, locationId);
+  const inheritedTemplates = !!owner && owner !== locationId;
+  const saveTemplates = (templates: PricingTemplate[], version: number) =>
+    branding.save(saveTemplateList(businessBranding.settings, locationId, templates), version);
   const canManageTemplates =
     demo || allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes('Pricing templates');
   const canAuditTemplateCosts =
@@ -3618,7 +3625,7 @@ export default function App() {
                               <TemplateCalculator
                                 key={scope}
                                 ledger={ledger}
-                                templates={businessBranding.settings.pricing.templates}
+                                templates={branding.settings.pricing.templates}
                                 onCheckout={(start) => {
                                   setQuickSale(false);
                                   setPaymentCustomer('');
@@ -3633,15 +3640,22 @@ export default function App() {
                             </section>
                           ) : page === 'Pricing Templates' ? (
                             <PricingTemplatesPage
-                              key={scope}
-                              settings={businessBranding.settings}
+                              key={scope + ':' + locationId + ':' + (owner ?? 'shared')}
+                              inherited={inheritedTemplates}
+                              catalogueLabel={
+                                multiBranch
+                                  ? (businessBranding.settings.branches.find((b) => b.id === owner)?.name ??
+                                    'Shared business catalogue')
+                                  : ''
+                              }
+                              settings={branding.settings}
                               version={branding.version}
                               ledger={ledger}
                               ready={branding.ready && ready}
                               online={online}
                               demo={demo}
                               actor={salesActor}
-                              onSave={branding.save}
+                              onSave={(next, version) => saveTemplates(next.pricing.templates, version)}
                               onReload={branding.reload}
                               onSaveService={saveCatalogue}
                               onSaveCosts={saveCatalogueMany}
@@ -4734,25 +4748,18 @@ export default function App() {
   );
   // Custom (build a price), plans/custom-service.md: who may build one, and keeping one as a saved
   // template (people who may change templates).
-  const pricingNow = businessBranding.settings.pricing;
+  const pricingNow: typeof businessBranding.settings.pricing = branding.settings.pricing;
   const customPrice: CustomPriceAccess = {
     canBuild: !!pricingNow?.enabled && (demo ? 5 : (shop?.accessLevel ?? 0)) >= customRankOf(pricingNow),
     saveAsTemplate:
-      pricingNow?.enabled &&
-      (demo || allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes('Pricing templates'))
+      pricingNow?.enabled && canManageTemplates && !inheritedTemplates
         ? async (template) => {
             const kept = savedFromCustom(template, pricingNow.templates) as PricingTemplate;
             if (pricingNow.templates.filter((t) => !t.archived).length >= (pricingNow.maxTemplates ?? 100))
               throw Error(
                 'Your template limit is reached. Archive one or raise the limit in Business Settings.',
               );
-            await branding.save(
-              {
-                ...businessBranding.settings,
-                pricing: { ...pricingNow, templates: [...pricingNow.templates, kept] },
-              },
-              branding.version,
-            );
+            await saveTemplates([...pricingNow.templates, kept], branding.version);
             return `Saved as the template "${kept.name}".`;
           }
         : undefined,

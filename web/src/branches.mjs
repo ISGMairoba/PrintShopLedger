@@ -623,3 +623,23 @@ export function branchMember(member, branch) {
     role: level === 1 ? 'cashier' : 'admin',
   };
 }
+
+/** The nearest explicit template list owns the catalogue. Policy-only overrides still inherit. */
+export function templateOwner(settings, id) {
+  const chain = settingsChain(branchesOf(settings), id);
+  return chain.reverse().find((k) => Array.isArray(settings.branchSettings?.[k]?.pricing?.pricing?.templates));
+}
+
+export function localTemplates(settings, id, templates) {
+  const previous = settings.branchSettings?.[id]?.pricing?.pricing ?? {};
+  const pricing = { ...previous, templates: structuredClone(templates) };
+  return { ...settings, branchSettings: setBranchSettings(settings, id, 'pricing', { pricing }) };
+}
+
+/** Only the template list is editable here. Never copy trading details or pricing permissions upstream. */
+export function saveTemplateList(settings, id, templates) {
+  const owner = templateOwner(settings, id);
+  if (!owner) return { ...settings, pricing: { ...settings.pricing, templates } };
+  if (owner !== id) throw Error('Edit templates at the source branch or make an independent copy first.');
+  return localTemplates(settings, id, templates);
+}

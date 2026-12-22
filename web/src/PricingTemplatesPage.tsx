@@ -44,6 +44,8 @@ export default function PricingTemplatesPage({
   onSaveCosts,
   canManage,
   canEditCosts,
+  inherited,
+  catalogueLabel,
 }: {
   settings: Branding;
   version: number;
@@ -60,6 +62,8 @@ export default function PricingTemplatesPage({
   canManage: boolean;
   /** May add private costs (catalogue editing). */
   canEditCosts: boolean;
+  inherited?: boolean;
+  catalogueLabel?: string;
 }) {
   const { w } = useWords();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -96,7 +100,7 @@ export default function PricingTemplatesPage({
   ];
   const [selectedTab, setTab] = useState(canManage ? 'templates' : 'costs');
   const tab = tabs.some(([key]) => key === selectedTab) ? selectedTab : (tabs[0]?.[0] ?? '');
-  const canSave = ready && (demo || online) && !busy;
+  const canSave = ready && (demo || online) && !busy && !(inherited && tab === 'templates');
   const pricing = settings.pricing;
   useEffect(() => {
     if (!online && !demo && canManage && tab === 'templates')
@@ -299,6 +303,12 @@ export default function PricingTemplatesPage({
       </div>
       {tab === 'templates' && canManage && (
         <>
+          {catalogueLabel && (
+            <p className="muted">
+              {catalogueLabel}
+              {inherited && ' · Edit at the source branch or make a copy in Business Settings.'}
+            </p>
+          )}
           <section className="stats catalogue-stats">
             <article>
               <span>Active templates</span>
