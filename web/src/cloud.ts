@@ -1,6 +1,7 @@
 import { sameEvent } from './sale-adjustments.mjs';
 import { acknowledgeReviews, blockedWork, projectPending } from './sync-dependencies.mjs';
 import { mergeChanges, needsFullSync, sameCheckpoint, validateDownload } from './sync-delta.mjs';
+import { trimHistory } from './history-window.mjs';
 import { keepChoice, keepCutoff, needsFreshWindow } from './history-keep.mjs';
 import { requireConflictReviewer } from './conflict-review';
 import { resolveExpenseState } from './expense-conflicts.mjs';
@@ -286,15 +287,20 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       throw Error('The saved workspace changed during download. Retry sync.');
     if (current.pending.length && current.cacheBranch && current.cacheBranch !== branch)
       throw Error('Branch changed during sync. Refresh before continuing.');
-    if (result.full)
+    if (result.full) {
+      // A removal or permission change may turn an incremental request into a
+      // replacement. Apply the same retention rule as ledger-window before saving it.
+      const cloud = normalizeLedger(result.ledger as Ledger);
+      const copy = !full && cutoff ? trimHistory(cloud, cutoff).ledger : cloud;
       return {
         ...current,
         cacheBranch: branch,
-        ledger: projectPending(normalizeLedger(result.ledger as Ledger), current),
+        ledger: projectPending(copy, current),
         syncCursor: result.cursor,
         fullSyncAt: now,
         lastSynced: now,
       };
+    }
     // Work started on this device while the changes were downloading: keep the cursor, so the
     // next sync (which sends that work) downloads these changes again with everything else.
     if (current.pending.length || Object.keys(current.syncConflicts ?? {}).length) return current;
