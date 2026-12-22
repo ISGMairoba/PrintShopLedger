@@ -46,6 +46,7 @@ import { KEEP_CHOICES } from './history-keep.mjs';
 import { useBusinessOptions } from './BusinessOptionsContext';
 import {
   pricingOverride,
+  localTemplates,
   branchSettingGroup,
   ownsGroup,
   setBranchSettings,
@@ -132,6 +133,7 @@ export default function BusinessSettingsPage({
   const scopeName = branchList?.find((b) => b.id === scope)?.name ?? '';
   const parentId = settings.branches.find((b) => b.id === scope)?.inheritFrom;
   const parentName = settings.branches.find((b) => b.id === parentId)?.name ?? 'Organisation defaults';
+  const hasLocalTemplates = Array.isArray(settings.branchSettings[scope]?.pricing?.pricing?.templates);
   const source = scope ? (withBranchSettings(settings, scope) as Branding) : settings;
   const [draft, setDraft] = useState(settings),
     [base, setBase] = useState(version),
@@ -332,9 +334,31 @@ export default function BusinessSettingsPage({
         <Icon name="save" /> Save {w(label).toLowerCase()}
       </button>
     );
+  async function copyTemplates() {
+    if (!scope || dirty || hasLocalTemplates || busy || version !== base) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const next = localTemplates(settings, scope, source.pricing.templates);
+      const saved = (await onSave(validateBranding(next), base)) as { settings: Branding; version: number };
+      setBase(saved.version);
+      setDraft(withBranchSettings(saved.settings, scope) as Branding);
+      setMessage(`${scopeName} now has its own templates. Edit them in Pricing Templates at this branch.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
   // Going back to the whole business's settings for a group.
   async function followBusiness(group: string) {
     if (busy || !scope || version !== base) return;
+    if (
+      group === 'pricing' &&
+      hasLocalTemplates &&
+      !confirm(`Discard the local templates and pricing controls for ${scopeName} and follow ${parentName}?`)
+    )
+      return;
     setBusy(true);
     setMessage('');
     try {
@@ -1002,11 +1026,29 @@ export default function BusinessSettingsPage({
               <fieldset hidden={tab !== 'Pricing templates'} disabled={busy || !ready}>
                 <legend>Pricing templates</legend>
                 {scope && (
-                  <p className="muted">
-                    {settings.branchSettings[scope]?.pricing?.pricing?.templates
-                      ? 'This branch has an earlier copy of the template catalogue. Reset this group to follow its source again. This also resets local pricing controls.'
-                      : 'The template catalogue and template limit follow the source. Change local pricing permissions below.'}
-                  </p>
+                  <div className="form-stack">
+                    {hasLocalTemplates ? (
+                      <p className="muted">
+                        {scopeName} keeps its own templates. Linked branches can inherit them. Services and
+                        material costs remain shared.
+                      </p>
+                    ) : (
+                      <>
+                        <p className="muted">
+                          Templates follow {parentName}. An independent copy starts with the current templates
+                          and stops receiving changes. Pricing permissions and the template limit stay as set.
+                        </p>
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={dirty || (!demo && !online) || base !== version}
+                          onClick={() => void copyTemplates()}
+                        >
+                          Make an independent copy
+                        </button>
+                      </>
+                    )}
+                  </div>
                 )}
                 <label className="check-label">
                   <input

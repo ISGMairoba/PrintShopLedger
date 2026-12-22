@@ -70,3 +70,30 @@ test('changing business type preserves partner eligibility and price list polici
     features,
   );
 });
+
+test('a template copy belongs to its branch and linked branches follow it until detached', async () => {
+  const { localTemplates, saveTemplateList, templateOwner } = await import('../src/branches.mjs');
+  const { settings } = fixture();
+  const base = validateBranding({
+    ...settings,
+    branches,
+    branchSettings: { 'b-wrapup': { pricing: { pricing: { customRank: 3 } } } },
+  });
+  const source = base.pricing.templates;
+  assert.ok(source.length);
+  assert.equal(templateOwner(base, 'b-outlet'), undefined);
+  const copy = validateBranding(localTemplates(base, 'b-wrapup', source));
+  assert.equal(templateOwner(copy, 'b-second'), 'b-wrapup');
+  assert.throws(() => saveTemplateList(copy, 'b-outlet', []), /source branch/);
+  const local = validateBranding(saveTemplateList(copy, 'b-wrapup', []));
+  assert.equal(settingsForBranch(local, 'b-wrapup').pricing.customRank, 3);
+  assert.deepEqual(settingsForBranch(local, 'b-second').pricing.templates, []);
+  assert.deepEqual(settingsForBranch(local, 'main').pricing.templates, source);
+  const detached = validateBranding(localTemplates(local, 'b-outlet', []));
+  const refreshed = validateBranding(saveTemplateList(detached, 'b-wrapup', source));
+  assert.deepEqual(settingsForBranch(refreshed, 'b-second').pricing.templates, []);
+  const shared = validateBranding(saveTemplateList(refreshed, 'main', []));
+  assert.deepEqual(settingsForBranch(shared, 'b-wrapup').pricing.templates, source);
+  assert.deepEqual(shared.pricing.templates, []);
+  assert.deepEqual(base.pricing.templates, source);
+});
