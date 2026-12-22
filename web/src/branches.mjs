@@ -627,7 +627,9 @@ export function branchMember(member, branch) {
 /** The nearest explicit template list owns the catalogue. Policy-only overrides still inherit. */
 export function templateOwner(settings, id) {
   const chain = settingsChain(branchesOf(settings), id);
-  return chain.reverse().find((k) => Array.isArray(settings.branchSettings?.[k]?.pricing?.pricing?.templates));
+  return chain
+    .reverse()
+    .find((k) => Array.isArray(settings.branchSettings?.[k]?.pricing?.pricing?.templates));
 }
 
 export function localTemplates(settings, id, templates) {
