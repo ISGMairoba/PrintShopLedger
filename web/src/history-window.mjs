@@ -99,6 +99,9 @@ export function trimHistory(ledger, cutoff) {
         // A payment that stays keeps its jobs (their balance) and its checkout.
         for (const a of p.allocations) keep(jobs, a.jobId);
         keep(checkouts, p.checkoutId);
+        // Some legacy payments use their own id as the checkout id. Follow
+        // both links here instead of scanning all payments per checkout.
+        keep(checkouts, p.id);
         continue;
       }
       if (p.allocations.some((a) => !jobs.has(a.jobId)) || (p.checkoutId && !checkouts.has(p.checkoutId)))
@@ -118,8 +121,6 @@ export function trimHistory(ledger, cutoff) {
     for (const c of ledger.checkouts ?? []) {
       if (checkouts.has(c.id)) {
         if ((c.jobs ?? []).some((j) => !jobs.has(j.id))) keep(checkouts, c.id);
-        if (ledger.payments.some((p) => (p.checkoutId === c.id || p.id === c.id) && !payments.has(p.id)))
-          keep(checkouts, c.id);
       } else for (const j of c.jobs ?? []) keep(jobs, j.id);
     }
     for (const a of ledger.saleAdjustments ?? []) {
