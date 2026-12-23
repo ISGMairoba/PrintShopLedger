@@ -1,5 +1,5 @@
 import { indexLedger, recoverLedger } from './ledger-verification.mjs';
-import { assembleLedger } from './ledger-download.mjs';
+import { readLedger } from './ledger-download.mjs';
 import { sameEvent } from './sale-adjustments.mjs';
 import { acknowledgeReviews, blockedWork, projectPending } from './sync-dependencies.mjs';
 import {
@@ -17,7 +17,7 @@ import { checkoutReviewBase, replacePendingCheckout, adoptJobStatus } from './ch
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 import { branchFetch, requestBranch, storedBranch } from './device-branch';
 import { applyEvent } from './domain.mjs';
-import { mutateState, readState } from './storage';
+import { mutateState, readState, stagedDownload } from './storage';
 import { normalizeLedger } from './materials.mjs';
 import { resolveMaterialState } from './material-conflicts.mjs';
 import { resolveServiceState } from './service-conflicts.mjs';
@@ -307,7 +307,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
     (full
       ? cutoff
         ? await windowCopy(shopId, cutoff, db, branch, check)
-        : await downloadCopy(db, shopId, branch, check)
+        : await downloadCopy(db, shopId, branch, check, scope)
       : await db
           .rpc('get_ledger_changes', {
             p_shop: shopId,
@@ -520,17 +520,22 @@ export async function resolveRemoteConflict(
   if (error) throw Error(error.message);
 }
 
-async function downloadCopy(db: SupabaseClient, shopId: string, branch: string, check = async () => {}) {
-  const data = await assembleLedger(async (part: string | null, since: string | null) => {
-    await check();
-    const query = db
-      .rpc('get_ledger_changes', { p_shop: shopId, p_since: since, p_slim: true })
-      .setHeader('x-psl-branch', branch);
-    if (part) query.setHeader('x-psl-part', part);
-    const { data, error } = await query.abortSignal(AbortSignal.timeout(60000));
-    if (error) throw Error(error.message);
-    return data;
-  });
+async function downloadCopy(
+  db: SupabaseClient,
+  shopId: string,
+  branch: string,
+  check = async () => {},
+  scope?: string,
+  progress?: (count: number) => void,
+) {
+  const data = await readLedger(
+    db,
+    shopId,
+    branch,
+    check,
+    scope ? stagedDownload(scope, shopId, branch) : null,
+    progress,
+  );
   return { data, error: null };
 }
 /** The recent-history copy from the ledger-window server function (same shape as a full sync). */
@@ -565,7 +570,12 @@ async function windowCopy(
 export const requestFullSync = (scope: string) =>
   mutateState(scope, ({ fullSyncAt: _full, ...current }) => current);
 /** Commit a switch only after the destination returns a complete, usable copy. */
-export async function downloadBranch(scope: string, shopId: string, branch: string) {
+export async function downloadBranch(
+  scope: string,
+  shopId: string,
+  branch: string,
+  progress?: (count: number) => void,
+) {
   if (!navigator.onLine || !navigator.locks || !supabase) throw Error('Connect to switch branches.');
   const db = supabase;
   return navigator.locks.request(`printshopledger-sync:${scope}`, async () => {
@@ -577,7 +587,7 @@ export async function downloadBranch(scope: string, shopId: string, branch: stri
     const cutoff = keepCutoff(keepChoice(scope));
     const { data, error } = cutoff
       ? await windowCopy(shopId, cutoff, db, branch, check)
-      : await downloadCopy(db, shopId, branch, check);
+      : await downloadCopy(db, shopId, branch, check, scope, progress);
     if (error) throw Error(error.message);
     validateDownload(data, true);
     await check();

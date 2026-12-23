@@ -96,8 +96,11 @@ try {
           staffName: 'Test User',
         },
       ];
-    else if (path.endsWith('/business_settings')) result = [{ settings, version: 1 }];
-    else if (path.endsWith('/get_ledger_changes'))
+    else if (path.endsWith('/business_settings')) {
+      // A slow settings response must not start downloading Main before the choice.
+      await delay(350);
+      result = [{ settings, version: 1 }];
+    } else if (path.endsWith('/get_ledger_changes'))
       result = {
         cursor: '1',
         full: true,
@@ -167,6 +170,7 @@ try {
   // Two branches allowed (the closed one is not offered): choose one.
   await page.getByRole('heading', { name: 'Choose your branch', exact: true }).waitFor();
   assert.equal(await page.locator('.branch-choices button').count(), 2);
+  assert.ok(!sent.some(([name]) => name === 'get_ledger_changes'));
   await page.getByRole('button', { name: /Zoo Road/ }).click();
   await page.locator('.eyebrow').filter({ hasText: 'PrintShopLedger · Zoo Road' }).waitFor();
   // Requests after the choice say the branch.

@@ -703,16 +703,18 @@ export default function App() {
     }),
     [state.ledger, branding.settings, multiBranch, activeBranch],
   );
+  const [branchRecords, setBranchRecords] = useState(0);
   const [switchingBranch, setSwitchingBranch] = useState(false);
   const [branchError, setBranchError] = useState('');
   async function changeBranch(id: string) {
     const choice = branchChoices.find((b) => b.id === id);
     if (!choice || switchingBranch || !shop || !scope) return;
     const target = scope;
+    setBranchRecords(0);
     setSwitchingBranch(true);
     setBranchError('');
     try {
-      const next = await downloadBranch(target, shop.id, id);
+      const next = await downloadBranch(target, shop.id, id, setBranchRecords);
       if (activeScope.current !== target) return;
       storeBranch(target, id);
       setRequestBranch(id, sellsChosen(businessBranding.settings, id));
@@ -1487,7 +1489,7 @@ export default function App() {
     scope,
     enabled: !demo && !!scope && ready && !switchUser,
     online,
-    paused: busy || legacyConflict || switchingBranch || needBranchChoice,
+    paused: !branding.ready || busy || legacyConflict || switchingBranch || needBranchChoice,
     pendingKey: state.pending.map((item) => item.id).join(','),
     pollMs: (branding.settings.security.syncMinutes ?? 2) * 60000,
     run: async () => {

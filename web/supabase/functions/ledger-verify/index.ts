@@ -1,6 +1,6 @@
 // Reconcile only the authenticated staff member's branch. No service role.
 import { differences } from '../../../src/ledger-verification.mjs';
-import { assembleLedger } from '../../../src/ledger-download.mjs';
+import { readLedger } from '../../../src/ledger-download.mjs';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { normalizeLedger } from '../../../src/materials.mjs';
 import { trimHistory } from '../../../src/history-window.mjs';
@@ -45,13 +45,7 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false },
   });
   try {
-    const data = await assembleLedger(async (part: string | null, since: string | null) => {
-      const request = client.rpc('get_ledger_changes', { p_shop: body.shopId, p_since: since, p_slim: true });
-      if (part) request.setHeader('x-psl-part', part);
-      const { data, error } = await request;
-      if (error) throw Error(error.message);
-      return data;
-    });
+    const data = await readLedger(client, body.shopId, branch);
     const copy = normalizeLedger(data.ledger);
     const ledger = typeof body.cutoff === 'string' ? trimHistory(copy, body.cutoff).ledger : copy;
     return reply(200, await differences(ledger, body.known, data.cursor));
