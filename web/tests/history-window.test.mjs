@@ -237,3 +237,32 @@ test("Expenses: this month's sales count the days a short-history device left ou
   const from = left.map((j) => j.createdAt.slice(0, 10)).sort()[0];
   assert.deepEqual(expenseSummary(trimmed, from, '2026-10-31'), expenseSummary(ledger, from, '2026-10-31'));
 });
+
+test('a retained payment keeps both its explicit checkout and its legacy matching id', () => {
+  const day = '2026-01-01';
+  const ledger = {
+    ...emptyLedger(),
+    checkouts: [1, 2, 3].map((n) => ({
+      id: ids(n),
+      createdAt: day,
+      drawerClosingId: ids(4),
+      jobs: [],
+    })),
+    payments: [
+      {
+        id: ids(1),
+        checkoutId: ids(2),
+        createdAt: '2026-10-03',
+        paidOn: '2026-10-03',
+        amount: 100,
+        accountId: ids(30),
+        allocations: [],
+      },
+    ],
+  };
+  const copy = trimHistory(ledger, '2026-09-01').ledger;
+  assert.deepEqual(
+    copy.checkouts.map((row) => row.id),
+    [ids(1), ids(2)],
+  );
+});

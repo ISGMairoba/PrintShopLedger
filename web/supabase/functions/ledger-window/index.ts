@@ -1,3 +1,4 @@
+import { windowStream } from '../../../src/window-stream.mjs';
 import { readLedger } from '../../../src/ledger-download.mjs';
 // History kept on a device (stage 2): the first download for a device that keeps recent history
 // only. Reads the business copy as the signed-in staff member (same rules as the app), then leaves
@@ -19,7 +20,7 @@ Deno.serve(async (request: Request) => {
   if (request.method !== 'POST') return reply(405, { error: 'Use POST.' });
   const authorization = request.headers.get('Authorization') ?? '';
   if (!authorization.startsWith('Bearer ')) return reply(401, { error: 'Sign in first.' });
-  let body: { shopId?: unknown; cutoff?: unknown };
+  let body: { shopId?: unknown; cutoff?: unknown; stream?: unknown; known?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -33,6 +34,13 @@ Deno.serve(async (request: Request) => {
     Number.isNaN(Date.parse(body.cutoff))
   )
     return reply(400, { error: 'Invalid history window.' });
+  if (
+    body.stream === true &&
+    (!Array.isArray(body.known) ||
+      body.known.length > 30000 ||
+      body.known.some((key) => typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key)))
+  )
+    return reply(400, { error: 'Invalid summary.' });
   const branch = request.headers.get('x-psl-branch');
   const client = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: authorization, ...(branch ? { 'x-psl-branch': branch } : {}) } },
@@ -41,6 +49,7 @@ Deno.serve(async (request: Request) => {
   try {
     const data = await readLedger(client, body.shopId, branch);
     const { ledger, dropped, carried } = trimHistory(normalizeLedger(data.ledger), body.cutoff);
+    if (body.stream === true) return await windowStream(ledger, body.known, data.cursor, headers);
     return reply(200, { ...data, full: true, ledger, window: { cutoff: body.cutoff, dropped, carried } });
   } catch (cause) {
     return reply(500, {

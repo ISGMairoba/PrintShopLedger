@@ -1,3 +1,4 @@
+import { readWindow } from './window-stream.mjs';
 import { indexLedger, recoverLedger } from './ledger-verification.mjs';
 import { readLedger } from './ledger-download.mjs';
 import { sameEvent } from './sale-adjustments.mjs';
@@ -306,7 +307,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
     verified ??
     (full
       ? cutoff
-        ? await windowCopy(shopId, cutoff, db, branch, check)
+        ? await windowCopy(scope, shopId, cutoff, db, branch, check)
         : await downloadCopy(db, shopId, branch, check, scope)
       : await db
           .rpc('get_ledger_changes', {
@@ -540,16 +541,26 @@ async function downloadCopy(
 }
 /** The recent-history copy from the ledger-window server function (same shape as a full sync). */
 async function windowCopy(
+  scope: string,
   shopId: string,
   cutoff: string,
-  db: SupabaseClient = supabase!,
-  branch = requestBranch(),
-  check = async () => {},
+  db: SupabaseClient,
+  branch: string,
+  check: () => Promise<void>,
+  progress?: (count: number) => void,
 ) {
-  const { data, error } = await db.functions.invoke('ledger-window', {
-    headers: { 'x-psl-branch': branch },
-    body: { shopId, cutoff },
-  });
+  const cache = stagedDownload(scope, shopId, JSON.stringify([branch, cutoff]));
+  const { data, error } = await readWindow(
+    cache,
+    cutoff,
+    (known: string[]) =>
+      db.functions.invoke('ledger-window', {
+        headers: { 'x-psl-branch': branch },
+        body: { shopId, cutoff, stream: true, known },
+      }),
+    check,
+    progress,
+  );
   if (!error) return { data, error: null };
   let message = error.message;
   const response = (error as { context?: Response }).context;
@@ -584,15 +595,17 @@ export async function downloadBranch(
         throw Error('Your sign-in changed. Sign in again.');
     };
     await check();
-    const cutoff = keepCutoff(keepChoice(scope));
+    const history = keepChoice(scope);
+    const cutoff = keepCutoff(history);
     const { data, error } = cutoff
-      ? await windowCopy(shopId, cutoff, db, branch, check)
+      ? await windowCopy(scope, shopId, cutoff, db, branch, check, progress)
       : await downloadCopy(db, shopId, branch, check, scope, progress);
     if (error) throw Error(error.message);
     validateDownload(data, true);
     await check();
     const now = new Date().toISOString();
     return mutateState(scope, (current) => {
+      if (history !== keepChoice(scope)) throw Error('History setting changed. Retry the branch switch.');
       if (current.pending.length || Object.keys(current.syncConflicts ?? {}).length)
         throw Error('Finish syncing this branch before switching.');
       return {
