@@ -134,7 +134,8 @@ export default function BusinessSettingsPage({
   const parentId = settings.branches.find((b) => b.id === scope)?.inheritFrom;
   const parentName = settings.branches.find((b) => b.id === parentId)?.name ?? 'Organisation defaults';
   const hasLocalTemplates = Array.isArray(settings.branchSettings[scope]?.pricing?.pricing?.templates);
-  const source = scope ? (withBranchSettings(settings, scope) as Branding) : settings;
+  const settingsFor = (id: string) => (id ? (withBranchSettings(settings, id) as Branding) : settings);
+  const source = settingsFor(scope);
   const [draft, setDraft] = useState(settings),
     [base, setBase] = useState(version),
     [dirtyKeys, setDirtyKeys] = useState<(keyof Branding)[]>([]),
@@ -402,7 +403,13 @@ export default function BusinessSettingsPage({
             label="Settings for"
             value={scope}
             disabled={dirty || busy}
-            onChange={setScope}
+            onChange={(id) => {
+              if (dirty || busy || id === scope) return;
+              // Change the label and editable values in the same render.
+              setScope(id);
+              setDraft(settingsFor(id));
+              setBase(version);
+            }}
             pinned={[{ value: '', label: 'Organisation defaults' }]}
             options={branchList.map((b) => ({ value: b.id, label: `${b.name} (its own)` }))}
           />
