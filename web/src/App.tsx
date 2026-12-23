@@ -1489,7 +1489,7 @@ export default function App() {
     scope,
     enabled: !demo && !!scope && ready && !switchUser,
     online,
-    paused: busy || legacyConflict || switchingBranch || needBranchChoice,
+    paused: !branding.ready || busy || legacyConflict || switchingBranch || needBranchChoice,
     pendingKey: state.pending.map((item) => item.id).join(','),
     pollMs: (branding.settings.security.syncMinutes ?? 2) * 60000,
     run: async () => {
