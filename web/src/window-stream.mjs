@@ -1,22 +1,54 @@
-import { differences, recoverLedger } from './ledger-verification.mjs';
+import { saleJobExpander } from './materials.mjs';
+import { differenceEvents, recoverLedger } from './ledger-verification.mjs';
 import { validateDownload } from './sync-delta.mjs';
 
 // Only pass the already authorized, trimmed copy. Send the manifest last so
 // even a connection that drops during the summary can reuse completed blocks.
-export async function windowStream(ledger, known, cursor, headers) {
-  const { changed, ...summary } = await differences(ledger, known, cursor);
+export function windowStream(ledger, known, cursor, headers) {
+  return streamChanges(ledger, known, cursor, headers, true);
+}
+
+// Keep the JSON contract for existing verification clients. Only serialize
+// one block per pull, and release the iterator when the device disconnects.
+export function streamChanges(ledger, known, cursor, headers, events = false) {
+  let expandSales;
+  const iterator = differenceEvents(ledger, known, cursor, (name, block) => {
+    if (name !== 'checkouts' || !block.some((c) => c?.jobsTrimmed)) return block;
+    expandSales ??= saleJobExpander(ledger.jobs);
+    return expandSales(block);
+  });
   const encoder = new TextEncoder();
-  let position = 0;
+  let separator = '';
   const stream = new ReadableStream({
-    pull(controller) {
-      const last = position === changed.length;
-      const event = last ? { summary } : { block: changed[position++] };
-      controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'));
-      if (last) controller.close();
+    start(controller) {
+      if (!events) controller.enqueue(encoder.encode('{"changed":['));
+    },
+    async pull(controller) {
+      const { value, done } = await iterator.next();
+      if (done) throw Error('Missing ledger summary.');
+      let text;
+      if (events) text = 'data: ' + JSON.stringify(value) + '\n\n';
+      else if (value.summary) text = '],' + JSON.stringify(value.summary).slice(1);
+      else {
+        text = separator + JSON.stringify(value.block);
+        separator = ',';
+      }
+      controller.enqueue(encoder.encode(text));
+      if (value.summary) {
+        await iterator.return();
+        controller.close();
+      }
+    },
+    async cancel() {
+      await iterator.return();
     },
   });
   return new Response(stream, {
-    headers: { ...headers, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
+    headers: {
+      ...headers,
+      'Content-Type': events ? 'text/event-stream' : 'application/json',
+      'Cache-Control': 'no-store',
+    },
   });
 }
 

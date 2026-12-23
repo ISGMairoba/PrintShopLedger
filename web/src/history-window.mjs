@@ -30,19 +30,32 @@ const dayBefore = (day) => new Date(Date.parse(day + 'T12:00:00Z') - 86400000).t
  * @param {string} cutoff
  */
 export function trimHistory(ledger, cutoff) {
-  const paymentsOf = new Map();
-  for (const p of ledger.payments)
-    for (const a of p.allocations) paymentsOf.set(a.jobId, [...(paymentsOf.get(a.jobId) ?? []), p]);
+  // What the dropped payments, expense payments and refunds did to each money account, carried
+  // forward by account and month (money in and money out apart), so balances and this month's
+  // figures stay the same.
+  const flows = (l, unassigned) => {
+    const sums = new Map();
+    const opened = new Map((ledger.moneyAccounts ?? []).map((a) => [a.id, a.openingDate]));
+    for (const t of moneyTransactions(l)) {
+      if (!t.accountId && !t.personal) unassigned?.add(t.id);
+      if (!t.accountId || !opened.has(t.accountId) || t.paidOn < opened.get(t.accountId)) continue;
+      const key = `${t.accountId}|${t.paidOn.slice(0, 7)}`;
+      const sum = sums.get(key) ?? { received: 0, paid: 0 };
+      if (t.direction > 0) sum.received += t.amount;
+      else sum.paid += t.amount;
+      sums.set(key, sum);
+    }
+    return sums;
+  };
+  // Collect unassigned transactions and totals together before building the
+  // retention sets, so the full transaction list can be released first.
+  const unassigned = new Set();
+  const originalFlows = flows(ledger, unassigned);
   const closings = [...(ledger.drawerClosings ?? [])].sort(
     (a, b) => Date.parse(b.closedAt) - Date.parse(a.closedAt) || b.id.localeCompare(a.id),
   );
   const closedCheckouts = new Set(closings.flatMap((d) => d.checkoutIds ?? []));
   const closedRefunds = new Set(closings.flatMap((d) => d.refundIds ?? []));
-  const adjustmentsOf = new Map();
-  for (const a of ledger.saleAdjustments ?? [])
-    for (const jobId of new Set([a.jobId, ...(a.affectedJobIds ?? [])]))
-      adjustmentsOf.set(jobId, [...(adjustmentsOf.get(jobId) ?? []), a]);
-
   // Start from everything that could go, then keep whatever is still needed, until nothing changes.
   const jobs = new Set(
     ledger.jobs
@@ -56,11 +69,6 @@ export function trimHistory(ledger, cutoff) {
       .map((j) => j.id),
   );
   // Money not yet put in an account (Accounts → Unassigned) is still to do, so it stays.
-  const unassigned = new Set(
-    moneyTransactions(ledger)
-      .filter((t) => !t.accountId && !t.personal)
-      .map((t) => t.id),
-  );
   const payments = new Set(
     ledger.payments
       .filter(
@@ -88,7 +96,9 @@ export function trimHistory(ledger, cutoff) {
       )
       .map((a) => a.id),
   );
-  const checkoutOf = new Map((ledger.checkouts ?? []).map((c) => [c.id, c]));
+  const checkoutOf = new Set((ledger.checkouts ?? []).map((c) => c.id));
+  // Both directions of each payment and adjustment link are handled in
+  // their own passes. Iterate to closure instead of indexing them per job.
   for (let changed = true; changed; ) {
     changed = false;
     const keep = (set, id) => {
@@ -108,15 +118,8 @@ export function trimHistory(ledger, cutoff) {
         keep(payments, p.id);
     }
     for (const j of ledger.jobs) {
-      if (!jobs.has(j.id)) {
-        for (const p of paymentsOf.get(j.id) ?? []) keep(payments, p.id);
-        keep(checkouts, j.checkoutId);
-        for (const a of adjustmentsOf.get(j.id) ?? []) keep(adjustments, a.id);
-        continue;
-      }
-      if ((paymentsOf.get(j.id) ?? []).some((p) => !payments.has(p.id))) keep(jobs, j.id);
-      if (j.checkoutId && checkoutOf.has(j.checkoutId) && !checkouts.has(j.checkoutId)) keep(jobs, j.id);
-      if ((adjustmentsOf.get(j.id) ?? []).some((a) => !adjustments.has(a.id))) keep(jobs, j.id);
+      if (!jobs.has(j.id)) keep(checkouts, j.checkoutId);
+      else if (j.checkoutId && checkoutOf.has(j.checkoutId) && !checkouts.has(j.checkoutId)) keep(jobs, j.id);
     }
     for (const c of ledger.checkouts ?? []) {
       if (checkouts.has(c.id)) {
@@ -246,25 +249,9 @@ export function trimHistory(ledger, cutoff) {
       (r) => keptReminders.has(r.id) || !before(r.remindedAt, cutoff),
     ),
   };
-  // What the dropped payments, expense payments and refunds did to each money account, carried
-  // forward by account and month (money in and money out apart), so balances and this month's
-  // figures stay the same.
-  const flows = (l) => {
-    const sums = new Map();
-    const opened = new Map((ledger.moneyAccounts ?? []).map((a) => [a.id, a.openingDate]));
-    for (const t of moneyTransactions(l)) {
-      if (!t.accountId || !opened.has(t.accountId) || t.paidOn < opened.get(t.accountId)) continue;
-      const key = `${t.accountId}|${t.paidOn.slice(0, 7)}`;
-      const sum = sums.get(key) ?? { received: 0, paid: 0 };
-      if (t.direction > 0) sum.received += t.amount;
-      else sum.paid += t.amount;
-      sums.set(key, sum);
-    }
-    return sums;
-  };
   const kept = flows(next);
   const carriedAccounts = [];
-  for (const [key, all] of flows(ledger)) {
+  for (const [key, all] of originalFlows) {
     const left = kept.get(key) ?? { received: 0, paid: 0 };
     const received = all.received - left.received,
       paid = all.paid - left.paid;

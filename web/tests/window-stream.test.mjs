@@ -125,3 +125,47 @@ test('reject altered blocks, wrong cutoff, and a lost session, preserving legacy
     /session changed/,
   );
 });
+
+test('stream verification in blocks with the original sale jobs and no duplicate repairs', async () => {
+  const { streamChanges } = await import('../src/window-stream.mjs');
+  const { normalizeLedger, normalizeSlimLedger } = await import('../src/materials.mjs');
+  const { indexLedger, recoverLedger } = await import('../src/ledger-verification.mjs');
+  const jobs = Array.from({ length: 800 }, (_, i) => ({ id: String(i), note: 'current', price: i }));
+  const checkouts = jobs.map(({ id }) => ({
+    id,
+    jobsTrimmed: true,
+    jobs: [{ id, note: 'at sale', $gone: ['price'] }],
+  }));
+  const raw = { ...ledger, jobs, checkouts, customers: [{ id: '2', createdAt: cutoff }] };
+  const expected = normalizeLedger(raw);
+  const slim = normalizeSlimLedger(raw);
+  const response = streamChanges(slim, [], '10', {});
+  assert.equal(response.headers.get('content-type'), 'application/json');
+  const reply = await response.json();
+  const restored = await recoverLedger({ blocks: new Map() }, reply, '0');
+  assert.deepEqual(restored.ledger, expected);
+  assert.ok(reply.changed.length > 6);
+  const local = await indexLedger(expected);
+  const same = await streamChanges(slim, [...local.blocks.keys()], '11', {}).json();
+  assert.deepEqual(same.changed, []);
+  assert.deepEqual((await recoverLedger(local, same, '10')).ledger, expected);
+  assert.equal(slim.checkouts[0].jobsTrimmed, true);
+});
+
+test('cancel a partial repair before expanding later sales', async () => {
+  const { streamChanges } = await import('../src/window-stream.mjs');
+  let touched = false;
+  const later = {
+    id: 'late',
+    get jobsTrimmed() {
+      touched = true;
+      return true;
+    },
+  };
+  const response = streamChanges({ ...ledger, checkouts: [later] }, [], '5', {});
+  const reader = response.body.getReader();
+  await reader.read();
+  await reader.read();
+  await reader.cancel();
+  assert.equal(touched, false);
+});

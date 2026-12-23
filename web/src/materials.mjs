@@ -7,21 +7,35 @@ import { materialSnapshot } from './material-display.mjs';
  */
 export function rebuildSaleJobs(checkouts = [], jobs = []) {
   if (!checkouts.some((c) => c?.jobsTrimmed)) return checkouts;
-  const byId = new Map(jobs.map((j) => [j.id, j]));
-  return checkouts.map((c) => {
-    if (!c?.jobsTrimmed) return c;
-    const { jobsTrimmed: _trimmed, ...rest } = c;
-    return {
-      ...rest,
-      jobs: (c.jobs ?? []).map(({ $gone, ...j }) => {
-        const job = { ...(byId.get(j.id) ?? {}), ...j };
-        for (const key of $gone ?? []) delete job[key];
-        return job;
-      }),
-    };
-  });
+  return saleJobExpander(jobs)(checkouts);
+}
+
+// Reuse the job index across blocks without expanding every sale at once.
+export function saleJobExpander(jobs) {
+  const byId = new Map();
+  for (const job of jobs) byId.set(job.id, job);
+  return (checkouts) =>
+    checkouts.map((c) => {
+      if (!c?.jobsTrimmed) return c;
+      const { jobsTrimmed: _trimmed, ...rest } = c;
+      return {
+        ...rest,
+        jobs: (c.jobs ?? []).map(({ $gone, ...j }) => {
+          const job = { ...(byId.get(j.id) ?? {}), ...j };
+          for (const key of $gone ?? []) delete job[key];
+          return job;
+        }),
+      };
+    });
 }
 export function normalizeLedger(ledger) {
+  const copy = normalizeSlimLedger(ledger);
+  copy.checkouts = rebuildSaleJobs(copy.checkouts, copy.jobs ?? []);
+  return copy;
+}
+
+// History selection uses sale job IDs only. Keep the slim rows until output.
+export function normalizeSlimLedger(ledger) {
   return {
     ...ledger,
     payees: ledger.payees ?? [],
@@ -34,7 +48,7 @@ export function normalizeLedger(ledger) {
     expenses: ledger.expenses ?? [],
     expenseHistory: ledger.expenseHistory ?? [],
     drawerClosings: ledger.drawerClosings ?? [],
-    checkouts: rebuildSaleJobs(ledger.checkouts ?? [], ledger.jobs ?? []),
+    checkouts: ledger.checkouts ?? [],
     customers: (ledger.customers ?? []).map(normalizeCustomer),
     materials: ledger.materials ?? [],
     materialHistory: ledger.materialHistory ?? [],

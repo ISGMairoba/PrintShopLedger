@@ -1,8 +1,8 @@
 // Reconcile only the authenticated staff member's branch. No service role.
-import { differences } from '../../../src/ledger-verification.mjs';
+import { streamChanges } from '../../../src/window-stream.mjs';
 import { readLedger } from '../../../src/ledger-download.mjs';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
-import { normalizeLedger } from '../../../src/materials.mjs';
+import { normalizeSlimLedger } from '../../../src/materials.mjs';
 import { trimHistory } from '../../../src/history-window.mjs';
 
 const headers = {
@@ -46,9 +46,9 @@ Deno.serve(async (request: Request) => {
   });
   try {
     const data = await readLedger(client, body.shopId, branch);
-    const copy = normalizeLedger(data.ledger);
+    const copy = normalizeSlimLedger(data.ledger);
     const ledger = typeof body.cutoff === 'string' ? trimHistory(copy, body.cutoff).ledger : copy;
-    return reply(200, await differences(ledger, body.known, data.cursor));
+    return streamChanges(ledger, body.known, data.cursor, headers);
   } catch {
     return reply(503, { error: 'Could not verify this workspace. Try again later.' });
   }

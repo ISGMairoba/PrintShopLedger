@@ -10,8 +10,7 @@ async function digest(value) {
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(hash), (n) => n.toString(16).padStart(2, '0')).join('');
 }
-export async function indexLedger(ledger) {
-  const blocks = new Map();
+async function* scanLedger(ledger, expand) {
   const order = [];
   const metadata = [];
   for (const [name, rows] of Object.entries(ledger)) {
@@ -23,25 +22,49 @@ export async function indexLedger(ledger) {
     let start = 0;
     for (let i = 0; i < rows.length; i++) {
       if (i + 1 === rows.length || i - start >= 255 || boundary(rows[i]?.id)) {
-        const block = rows.slice(start, i + 1);
+        const block = expand(name, rows.slice(start, i + 1));
         const key = await digest([name, block]);
         keys.push(key);
-        blocks.set(key, block);
+        yield { key, block };
         start = i + 1;
       }
     }
     order.push([name, keys]);
   }
-  return { order, metadata, blocks };
+  yield { order, metadata };
+}
+
+const identity = (_, block) => block;
+export async function indexLedger(ledger) {
+  const blocks = new Map();
+  for await (const part of scanLedger(ledger, identity)) {
+    if (part.order) return { order: part.order, metadata: part.metadata, blocks };
+    blocks.set(part.key, part.block);
+  }
+  throw Error('Missing ledger summary.');
+}
+
+export async function* differenceEvents(ledger, known, cursor, expand = identity) {
+  const seen = new Set(known);
+  for await (const { key, block, order, metadata } of scanLedger(ledger, expand)) {
+    if (order) {
+      yield { summary: { order, metadata, cursor, checksum: await digest([order, metadata, cursor]) } };
+    } else if (!seen.has(key)) {
+      seen.add(key);
+      yield { block: [key, block] };
+    }
+  }
 }
 
 // The phone sends only digests. Never use the client's list to select records
 // from the database. Only the caller's authorized branch copy can be returned.
 export async function differences(ledger, known, cursor) {
-  const { order, metadata, blocks } = await indexLedger(ledger);
-  const seen = new Set(known);
-  const changed = Array.from(blocks).filter(([key]) => !seen.has(key));
-  return { order, metadata, changed, cursor, checksum: await digest([order, metadata, cursor]) };
+  const changed = [];
+  for await (const event of differenceEvents(ledger, known, cursor)) {
+    if (event.summary) return { ...event.summary, changed };
+    changed.push(event.block);
+  }
+  throw Error('Missing ledger summary.');
 }
 
 export async function recoverLedger(local, reply, previous) {

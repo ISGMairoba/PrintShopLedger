@@ -4,7 +4,7 @@ import { readLedger } from '../../../src/ledger-download.mjs';
 // only. Reads the business copy as the signed-in staff member (same rules as the app), then leaves
 // out old closed records with the app's own trimHistory, so the figures cannot drift.
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
-import { normalizeLedger } from '../../../src/materials.mjs';
+import { normalizeSlimLedger, rebuildSaleJobs } from '../../../src/materials.mjs';
 import { trimHistory } from '../../../src/history-window.mjs';
 
 const headers = {
@@ -48,8 +48,9 @@ Deno.serve(async (request: Request) => {
   });
   try {
     const data = await readLedger(client, body.shopId, branch);
-    const { ledger, dropped, carried } = trimHistory(normalizeLedger(data.ledger), body.cutoff);
+    const { ledger, dropped, carried } = trimHistory(normalizeSlimLedger(data.ledger), body.cutoff);
     if (body.stream === true) return await windowStream(ledger, body.known, data.cursor, headers);
+    ledger.checkouts = rebuildSaleJobs(ledger.checkouts, ledger.jobs);
     return reply(200, { ...data, full: true, ledger, window: { cutoff: body.cutoff, dropped, carried } });
   } catch (cause) {
     return reply(500, {
