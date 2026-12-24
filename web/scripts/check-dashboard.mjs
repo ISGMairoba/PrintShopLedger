@@ -283,7 +283,10 @@ try {
       const methods = page.getByRole('region', { name: 'Payment methods' });
       const slicePoint = async (name) => {
         const slice = methods.getByRole('button', { name: `Select ${name}:`, exact: false });
-        await slice.scrollIntoViewIfNeeded();
+        // The chart replaces its SVG slices on selection. Scroll the stable panel
+        // before resolving the current slice for the real pointer interaction.
+        await methods.evaluate((panel) => panel.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await slice.waitFor({ state: 'visible' });
         return slice.evaluate((element) => {
           const svg = element.closest('svg'),
             box = svg.getBoundingClientRect(),
