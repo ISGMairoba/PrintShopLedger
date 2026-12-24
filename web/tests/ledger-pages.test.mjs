@@ -35,10 +35,14 @@ test('restart validates access first, skips staged pages, catches up from the or
   );
   // Sections download side by side; the others still finish (and are staged) when one fails.
   assert.equal(first[0][0], 'core');
-  assert.deepEqual(
-    first.map((r) => r[0]).sort(),
-    ['checkouts', 'core', 'jobs', 'jobs', 'materialHistory', 'payments'],
-  );
+  assert.deepEqual(first.map((r) => r[0]).sort(), [
+    'checkouts',
+    'core',
+    'jobs',
+    'jobs',
+    'materialHistory',
+    'payments',
+  ]);
   const progress = [];
   const result = await assembleLedger(server('15', second), downloadCache(store, 'main'), (n) =>
     progress.push(n),
@@ -74,7 +78,10 @@ test('never consumes another branch, expired, damaged or unauthorized pages', as
       server('15', requests),
       downloadCache(store, scenario === 'branch' ? 'other' : 'main', scenario === 'expired' ? 86400000 : 1),
     );
-    assert.ok(requests.some((r) => r.join() === ['jobs', null, 'start'].join()), scenario);
+    assert.ok(
+      requests.some((r) => r.join() === ['jobs', null, 'start'].join()),
+      scenario,
+    );
   }
 });
 test('quota failure still allows a complete copy and looping pages fail closed', async () => {
@@ -136,8 +143,5 @@ test('the four sections download side by side, each page after the one before (i
     return { part, cursor: '5', page, next, ledger: { [part]: [{ id: part + page }] } };
   });
   assert.equal(most, 4);
-  assert.deepEqual(
-    result.ledger.jobs.map((j) => j.id),
-    ['jobsc', 'jobsb', 'jobsstart'],
-  );
+  assert.deepEqual(result.ledger.jobs.map((j) => j.id), ['jobsc', 'jobsb', 'jobsstart']);
 });
