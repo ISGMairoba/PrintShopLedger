@@ -51,7 +51,9 @@ begin
   end if;
   perform set_config('request.headers','{"x-psl-branch":"b-store01"}',true);
   begin
-    perform public.apply_checkout_event(shop,event);
+    -- A new sale (the same one sent again is already applied and accepted, issue #320).
+    perform public.apply_checkout_event(shop,jsonb_set(jsonb_set(event,'{id}',to_jsonb('5a7e0000-0000-4000-8000-000000000001'::text)),
+      '{data,id}',to_jsonb('5a7e0000-0000-4000-8000-000000000001'::text)));
     raise exception 'A stock-only store accepted checkout';
   exception when others then
     if sqlerrm <> 'Choose a sales branch. Stores only hold stock.' then raise; end if;
