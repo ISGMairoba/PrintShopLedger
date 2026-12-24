@@ -152,3 +152,77 @@ begin
   end loop;
   return n;
 end $$;
+
+-- Exactly once (issue #320): a device that lost the server's reply sends the same change again on its
+-- next sync. Every change a fixture applied is sent again here, by the same person, after everything
+-- else in the fixture: it must be accepted and change nothing. Tables named in test.replay_skip are
+-- device or audit records that may note the second attempt.
+create or replace function test.replay_rpc(k text) returns text language sql immutable as $$
+  select case
+    when k in ('sale.corrected', 'sale.details_corrected', 'sale.combined_corrected', 'sale.cancelled', 'sale.refunded',
+               'sale.service_changed', 'payment.corrected', 'material.wasted') then 'apply_supervised_event'
+    when k = 'job.due_changed' or k like 'payee.%' or k like 'account.%' or k like 'repeat.%' then 'apply_operations_event'
+    when k like 'team.%' then 'apply_team_event'
+    when k like 'count.%' then 'apply_stock_count_event'
+    when k like 'partner.%' then 'apply_partner_event'
+    when k like 'expense.%' then 'apply_expense_event'
+    when k like 'quotation.%' then 'apply_quotation_event'
+    when k = 'customer.reminded' then 'apply_reminder_event'
+    when k = 'checkout.completed' then 'apply_checkout_event'
+    when k = 'job.status_changed' then 'apply_job_status_event'
+    when k = 'job.material_used' then 'apply_job_material_event'
+    when k = 'job.extra_materials_set' then 'apply_job_extra_materials_event'
+    when k = 'job.materials_checked' then 'apply_job_check_event'
+    when k in ('job.materials_corrected', 'job.material_correction_decided') then 'apply_job_material_correction_event'
+    when k in ('job.held', 'job.resumed') then 'apply_job_hold_event'
+    when k in ('job.done_recorded', 'job.handed_over', 'job.handover_removed') then 'apply_job_handover_event'
+    when k = 'service.display_set' then 'apply_service_display_event'
+    when k = 'customer.called_as_set' then 'apply_customer_called_as_event'
+    when k like 'customer.%' then 'apply_customer_event'
+    when k like 'material.%' then 'apply_material_event'
+    when k like 'service.%' then 'apply_service_event'
+    else 'apply_ledger_event' end $$;
+
+create or replace function test.replay_print(p_shop uuid) returns text language plpgsql as $$
+declare t record; part text; out text := '';
+begin
+  for t in select c.table_name from information_schema.columns c join information_schema.tables tb
+             on tb.table_schema = c.table_schema and tb.table_name = c.table_name and tb.table_type = 'BASE TABLE'
+           where c.table_schema = 'public' and c.column_name = 'shop_id'
+             and c.table_name not in ('ledger_events', 'device_sessions', 'device_sync_reports', 'sync_conflicts', 'audit_log')
+           order by c.table_name loop
+    execute format('select %L || '':'' || coalesce(md5(string_agg(x::text, %L order by x::text)), %L) from public.%I x where x.shop_id = $1',
+      t.table_name, E'\n', '-', t.table_name) into part using p_shop;
+    out := out || part || E'\n';
+  end loop;
+  return out;
+end $$;
+
+create or replace function test.replay_same() returns int language plpgsql as $$
+declare e record; before text; after text; problems text[] := '{}'; n int := 0; changed text;
+begin
+  -- Records the server writes beside a change (stock used by a sale, …) carry no sender: not sent by devices.
+  for e in select le.shop_id, le.id, le.actor_id, le.payload from public.ledger_events le
+           where le.payload->'data' ?| array['modifiedBy', 'createdBy']
+           order by le.received_at, le.id loop
+    before := test.replay_print(e.shop_id);
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', e.actor_id, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claim.sub', e.actor_id::text, true);
+    begin
+      execute format('select public.%I($1, $2)', test.replay_rpc(e.payload->>'kind')) using e.shop_id, e.payload;
+    exception when others then
+      problems := problems || format('%s (%s): refused when sent again: %s', e.payload->>'kind', e.id, sqlerrm);
+      continue;
+    end;
+    after := test.replay_print(e.shop_id);
+    if after is distinct from before then
+      select string_agg(split_part(a, ':', 1), ', ') into changed
+        from unnest(string_to_array(after, E'\n')) with ordinality x(a, i)
+        where a is distinct from (string_to_array(before, E'\n'))[i];
+      problems := problems || format('%s (%s): sent again, changed %s', e.payload->>'kind', e.id, changed);
+    end if;
+    n := n + 1;
+  end loop;
+  if cardinality(problems) > 0 then raise exception 'Exactly once: %', array_to_string(problems, E'\n'); end if;
+  return n;
+end $$;

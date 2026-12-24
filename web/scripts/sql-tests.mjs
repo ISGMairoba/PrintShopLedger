@@ -84,7 +84,12 @@ for (const name of tests) {
   // Before the fixture rolls back, check the download on its data (test.ledger_same, NEW-02).
   const file = join(work, name);
   const text = readFileSync(join(root, 'tests', name), 'utf8');
-  writeFileSync(file, text.replace(/rollback;\s*$/i, 'reset role;\nselect test.ledger_same();\nrollback;\n'));
+  // Then send every change again, as a device that lost the reply would (test.replay_same, #320).
+  const replay = process.env.PSL_NO_REPLAY ? '' : 'reset role;\nselect test.replay_same();\n';
+  writeFileSync(
+    file,
+    text.replace(/rollback;\s*$/i, `reset role;\nselect test.ledger_same();\n${replay}rollback;\n`),
+  );
   const result = psql(file, [], fixtureEnv);
   if (result.ok) console.log(`ok   ${name}`);
   else {
