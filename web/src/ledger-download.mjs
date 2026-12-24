@@ -83,6 +83,7 @@ export function readLedger(
   check = async () => {},
   cache = null,
   progress = undefined,
+  historyPage = (rows) => rows,
 ) {
   return assembleLedger(
     async (part, since, page) => {
@@ -93,6 +94,8 @@ export function readLedger(
       if (page) request.setHeader('x-psl-page', page);
       const { data, error } = await request.abortSignal(AbortSignal.timeout(60000));
       if (error) throw Error(error.message);
+      if (part === 'materialHistory' && Array.isArray(data?.ledger?.materialHistory))
+        data.ledger.materialHistory = historyPage(data.ledger.materialHistory);
       return data;
     },
     cache,

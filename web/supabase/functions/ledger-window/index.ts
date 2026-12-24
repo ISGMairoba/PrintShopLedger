@@ -5,7 +5,7 @@ import { readLedger } from '../../../src/ledger-download.mjs';
 // out old closed records with the app's own trimHistory, so the figures cannot drift.
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { normalizeSlimLedger, rebuildSaleJobs } from '../../../src/materials.mjs';
-import { trimHistory } from '../../../src/history-window.mjs';
+import { compactHistoryPage, trimHistory } from '../../../src/history-window.mjs';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -47,7 +47,9 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false },
   });
   try {
-    const data = await readLedger(client, body.shopId, branch);
+    const data = await readLedger(client, body.shopId, branch, undefined, null, undefined, (rows) =>
+      compactHistoryPage(rows, body.cutoff),
+    );
     const { ledger, dropped, carried } = trimHistory(normalizeSlimLedger(data.ledger), body.cutoff);
     if (body.stream === true) return await windowStream(ledger, body.known, data.cursor, headers);
     ledger.checkouts = rebuildSaleJobs(ledger.checkouts, ledger.jobs);

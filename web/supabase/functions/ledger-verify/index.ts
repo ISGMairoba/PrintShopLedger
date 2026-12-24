@@ -3,7 +3,7 @@ import { streamChanges } from '../../../src/window-stream.mjs';
 import { readLedger } from '../../../src/ledger-download.mjs';
 import { createClient } from 'npm:@supabase/supabase-js@2.57.4';
 import { normalizeSlimLedger } from '../../../src/materials.mjs';
-import { trimHistory } from '../../../src/history-window.mjs';
+import { compactHistoryPage, trimHistory } from '../../../src/history-window.mjs';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -45,7 +45,9 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false },
   });
   try {
-    const data = await readLedger(client, body.shopId, branch);
+    const data = await readLedger(client, body.shopId, branch, undefined, null, undefined, (rows) =>
+      compactHistoryPage(rows, body.cutoff),
+    );
     const copy = normalizeSlimLedger(data.ledger);
     const ledger = typeof body.cutoff === 'string' ? trimHistory(copy, body.cutoff).ledger : copy;
     return streamChanges(ledger, body.known, data.cursor, headers);
