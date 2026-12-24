@@ -20,6 +20,18 @@ import { profitLoss } from './profit-loss.mjs';
 
 const CLOSED = new Set(['Collected', 'Cancelled']);
 const before = (value, cutoff) => !!value && businessDay(value) < cutoff;
+// Keep the ID and date of old standalone movements until the final delta.
+// That preserves ordering if a concurrent edit moves one into the window,
+// and lets trimHistory count discarded movements exactly as before.
+export function compactHistoryPage(rows, cutoff) {
+  if (!cutoff) return rows;
+  return rows.map((row) => {
+    const { id, changedAt, action, jobId, expenseId } = row;
+    if (jobId || expenseId || action === 'material.stock_set' || !before(changedAt, cutoff)) return row;
+    return { id, changedAt };
+  });
+}
+
 /** The day before a YYYY-MM-DD date. */
 const dayBefore = (day) => new Date(Date.parse(day + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
 

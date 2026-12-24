@@ -283,10 +283,13 @@ try {
       const methods = page.getByRole('region', { name: 'Payment methods' });
       const slicePoint = async (name) => {
         const slice = methods.getByRole('button', { name: `Select ${name}:`, exact: false });
-        await slice.scrollIntoViewIfNeeded();
-        return slice.evaluate((element) => {
-          const svg = element.closest('svg'),
-            box = svg.getBoundingClientRect(),
+        // The chart replaces its SVG slices on selection. Scroll the stable panel
+        // before resolving the current slice for the real pointer interaction.
+        await methods.evaluate((panel) => panel.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        const measure = (element) => {
+          const svg = element.closest('svg');
+          if (!element.isConnected || !svg) return null;
+          const box = svg.getBoundingClientRect(),
             view = svg.viewBox.baseVal,
             radius = Number(element.dataset.hitRadius),
             angle = (Number(element.dataset.midAngle) * Math.PI) / 180;
@@ -297,7 +300,14 @@ try {
               box.y +
               ((Number(element.dataset.centerY) - Math.sin(angle) * radius) * box.height) / view.height,
           };
-        });
+        };
+        // A redraw can also detach the element between locating and measuring it.
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const point = await slice.evaluate(measure);
+          if (point) return point;
+          await delay(50);
+        }
+        throw Error('Payment slice did not settle: ' + name);
       };
       const cashPoint = await slicePoint('Cash');
       await page.mouse.click(cashPoint.x, cashPoint.y);
