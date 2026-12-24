@@ -143,5 +143,8 @@ test('the four sections download side by side, each page after the one before (i
     return { part, cursor: '5', page, next, ledger: { [part]: [{ id: part + page }] } };
   });
   assert.equal(most, 4);
-  assert.deepEqual(result.ledger.jobs.map((j) => j.id), ['jobsc', 'jobsb', 'jobsstart']);
+  assert.deepEqual(
+    result.ledger.jobs.map((j) => j.id),
+    ['jobsc', 'jobsb', 'jobsstart'],
+  );
 });
