@@ -33,9 +33,11 @@ test('restart validates access first, skips staged pages, catches up from the or
     assembleLedger(server('12', first, 'earlier'), downloadCache(store, 'main')),
     /Interrupted/,
   );
+  // Sections download side by side; the others still finish (and are staged) when one fails.
+  assert.equal(first[0][0], 'core');
   assert.deepEqual(
-    first.map((r) => r[0]),
-    ['core', 'jobs', 'payments', 'checkouts', 'materialHistory', 'jobs'],
+    first.map((r) => r[0]).sort(),
+    ['checkouts', 'core', 'jobs', 'jobs', 'materialHistory', 'payments'],
   );
   const progress = [];
   const result = await assembleLedger(server('15', second), downloadCache(store, 'main'), (n) =>
@@ -72,7 +74,7 @@ test('never consumes another branch, expired, damaged or unauthorized pages', as
       server('15', requests),
       downloadCache(store, scenario === 'branch' ? 'other' : 'main', scenario === 'expired' ? 86400000 : 1),
     );
-    assert.deepEqual(requests[1], ['jobs', null, 'start']);
+    assert.ok(requests.some((r) => r.join() === ['jobs', null, 'start'].join()), scenario);
   }
 });
 test('quota failure still allows a complete copy and looping pages fail closed', async () => {
@@ -112,4 +114,30 @@ test('the branch header stays pinned across all pages and the catch-up', async (
   assert.equal(calls[1][2], 'start');
   assert.equal(calls[5][2], 'earlier');
   assert.equal(calls.at(-1)[1], '10');
+});
+test('the four sections download side by side, each page after the one before (issue #320)', async () => {
+  let open = 0,
+    most = 0;
+  const pages = {
+    jobs: ['start', 'b', 'c'],
+    payments: ['start', 'b'],
+    checkouts: ['start'],
+    materialHistory: ['start'],
+  };
+  const result = await assembleLedger(async (part, since, page) => {
+    if (part === 'core') return { part, cursor: '5', ledger: core };
+    if (!part) return { cursor: '6', full: false, ledger: empty };
+    open++;
+    most = Math.max(most, open);
+    await new Promise((done) => setTimeout(done, 5));
+    open--;
+    const list = pages[part];
+    const next = list[list.indexOf(page) + 1] ?? null;
+    return { part, cursor: '5', page, next, ledger: { [part]: [{ id: part + page }] } };
+  });
+  assert.equal(most, 4);
+  assert.deepEqual(
+    result.ledger.jobs.map((j) => j.id),
+    ['jobsc', 'jobsb', 'jobsstart'],
+  );
 });
