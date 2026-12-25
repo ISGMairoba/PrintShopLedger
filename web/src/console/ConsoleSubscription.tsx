@@ -218,7 +218,11 @@ export function ConsoleSubscription({
             {detail.devices}
             {limit ? ` of ${limit}` : ''}
           </strong>
-          <small>{limit ? 'New devices beyond the limit are signed out' : 'No device limit'}</small>
+          {/* Which devices count (audit C-22). */}
+          <small>
+            Seen in 30 days and not signed out by the console.{' '}
+            {limit ? 'A new device beyond the limit is refused.' : 'No device limit.'}
+          </small>
         </article>
       </section>
       <section className="panel">
