@@ -15,6 +15,11 @@ begin
   perform set_config('request.jwt.claim.sub', dev::text, true);
   set local role authenticated;
 
+  -- C-11: the staff list carries sign-in ids, which branch access is keyed by.
+  if not exists (select 1 from jsonb_array_elements(public.console_business(shop)->'staff') x
+      where x->>'userId' = cashier::text) then
+    raise exception 'Staff sign-in id missing from the console';
+  end if;
   -- C-8, C-9: no reason, no change.
   foreach refused in array array['archive', 'revoke', 'role'] loop
     begin

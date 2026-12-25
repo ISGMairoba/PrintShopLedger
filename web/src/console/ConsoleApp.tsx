@@ -39,6 +39,7 @@ import {
   removeBusiness,
   removedBusinesses,
   requestRemoval,
+  problems,
   resetBusiness,
   restoreBusiness,
   serverBackups,
@@ -228,6 +229,8 @@ function ConsoleSignIn({ onSignedIn }: { onSignedIn: (me: ConsoleMember) => void
             </button>
           </fieldset>
         </form>
+        {/* Console audit C-28: a second owner is the way back in, not an email link. */}
+        <p className="muted">{forgotText}</p>
       </section>
     </main>
   );
@@ -420,6 +423,8 @@ function BusinessView({
   const [tab, setTab] = useState<
     'overview' | 'settings' | 'staff' | 'devices' | 'subscription' | 'usage' | 'problems'
   >('overview');
+  // A device opened from a problem, or problems opened from a device (console audit C-7).
+  const [deviceFocus, setDeviceFocus] = useState<string | null>(null);
   const storage = Object.values(data.storageBytes).reduce((n, b) => n + b, 0);
   const peak = Math.max(1, ...data.daily.map((d) => d.events));
   const staff = data.staff.filter((s) => s.role !== 'developer');
@@ -463,10 +468,20 @@ function BusinessView({
         ))}
       </div>
       {tab === 'settings' && (
-        <ConsoleSettings shopId={data.id} businessName={data.name} onSaved={onChanged} />
+        <ConsoleSettings shopId={data.id} businessName={data.name} staff={data.staff} onSaved={onChanged} />
       )}
       {tab === 'staff' && <ConsoleStaff data={data} onChanged={onChanged} />}
-      {tab === 'devices' && <ConsoleDevices shopId={data.id} onChanged={onChanged} />}
+      {tab === 'devices' && (
+        <ConsoleDevices
+          shopId={data.id}
+          focus={deviceFocus}
+          onChanged={onChanged}
+          onProblems={(id) => {
+            setDeviceFocus(id);
+            setTab('problems');
+          }}
+        />
+      )}
       {tab === 'subscription' && (
         <ConsoleSubscription
           shopId={data.id}
@@ -475,7 +490,18 @@ function BusinessView({
         />
       )}
       {tab === 'usage' && <ConsoleUsage shopId={data.id} />}
-      {tab === 'problems' && <ConsoleProblems shopId={data.id} onChanged={onChanged} />}
+      {tab === 'problems' && (
+        <ConsoleProblems
+          shopId={data.id}
+          onChanged={onChanged}
+          deviceId={deviceFocus}
+          onAllDevices={() => setDeviceFocus(null)}
+          onOpenDevice={(id) => {
+            setDeviceFocus(id);
+            setTab('devices');
+          }}
+        />
+      )}
       {tab === 'overview' && (
         <>
           <section className="stats">
@@ -574,10 +600,12 @@ function BusinessView({
 function ConsoleSettings({
   shopId,
   businessName,
+  staff,
   onSaved,
 }: {
   shopId: string;
   businessName: string;
+  staff: StaffRow[];
   onSaved: () => void;
 }) {
   const { data, error, reload } = useLoad(() => businessSettings(shopId), [shopId]);
@@ -613,6 +641,18 @@ function ConsoleSettings({
           demo={false}
           modifiedAt={data.modifiedAt ?? undefined}
           accessLevel={5}
+          // Which branches each person works in (console audit C-11): Branches lists the staff.
+          loadStaff={async () =>
+            staff
+              .filter((m) => m.userId && m.role !== 'developer')
+              .map((m) => ({
+                userId: m.userId as string,
+                name: m.name,
+                role: m.role,
+                rank: m.rank,
+                archived: m.archived,
+              }))
+          }
           onSave={async (next, version) => {
             const saved = await saveBusinessSettings(shopId, version, validateBranding(next));
             reload();
@@ -638,6 +678,12 @@ const roleLabel = (role: string) =>
 type StaffAsk =
   | { staff: StaffRow; action: 'role'; role: string }
   | { staff: StaffRow; action: 'archive' | 'revoke' };
+
+const forgotText =
+  'Forgot your password? Ask another console owner to set a new one under Team → Set password.';
+const staffIntro =
+  "The console acts as the business's Developer. Which pages each role can open is set under Business " +
+  'settings → Page access, and which branches each person works in under Business settings → Branches.';
 
 /** One plain status per staff account, with what it means (console audit C-10). */
 function StaffStatus({ staff }: { staff: StaffRow }) {
@@ -708,10 +754,7 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
     <>
       <section className="panel">
         <h2>Staff & access</h2>
-        <p className="muted">
-          The console acts as the business's Developer. Which pages each role can open is set under Business
-          settings → Page access.
-        </p>
+        <p className="muted">{staffIntro}</p>
         <Notice text={message} />
         {problem && <p role="alert">{problem}</p>}
         <ResponsiveTable
@@ -1291,14 +1334,31 @@ function Team({ me }: { me: ConsoleMember }) {
 }
 
 /** Each phone or computer using the business: who, when, app version, unsent work, History check. */
-function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () => void }) {
+function ConsoleDevices({
+  shopId,
+  focus = null,
+  onChanged,
+  onProblems,
+}: {
+  shopId: string;
+  focus?: string | null;
+  onChanged: () => void;
+  onProblems?: (deviceId: string) => void;
+}) {
   const { data, error, reload } = useLoad(() => devices(shopId), [shopId]);
-  const [busy, setBusy] = useState(false),
+  const open = useLoad(() => problems(shopId, true), [shopId]);
+  const problemCount = (id: string) => (open.data ?? []).filter((p) => p.deviceId === id).length;
+  useEffect(() => {
+    if (focus && data) document.getElementById(`device-${focus}`)?.scrollIntoView({ block: 'center' });
+  }, [focus, data]);
+  // The device being changed, so its row says so (console audit C-30).
+  const [working, setWorking] = useState<string | null>(null),
     [message, setMessage] = useState(''),
     [problem, setProblem] = useState(''),
     [confirm, setConfirm] = useState<{ device: DeviceRow; action: 'sign-out' | 'forget' } | null>(null);
+  const busy = !!working;
   async function act(device: DeviceRow, action: DeviceAction, done: string) {
-    setBusy(true);
+    setWorking(device.id);
     setMessage('');
     setProblem('');
     try {
@@ -1307,7 +1367,7 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
       reload();
       onChanged();
     } finally {
-      setBusy(false);
+      setWorking(null);
     }
   }
   const run = (device: DeviceRow, action: DeviceAction, done: string) =>
@@ -1362,12 +1422,17 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
               {list.map((d) => {
                 const state = deviceState(d);
                 return (
-                  <tr key={d.id}>
+                  <tr
+                    key={d.id}
+                    id={`device-${d.id}`}
+                    className={focus === d.id ? 'console-focus' : undefined}
+                  >
                     <td>
                       {d.name || 'Unknown device'}
                       <small>
                         {d.userLabel || 'No staff signed in'} · app {d.appVersion || '—'}
                       </small>
+                      {working === d.id && <small role="status">Working…</small>}
                     </td>
                     <td>
                       {ago(d.lastSeen)}
@@ -1381,6 +1446,13 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
                       {!!d.syncFailures && <small className="danger-text">{failureText(d)}</small>}
                       <small>Last good sync {ago(d.lastSynced)}</small>
                       {freshAsked(d) && <small>Fresh copy asked {ago(d.freshCopyRequestedAt ?? null)}</small>}
+                      {onProblems && problemCount(d.id) > 0 && (
+                        <small>
+                          <button type="button" className="link-button" onClick={() => onProblems(d.id)}>
+                            {problemCount(d.id)} open {problemCount(d.id) === 1 ? 'problem' : 'problems'}
+                          </button>
+                        </small>
+                      )}
                     </td>
                     <td>
                       {d.history?.checked
