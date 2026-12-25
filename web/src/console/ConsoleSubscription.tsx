@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import Notice from './Notice';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
 import ConsoleConfirm from './ConsoleConfirm';
@@ -230,11 +231,7 @@ export function ConsoleSubscription({
         <p className="muted">
           A business without a subscription works without limits. Changes reach its devices within 30 minutes.
         </p>
-        {message && (
-          <p role="status" className="notice notice-success">
-            {message}
-          </p>
-        )}
+        <Notice text={message} />
         {problem && <p role="alert">{problem}</p>}
         <form onSubmit={save}>
           <fieldset disabled={busy}>
@@ -658,11 +655,7 @@ function TrialPanel({ plans }: { plans: Plan[] }) {
         Every business that registers from now on starts on this trial automatically. Existing businesses are
         not changed; set theirs on each business's Subscription tab.
       </p>
-      {message && (
-        <p role="status" className="notice notice-success">
-          {message}
-        </p>
-      )}
+      <Notice text={message} />
       {problem && <p role="alert">{problem}</p>}
       <form
         onSubmit={(e) => {
@@ -857,11 +850,7 @@ export function ConsolePlans() {
           Prices and lengths are suggestions for each business's subscription; the device limit applies to
           every business on the plan unless its subscription sets its own.
         </p>
-        {message && (
-          <p role="status" className="notice notice-success">
-            {message}
-          </p>
-        )}
+        <Notice text={message} />
         {problem && <p role="alert">{problem}</p>}
         {!list && !problem && <p className="muted">Loading…</p>}
         {list && list.length === 0 && <p className="muted">No plans yet.</p>}
@@ -1088,11 +1077,7 @@ function IssuerPanel() {
       <p className="muted">
         Shown on the receipt for every subscription payment. Only console owners can change them.
       </p>
-      {message && (
-        <p role="status" className="notice notice-success">
-          {message}
-        </p>
-      )}
+      <Notice text={message} />
       {problem && <p role="alert">{problem}</p>}
       {!issuer && !problem && <p className="muted">Loading…</p>}
       {issuer && (
