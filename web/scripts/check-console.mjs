@@ -213,6 +213,23 @@ try {
             signOutRequestedAt: null,
             signedOutAt: null,
           },
+          {
+            id: 'd2',
+            name: 'Safari on iPhone',
+            userLabel: 'Tunde',
+            appVersion: 'abc1234 2026-10-27',
+            pending: 4,
+            held: 0,
+            lastSynced: new Date(Date.parse(now) - 3 * 86400000).toISOString(),
+            history: {},
+            firstSeen: now,
+            lastSeen: now,
+            signOutRequestedAt: null,
+            signedOutAt: null,
+            syncFailures: 3,
+            syncFailedAt: now,
+            syncError: 'Incomplete branch download.',
+          },
         ];
       else if (path.endsWith('/console_device_action')) {
         const body = route.request().postDataJSON();
@@ -471,7 +488,19 @@ try {
       await deviceTable.innerText(),
       /Chrome on Android[\s\S]*Ada[\s\S]*In use[\s\S]*2 unsent[\s\S]*1 waiting for review[\s\S]*All 412 match/,
     );
-    await deviceTable.getByRole('button', { name: 'Sign out', exact: true }).click();
+    // A device whose syncs keep failing comes first, with its error (console audit C-1, C-2).
+    assert.match(
+      await deviceTable.innerText(),
+      /Safari on iPhone[\s\S]*Sync failing[\s\S]*4 unsent[\s\S]*3 failed syncs in a row[\s\S]*Incomplete branch download[\s\S]*Chrome on Android/,
+    );
+    await deviceTable.getByRole('button', { name: 'Fresh copy', exact: true }).first().click();
+    await page.getByText('Safari on iPhone downloads a fresh copy the next time it syncs.').waitFor();
+    assert.deepEqual(saved.at(-1), ['device', 'fresh-copy', 'd2']);
+    // Signing out asks first: Cancel, then Sign out.
+    await deviceTable.getByRole('button', { name: 'Sign out', exact: true }).nth(1).click();
+    const confirm = page.getByRole('dialog', { name: 'Sign out this device?' });
+    await confirm.getByText('2 unsent now').waitFor();
+    await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
     await page.getByText('Chrome on Android will sign out the next time it syncs.').waitFor();
     assert.deepEqual(saved.at(-1), ['device', 'sign-out', 'd1']);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
