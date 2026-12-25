@@ -537,3 +537,8 @@ td .console-badge + small {
   text-decoration: line-through;
   color: var(--muted, #5d6862);
 }
+/* Filters next to a panel's search (console audit C-14, C-23). */
+.console-main .panel > .toolbar select {
+  width: auto;
+  max-width: 100%;
+}

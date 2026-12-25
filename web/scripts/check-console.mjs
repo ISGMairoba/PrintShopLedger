@@ -429,6 +429,13 @@ try {
     await page.getByLabel('Search businesses').fill('pack');
     assert.equal(await list.locator('tbody tr').count(), 1);
     await page.getByLabel('Search businesses').fill('');
+    // Filters (console audit C-14).
+    await page.getByLabel('Show', { exact: true }).selectOption('problems');
+    assert.match(await list.innerText(), /Mairoba Studios/);
+    await page.getByLabel('Show', { exact: true }).selectOption('renewing');
+    await page.getByText('No businesses match. Clear the search or filter.').waitFor();
+    await page.getByLabel('Show', { exact: true }).selectOption('');
+    await page.getByLabel('Sort by').selectOption('sales');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: `/tmp/console-${mobile ? 'mobile' : 'desktop'}.png`, fullPage: true });
     // A business's overview.
@@ -747,6 +754,10 @@ try {
     const activityText = await page.getByRole('table', { name: 'Console activity' }).innerText();
     assert.match(activityText, /Owner/);
     assert.match(activityText, /Opened business/);
+    // Activity filters (console audit C-23).
+    await page.getByLabel('Search activity').fill('no such words');
+    await page.getByText('Nothing yet.').waitFor();
+    await page.getByLabel('Search activity').fill('');
     await page.getByRole('button', { name: 'Team', exact: true }).click();
     const teamTable = page.getByRole('table', { name: 'Console team' });
     await teamTable.waitFor();
