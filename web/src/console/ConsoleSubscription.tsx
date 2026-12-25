@@ -589,9 +589,7 @@ export function ConsoleSubscription({
 
 const voidText = (p: Payment) =>
   `${currency(p.amount)} paid on ${shown(p.paidOn)} stays in the history, marked void with your reason. ` +
-  (p.extendedTo
-    ? 'If it set the current end date, the end date goes back to what it was before. '
-    : '') +
+  (p.extendedTo ? 'If it set the current end date, the end date goes back to what it was before. ' : '') +
   'Record the correct payment afterwards if needed.';
 
 function PagesOff({

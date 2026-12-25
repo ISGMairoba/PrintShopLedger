@@ -885,11 +885,13 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
               <label>
                 Role
                 <select name="role" defaultValue="cashier">
-                  {roleOptions.filter(([value]) => value !== 'developer').map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
+                  {roleOptions
+                    .filter(([value]) => value !== 'developer')
+                    .map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label>
