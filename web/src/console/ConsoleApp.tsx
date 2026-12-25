@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import Notice from './Notice';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
 import './console.css';
@@ -500,7 +501,7 @@ function BusinessView({
             <article>
               <span>Staff</span>
               <strong>{staff.filter((s) => !s.archived).length}</strong>
-              <small>{staff.filter((s) => s.archived).length} turned off</small>
+              <small>{staff.filter((s) => s.archived).length} archived</small>
             </article>
           </section>
           <section className="panel">
@@ -547,13 +548,7 @@ function BusinessView({
                       <td>{roleLabel(s.role)}</td>
                       <td>{ago(s.lastActivity)}</td>
                       <td>
-                        {s.archived ? (
-                          <Badge tone="muted">Turned off</Badge>
-                        ) : s.accessLevel === 0 ? (
-                          <Badge tone="warn">No access</Badge>
-                        ) : (
-                          <Badge tone="good">Active</Badge>
-                        )}
+                        <StaffStatus staff={s} />
                       </td>
                     </tr>
                   ))}
@@ -644,6 +639,25 @@ type StaffAsk =
   | { staff: StaffRow; action: 'role'; role: string }
   | { staff: StaffRow; action: 'archive' | 'revoke' };
 
+/** One plain status per staff account, with what it means (console audit C-10). */
+function StaffStatus({ staff }: { staff: StaffRow }) {
+  if (staff.archived)
+    return (
+      <>
+        <Badge tone="muted">Archived</Badge>
+        <small>Hidden from lists. Restore first to change anything.</small>
+      </>
+    );
+  if (staff.accessLevel === 0)
+    return (
+      <>
+        <Badge tone="warn">Can't sign in</Badge>
+        <small>Account and history kept. Give access to turn it on.</small>
+      </>
+    );
+  return <Badge tone="good">Active</Badge>;
+}
+
 const askTitle = (ask: StaffAsk) =>
   ask.action === 'role'
     ? `Change ${ask.staff.name}'s role?`
@@ -698,11 +712,7 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
           The console acts as the business's Developer. Which pages each role can open is set under Business
           settings → Page access.
         </p>
-        {message && (
-          <p role="status" className="notice notice-success">
-            {message}
-          </p>
-        )}
+        <Notice text={message} />
         {problem && <p role="alert">{problem}</p>}
         <ResponsiveTable
           columns={[
@@ -752,13 +762,7 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
                     )}
                   </td>
                   <td>
-                    {s.archived ? (
-                      <Badge tone="muted">Turned off</Badge>
-                    ) : s.accessLevel === 0 ? (
-                      <Badge tone="warn">No access</Badge>
-                    ) : (
-                      <Badge tone="good">Active</Badge>
-                    )}
+                    <StaffStatus staff={s} />
                   </td>
                   <td>
                     <div className="material-actions">
@@ -1076,11 +1080,7 @@ function Team({ me }: { me: ConsoleMember }) {
           manage the team. Each person signs in with their own console email.
         </p>
         {error && <p role="alert">{error}</p>}
-        {message && (
-          <p role="status" className="notice notice-success">
-            {message}
-          </p>
-        )}
+        <Notice text={message} />
         {problem && <p role="alert">{problem}</p>}
         {data && (
           <ResponsiveTable
@@ -1326,11 +1326,7 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
         has not sent. Signing out and fresh copies happen the next time the device syncs; unsent work always
         stays on it and sends first.
       </p>
-      {message && (
-        <p role="status" className="notice notice-success">
-          {message}
-        </p>
-      )}
+      <Notice text={message} />
       {(problem || error) && (
         <p role="alert">
           {problem || error}{' '}
@@ -1661,11 +1657,7 @@ function BusinessData({
         Backups kept on the server. A reset always makes one first. Download backup (at the top) saves a copy
         to this computer.
       </p>
-      {message && (
-        <p role="status" className="notice notice-success">
-          {message}
-        </p>
-      )}
+      <Notice text={message} />
       {error && <p role="alert">{error}</p>}
       {data && !data.length && <p className="muted">No server backups yet.</p>}
       {data && data.length > 0 && (

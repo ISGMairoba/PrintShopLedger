@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Notice from './Notice';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
 import { problemAction, problems as loadProblems, type BusinessRow, type Problem } from './console-api';
@@ -108,11 +109,7 @@ export default function ConsoleProblems({
         App errors and failed syncs that devices reported, sent with their next sync. The same problem on the
         same device shows once, with how many times it happened.
       </p>
-      {message && (
-        <p role="status" className="notice notice-success">
-          {message}
-        </p>
-      )}
+      <Notice text={message} />
       {problem && <p role="alert">{problem}</p>}
       {!list && !problem && <p className="muted">Loading…</p>}
       {shown && !shown.length && (

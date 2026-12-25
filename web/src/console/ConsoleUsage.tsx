@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Notice from './Notice';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
 import {
@@ -269,11 +270,7 @@ export function UsageWeightsPanel() {
         kind (job.* is every job change); an exact line wins over it. Anything not listed is worth 1. Changes
         apply to all past and future usage figures. Only console owners can save them.
       </p>
-      {message && (
-        <p role="status" className="notice notice-success">
-          {message}
-        </p>
-      )}
+      <Notice text={message} />
       {problem && <p role="alert">{problem}</p>}
       {!rows && !problem && <p className="muted">Loading…</p>}
       {rows && (
