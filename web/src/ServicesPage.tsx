@@ -51,6 +51,11 @@ type Props = {
    * General Manager and Developer: the branches that sell only chosen items, and saving which of
    * them sell an item. current: this device's branch.
    */
+  /**
+   * Why this person can't change an item here (empty when they can): plans/branch-services.md.
+   * ownerName: the branch an item belongs to, for its badge.
+   */
+  owners?: { block: (item: Service) => string; ownerName: (item: Service) => string };
   soldAt?: {
     branches: { id: string; name: string }[];
     locationsFor: (item: Service) => string[];
@@ -553,6 +558,7 @@ export default function ServicesPage({
                           <span className={`badge ${service.archived ? 'unpaid' : 'paid'}`}>
                             {service.archived ? 'Archived' : 'Active'}
                           </span>
+                          {owners && service.ownerBranch && <small>{owners.ownerName(service)}</small>}
                         </td>
                         {audit && auditCells(service, timestamp)}
                         <td>
@@ -560,7 +566,8 @@ export default function ServicesPage({
                             {!service.archived && (
                               <button
                                 className="text-button"
-                                disabled={busy}
+                                disabled={busy || !!owners?.block(service)}
+                                title={owners?.block(service) || undefined}
                                 onClick={() => {
                                   openEditor(service);
                                   setConfirmation(null);
@@ -639,8 +646,8 @@ export default function ServicesPage({
                             {!service.archived && service.materialId && onEditProduct && (
                               <button
                                 className="text-button"
-                                disabled={busy}
-                                title="Name, price and stock together"
+                                disabled={busy || !!owners?.block(service)}
+                                title={owners?.block(service) || 'Name, price and stock together'}
                                 onClick={() => onEditProduct(service.id)}
                               >
                                 <Icon name="edit" /> Price & name
@@ -648,7 +655,8 @@ export default function ServicesPage({
                             )}
                             <button
                               className={`text-button ${service.archived ? '' : 'danger-text'}`}
-                              disabled={busy}
+                              disabled={busy || !!owners?.block(service)}
+                              title={owners?.block(service) || undefined}
                               onClick={() => {
                                 setConfirmation(service);
                                 setEditor(null);

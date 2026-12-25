@@ -7,10 +7,13 @@ let current = MAIN;
 
 /** The branch requests are sent for now. */
 export const requestBranch = () => current;
-/** chosen: the branch sells only the items chosen for it (items added here are sold here). */
-export function setRequestBranch(id: string | null | undefined, chosen = false) {
+/**
+ * chosen: the branch sells only the items chosen for it (items added here are sold here).
+ * owns: items added here belong to the branch (everyone below General Manager).
+ */
+export function setRequestBranch(id: string | null | undefined, chosen = false, owns = true) {
   current = id || MAIN;
-  setLocalBranch(current, chosen);
+  setLocalBranch(current, chosen, owns);
 }
 export function storedBranch(scope: string): string | null {
   try {

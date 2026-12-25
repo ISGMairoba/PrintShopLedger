@@ -506,6 +506,8 @@ export interface Service {
   listPrices?: Record<string, ListPrice>;
   /** Branches that sell only chosen items and sell this one (branches.mjs soldAt). */
   soldAt?: string[];
+  /** The branch this item belongs to; none = shared by the business (plans/branch-services.md). */
+  ownerBranch?: string | null;
   /** Put aside on this device: its branch does not sell it (branches.mjs chosenItemsLedger). */
   notSoldHere?: boolean;
   id: string;

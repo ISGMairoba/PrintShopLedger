@@ -210,6 +210,10 @@ export function branchCustomersLedger(ledger, settings, id) {
 
 /** Whether an item is sold at a branch. */
 export function soldAt(settings, service, id) {
+  // A branch's own item is sold there and where the catalogue comes from it (branch services).
+  if (service?.ownerBranch && service.ownerBranch !== (id || MAIN)) {
+    if (service.ownerBranch !== catalogueSource(settings, id)) return false;
+  }
   id = catalogueSource(settings, id);
   if (!sellsChosen(settings, id)) return true;
   return Array.isArray(service?.soldAt) && service.soldAt.includes(id);
@@ -411,11 +415,20 @@ export function materialsUsed(services) {
  * @returns {T}
  */
 export function chosenItemsLedger(ledger, settings, id) {
-  id = catalogueSource(settings, id);
-  if (!sellsChosen(settings, id)) return ledger;
+  const here = id || MAIN;
   const l = /** @type {any} */ (ledger);
+  const owned = (l.services ?? []).some((s) => s.ownerBranch);
+  id = catalogueSource(settings, id);
+  if (!sellsChosen(settings, id) && !owned) return ledger;
+  if (!sellsChosen(settings, id)) {
+    // Every item is sold here except other branches' own items.
+    const services = (l.services ?? []).map((s) =>
+      soldAt(settings, s, here) ? s : { ...s, archived: true, notSoldHere: true },
+    );
+    return /** @type {T} */ ({ ...l, services });
+  }
   const services = (l.services ?? []).map((s) =>
-    soldAt(settings, s, id) ? s : { ...s, archived: true, notSoldHere: true },
+    soldAt(settings, s, here) ? s : { ...s, archived: true, notSoldHere: true },
   );
   const used = materialsUsed(services.filter((s) => !s.notSoldHere));
   const materials = (l.materials ?? []).map((m) =>
@@ -444,12 +457,29 @@ export function baseService(service) {
 // with this branch as they are recorded.
 let localBranch = MAIN;
 let localChosen = false;
-/** The device's branch; chosen = it sells only the items chosen for it (new items are sold there). */
-export function setLocalBranch(id, chosen = false) {
+let localOwns = true;
+/**
+ * The device's branch; chosen = it sells only the items chosen for it (new items are sold there);
+ * owns = items made here belong to the branch (everyone below General Manager; the server does the same).
+ */
+export function setLocalBranch(id, chosen = false, owns = true) {
   localBranch = id || MAIN;
   localChosen = !!chosen;
+  localOwns = !!owns;
 }
 export const localBranchId = () => localBranch;
+
+/**
+ * Why this person can't change an item here (empty when they can): a shared item is changed from the
+ * main branch or by the General Manager, a branch's own item at that branch (plans/branch-services.md).
+ */
+export function serviceEditBlock(settings, service, here, rank = 0) {
+  if (!service || rank >= 4 || !hasBranches(settings)) return '';
+  const owner = service.ownerBranch || MAIN;
+  if (owner === (here || MAIN)) return '';
+  const whose = service.ownerBranch ? (branchOf(settings, owner)?.name ?? 'another branch') : 'the business';
+  return `${service.description} belongs to ${whose}. Set this branch's price, or duplicate it to make your own.`;
+}
 /** Whether a record belongs to the branch (this device's by default). */
 export const inBranch = (record, id = localBranch) => (record?.branchId ?? MAIN) === id;
 /**
@@ -585,13 +615,24 @@ export function tagNewRecords(before, after, id = localBranch) {
       );
     }
   }
-  // An item added at a branch that sells chosen items is sold there (the server does the same).
-  if (localChosen && id === localBranch && Array.isArray(after?.services)) {
+  // An item added at a branch (not main) by someone below General Manager belongs to it.
+  if (localOwns && id !== MAIN && id === localBranch && Array.isArray(after?.services)) {
     const known = new Set((before?.services ?? []).map((s) => s.id));
-    // (Unless the General Manager or Developer chose where it is sold: then soldAt is set.)
-    if (after.services.some((s) => !known.has(s.id) && !s.soldAt)) {
+    if (after.services.some((s) => !known.has(s.id) && !s.ownerBranch)) {
       if (out === after) out = { ...after };
-      out.services = after.services.map((s) => (known.has(s.id) || s.soldAt ? s : { ...s, soldAt: [id] }));
+      out.services = after.services.map((s) =>
+        known.has(s.id) || s.ownerBranch ? s : { ...s, ownerBranch: id },
+      );
+    }
+  }
+  // An item added at a branch that sells chosen items is sold there (the server does the same).
+  if (localChosen && id === localBranch && Array.isArray(out?.services)) {
+    const known = new Set((before?.services ?? []).map((s) => s.id));
+    const base = out.services;
+    // (Unless the General Manager or Developer chose where it is sold: then soldAt is set.)
+    if (base.some((s) => !known.has(s.id) && !s.soldAt)) {
+      if (out === after) out = { ...after };
+      out.services = base.map((s) => (known.has(s.id) || s.soldAt ? s : { ...s, soldAt: [id] }));
     }
   }
   for (const key of id === MAIN ? ['teamPayouts'] : [...BRANCH_KEYS, 'teamPayouts']) {
