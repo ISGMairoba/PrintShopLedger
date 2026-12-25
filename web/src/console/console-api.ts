@@ -228,6 +228,9 @@ export type Payment = {
   note: string;
   recordedAt: string;
   recordedBy: string | null;
+  /** Voided by mistake (console audit C-20): kept in the history with the reason. */
+  voidedAt?: string | null;
+  voidReason?: string | null;
 };
 export type SubscriptionDetail = {
   subscription: Subscription | null;
@@ -257,6 +260,13 @@ export const recordPayment = (
   call<{ id: string; receiptNo: number; repeated?: boolean }>('console_record_payment', {
     p_shop: shopId,
     p_payment: payment,
+  });
+
+export const voidPayment = (shopId: string, paymentId: string, reason: string) =>
+  call<{ endDateRestored: boolean; expiresAt: string | null }>('console_void_payment', {
+    p_shop: shopId,
+    p_payment: paymentId,
+    p_reason: reason,
   });
 
 export type TrialSettings = {

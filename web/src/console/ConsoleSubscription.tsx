@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
+import ConsoleConfirm from './ConsoleConfirm';
 import { money } from '../domain.mjs';
 import { pages } from '../page-access.mjs';
 import { receiptRef } from './receipt-ref.mjs';
@@ -19,10 +20,12 @@ import {
   saveTrialSettings as saveTrial,
   type TrialSettings,
   type ExpiryMode,
+  type Payment,
   type Plan,
   type Subscription,
   type SubscriptionDetail,
   type SubscriptionState,
+  voidPayment,
 } from './console-api';
 
 // Dates are shown and entered in Lagos time; an expiry date means the end of that day.
@@ -119,7 +122,8 @@ export function ConsoleSubscription({
     [message, setMessage] = useState(''),
     [problem, setProblem] = useState(''),
     [tick, setTick] = useState(0),
-    [lastReceipt, setLastReceipt] = useState('');
+    [lastReceipt, setLastReceipt] = useState(''),
+    [voiding, setVoiding] = useState<Payment | null>(null);
   // AUD-26: one id per payment being recorded, kept across retries, so a retry after a lost reply
   // returns the payment already recorded instead of recording it twice. A new one after each success.
   const intent = useRef(crypto.randomUUID());
@@ -138,6 +142,8 @@ export function ConsoleSubscription({
     };
   }, [shopId, tick]);
   const plan = planList.find((p) => p.id === draft.planId);
+  // A save that suspends the business or ends it in the past needs a reason (console audit C-21).
+  const locks = draft.status === 'suspended' || (!!draft.expiresOn && draft.expiresOn < today());
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   async function act(work: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -355,10 +361,12 @@ export function ConsoleSubscription({
             )}
             <div className="console-form-footer">
               <label>
-                Reason (for the activity log)
+                {locks ? 'Reason (needed: this locks the business now)' : 'Reason (for the activity log)'}
                 <input
                   maxLength={300}
-                  placeholder="Optional, e.g. agreed by phone"
+                  required={locks}
+                  minLength={locks ? 3 : undefined}
+                  placeholder={locks ? 'e.g. not paid after two reminders' : 'Optional, e.g. agreed by phone'}
                   value={draft.reason}
                   onChange={(e) => set('reason', e.target.value)}
                 />
@@ -496,10 +504,15 @@ export function ConsoleSubscription({
               </thead>
               <tbody>
                 {detail.payments.map((p) => (
-                  <tr key={p.id}>
+                  <tr key={p.id} className={p.voidedAt ? 'console-void' : undefined}>
                     <td>
                       {shown(p.paidOn)}
                       {p.note && <small>{p.note}</small>}
+                      {p.voidedAt && (
+                        <small>
+                          <Badge tone="muted">Void</Badge> {p.voidReason}
+                        </small>
+                      )}
                     </td>
                     <td className="numeric">{currency(p.amount)}</td>
                     <td>
@@ -529,6 +542,16 @@ export function ConsoleSubscription({
                         >
                           <Icon name="export" /> {receiptRef(p.receiptNo)}
                         </button>
+                        {!p.voidedAt && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => setVoiding(p)}
+                          >
+                            <Icon name="undo" /> Void
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -537,10 +560,37 @@ export function ConsoleSubscription({
             </table>
           </ResponsiveTable>
         )}
+        {voiding && (
+          <ConsoleConfirm
+            title={`Void payment ${receiptRef(voiding.receiptNo)}?`}
+            action="Void payment"
+            reason
+            onCancel={() => setVoiding(null)}
+            onConfirm={async (reason) => {
+              const result = await voidPayment(shopId, voiding.id, reason);
+              const end = result.expiresAt ? `on ${shown(result.expiresAt)}` : 'with no end date';
+              setVoiding(null);
+              setMessage(
+                result.endDateRestored
+                  ? `Payment voided. The subscription now ends ${end}.`
+                  : 'Payment voided. The end date stays as it is.',
+              );
+              setTick((n) => n + 1);
+              onChanged();
+            }}
+          >
+            <p>{voidText(voiding)}</p>
+          </ConsoleConfirm>
+        )}
       </section>
     </>
   );
 }
+
+const voidText = (p: Payment) =>
+  `${currency(p.amount)} paid on ${shown(p.paidOn)} stays in the history, marked void with your reason. ` +
+  (p.extendedTo ? 'If it set the current end date, the end date goes back to what it was before. ' : '') +
+  'Record the correct payment afterwards if needed.';
 
 function PagesOff({
   legend,

@@ -83,6 +83,7 @@ const actionLabels: Record<string, string> = {
   'staff.archive': 'Archived staff',
   'staff.restore': 'Restored staff',
   'staff.password_reset': 'Set staff password',
+  'subscription.payment_voided': 'Voided a payment',
   'device.sign-out': 'Asked a device to sign out',
   'device.cancel-sign-out': 'Cancelled a device sign-out',
   'device.forget': 'Removed a device from the list',
@@ -614,12 +615,41 @@ const roleOptions = [
 const roleLabel = (role: string) =>
   role === 'general_manager' ? 'General Manager' : role[0].toUpperCase() + role.slice(1);
 
+type StaffAsk =
+  | { staff: StaffRow; action: 'role'; role: string }
+  | { staff: StaffRow; action: 'archive' | 'revoke' };
+
+const askTitle = (ask: StaffAsk) =>
+  ask.action === 'role'
+    ? `Change ${ask.staff.name}'s role?`
+    : ask.action === 'archive'
+      ? `Archive ${ask.staff.name}?`
+      : `Remove ${ask.staff.name}'s access?`;
+const askAction = (ask: StaffAsk) =>
+  ask.action === 'role' ? 'Change role' : ask.action === 'archive' ? 'Archive' : 'Remove access';
+const askDone = (ask: StaffAsk) =>
+  ask.action === 'role'
+    ? `${ask.staff.name} is now ${roleLabel(ask.role)}.`
+    : ask.action === 'archive'
+      ? `${ask.staff.name} is archived.`
+      : `${ask.staff.name} can no longer sign in.`;
+const askText = (ask: StaffAsk) =>
+  ask.action === 'role'
+    ? `${ask.staff.name} goes from ${roleLabel(ask.staff.role)} to ${roleLabel(ask.role)}. ` +
+      'What they can open follows the new role (Business settings → Page access).'
+    : ask.action === 'archive'
+      ? `${ask.staff.name} can no longer sign in and is hidden from staff lists. ` +
+        'Their past work stays, and you can restore them later.'
+      : `${ask.staff.name} can no longer sign in. The account and its history stay; ` +
+        'Give access turns it on again.';
+
 /** Staff accounts: add, change role, turn access off or on, set a password. */
 function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: () => void }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [problem, setProblem] = useState(''),
-    [password, setPassword] = useState<StaffRow | null>(null);
+    [password, setPassword] = useState<StaffRow | null>(null),
+    [ask, setAsk] = useState<StaffAsk | null>(null);
   async function act(work: () => Promise<unknown>, done: string) {
     setBusy(true);
     setMessage('');
@@ -684,24 +714,15 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
                         aria-label={`Role of ${s.name}`}
                         value={s.role}
                         disabled={busy || s.archived}
-                        onChange={(e) =>
-                          act(
-                            () =>
-                              saveStaff(data.id, 'edit', {
-                                ...base(s),
-                                name: s.name,
-                                username: s.username,
-                                role: e.target.value,
-                              }),
-                            `${s.name} is now ${e.target.value}.`,
-                          )
-                        }
+                        onChange={(e) => setAsk({ staff: s, action: 'role', role: e.target.value })}
                       >
-                        {roleOptions.map(([value, label]) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
+                        {roleOptions
+                          .filter(([value]) => value !== 'developer' || s.role === 'developer')
+                          .map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
                       </select>
                     )}
                   </td>
@@ -722,12 +743,9 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
                           className="secondary"
                           disabled={busy}
                           onClick={() =>
-                            act(
-                              () => saveStaff(data.id, s.accessLevel === 0 ? 'grant' : 'revoke', base(s)),
-                              s.accessLevel === 0
-                                ? `${s.name} can sign in again.`
-                                : `${s.name} can no longer sign in.`,
-                            )
+                            s.accessLevel === 0
+                              ? act(() => saveStaff(data.id, 'grant', base(s)), `${s.name} can sign in.`)
+                              : setAsk({ staff: s, action: 'revoke' })
                           }
                         >
                           <Icon name={s.accessLevel === 0 ? 'restore' : 'close'} />{' '}
@@ -739,10 +757,9 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
                         className="secondary"
                         disabled={busy}
                         onClick={() =>
-                          act(
-                            () => saveStaff(data.id, s.archived ? 'restore' : 'archive', base(s)),
-                            s.archived ? `${s.name} is back.` : `${s.name} is archived.`,
-                          )
+                          s.archived
+                            ? act(() => saveStaff(data.id, 'restore', base(s)), `${s.name} is back.`)
+                            : setAsk({ staff: s, action: 'archive' })
                         }
                       >
                         <Icon name={s.archived ? 'restore' : 'archive'} />{' '}
@@ -766,6 +783,36 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
           </table>
         </ResponsiveTable>
       </section>
+      {ask && (
+        <ConsoleConfirm
+          title={askTitle(ask)}
+          action={askAction(ask)}
+          reason
+          typeToConfirm={ask.staff.role === 'general_manager' ? ask.staff.name : undefined}
+          onCancel={() => setAsk(null)}
+          onConfirm={async (reason) => {
+            const s = ask.staff;
+            if (ask.action === 'role')
+              await saveStaff(data.id, 'edit', {
+                ...base(s),
+                name: s.name,
+                username: s.username,
+                role: ask.role,
+                reason,
+              });
+            else await saveStaff(data.id, ask.action, { ...base(s), reason });
+            setAsk(null);
+            setProblem('');
+            setMessage(askDone(ask));
+            onChanged();
+          }}
+        >
+          <p>{askText(ask)}</p>
+          {ask.staff.role === 'general_manager' && (
+            <p className="danger-text">This is the business owner's account.</p>
+          )}
+        </ConsoleConfirm>
+      )}
       {password && (
         <section className="panel">
           <h2>Set a password for {password.name}</h2>
@@ -838,11 +885,13 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
               <label>
                 Role
                 <select name="role" defaultValue="cashier">
-                  {roleOptions.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
+                  {roleOptions
+                    .filter(([value]) => value !== 'developer')
+                    .map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label>
