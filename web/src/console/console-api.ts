@@ -287,7 +287,7 @@ export const saveTrialSettings = (trial: TrialSettings) =>
   call<null>('console_save_trial_settings', { p_trial: trial });
 export type ServerBackup = {
   id: string;
-  kind: 'reset' | 'manual';
+  kind: 'reset' | 'manual' | 'restore';
   reason: string;
   madeBy: string;
   madeAt: string;
@@ -301,6 +301,14 @@ export const serverBackups = (shopId: string) =>
 export const resetBusiness = (shopId: string, name: string, reason: string) =>
   call<{ backup: string; rows: number }>('console_reset_business', {
     p_shop: shopId,
+    p_name: name,
+    p_reason: reason,
+  });
+/** Console owners only: back up what is there now, then put a server backup back. */
+export const restoreBusiness = (shopId: string, backupId: string, name: string, reason: string) =>
+  call<{ rows: number; before: string }>('console_restore_business', {
+    p_shop: shopId,
+    p_backup: backupId,
     p_name: name,
     p_reason: reason,
   });
