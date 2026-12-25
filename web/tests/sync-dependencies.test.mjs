@@ -225,3 +225,59 @@ test('keeping the business job status also drops later stale stage changes for t
     ['c'],
   );
 });
+
+test('a recent-history download keeps held and unsent receipts on top of the trimmed copy (issue #320)', async () => {
+  const { trimHistory } = await import('../src/history-window.mjs');
+  const { walletBalance } = await import('../src/checkout.mjs');
+  // The business copy: an old, collected and paid sale that the window drops.
+  let cloud = {
+    ...base(),
+    moneyAccounts: [
+      {
+        id: 'till',
+        name: 'Cash',
+        accountType: 'cash',
+        methods: ['Cash'],
+        openingDate: '2025-12-01',
+        openingBalance: 0,
+        archived: false,
+        version: 1,
+      },
+    ],
+  };
+  const old = prepareCheckout(
+    cloud,
+    {
+      customerId: 'b',
+      lines: [{ id: 'job-old', serviceId: 'design', description: 'old', quantity: 1, source: 'WhatsApp' }],
+      cashReceived: 15000,
+      useWallet: false,
+      method: 'Cash',
+      accountId: 'till',
+      paidOn: '2026-01-05',
+    },
+    actor,
+    'old',
+    '2026-01-05T10:00:00Z',
+  );
+  cloud = applyCheckout(cloud, old);
+  cloud.jobs = cloud.jobs.map((j) => ({ ...j, productionStatus: 'Collected' }));
+  cloud.checkouts = cloud.checkouts.map((c) => ({ ...c, drawerClosingId: 'day-1' }));
+  const wallet = walletBalance(cloud, 'b');
+  const { ledger: trimmed, dropped } = trimHistory(cloud, '2026-06-01');
+  assert.ok(dropped.jobs > 0 && dropped.payments > 0, 'the old sale is dropped from the window');
+  // This device: one sale held for review, one not sent yet.
+  const held = sale(cloud, 'held', 'a'),
+    unsent = sale(applyCheckout(cloud, held), 'unsent', 'c', 'laminate');
+  const local = applyCheckout(applyCheckout(cloud, held), unsent);
+  const result = projectPending(trimmed, {
+    ledger: local,
+    pending: [held, unsent],
+    syncConflicts: { held: 'Stock count changed' },
+  });
+  assert.deepEqual(result.checkouts.map((c) => c.id).sort(), ['held', 'unsent']);
+  assert.equal(result.materials.find((m) => m.id === 'paper').available, 90);
+  assert.equal(result.materials.find((m) => m.id === 'film').available, 90);
+  assert.equal(walletBalance(result, 'b'), wallet, 'carried-forward wallet is unchanged');
+  assert.ok(!result.jobs.some((j) => j.id === 'job-old'));
+});

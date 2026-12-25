@@ -24,43 +24,49 @@ export async function assembleLedger(read, cache = null, progress = undefined) {
   // Never restore the core from disk. Recheck branch access before reading staged
   // pages and replay from the earliest cursor, even after a browser restart.
   const origin = (await cache?.begin(first.cursor)) ?? first.cursor;
-  const queue = sections.map((key) => ({ key, page: 'start', chunks: [], seen: new Set() }));
   let count = 0;
-  while (queue.length) {
-    const item = queue.shift();
-    const { key, page, chunks, seen } = item;
-    if (seen.has(page)) throw incomplete();
-    seen.add(page);
-    const cached = await cache?.get(key, page);
-    const reply = cached ?? (await read(key, null, page));
-    const rows = reply?.ledger?.[key];
-    const paged = reply?.page !== undefined;
-    if (
-      reply?.part !== key ||
-      !Array.isArray(rows) ||
-      typeof reply.cursor !== 'string' ||
-      !/^\d{1,20}$/.test(reply.cursor) ||
-      BigInt(reply.cursor) < BigInt(origin) ||
-      (!paged && (page !== 'start' || reply.next != null)) ||
-      (paged &&
-        (reply.page !== page ||
-          rows.length > 512 ||
-          (reply.next !== null &&
-            (typeof reply.next !== 'string' || !reply.next || rows.length === 0 || seen.has(reply.next)))))
-    )
-      throw incomplete();
-    if (!cached && paged) await cache?.put(key, page, reply);
-    chunks.push(rows);
-    count += rows.length;
-    progress?.(count);
-    // Round robin so a large jobs table cannot delay the newest payments.
-    if (reply.next) {
-      item.page = reply.next;
-      queue.push(item);
-    } else {
-      ledger[key] = chunks.reverse().flat();
+  // The four sections download side by side (each one page after another), so a large
+  // jobs table cannot delay the newest payments and the wait is the longest section,
+  // not the sum of all of them (issue #320).
+  const readSection = async (key) => {
+    const chunks = [];
+    const seen = new Set();
+    for (let page = 'start'; ; ) {
+      if (seen.has(page)) throw incomplete();
+      seen.add(page);
+      const cached = await cache?.get(key, page);
+      const reply = cached ?? (await read(key, null, page));
+      const rows = reply?.ledger?.[key];
+      const paged = reply?.page !== undefined;
+      if (
+        reply?.part !== key ||
+        !Array.isArray(rows) ||
+        typeof reply.cursor !== 'string' ||
+        !/^\d{1,20}$/.test(reply.cursor) ||
+        BigInt(reply.cursor) < BigInt(origin) ||
+        (!paged && (page !== 'start' || reply.next != null)) ||
+        (paged &&
+          (reply.page !== page ||
+            rows.length > 512 ||
+            (reply.next !== null &&
+              (typeof reply.next !== 'string' || !reply.next || rows.length === 0 || seen.has(reply.next)))))
+      )
+        throw incomplete();
+      if (!cached && paged) await cache?.put(key, page, reply);
+      chunks.push(rows);
+      count += rows.length;
+      progress?.(count);
+      if (!reply.next) return chunks.reverse().flat();
+      page = reply.next;
     }
-  }
+  };
+  // Let the other sections finish on a failure, so a retry finds their pages staged.
+  const parts = await Promise.allSettled(sections.map(readSection));
+  const failed = parts.find((part) => part.status === 'rejected');
+  if (failed) throw failed.reason;
+  sections.forEach((key, i) => {
+    ledger[key] = /** @type {PromiseFulfilledResult<any[]>} */ (parts[i]).value;
+  });
   const tail = await read(null, origin);
   validateDownload(tail, false, origin);
   const result = tail.full
