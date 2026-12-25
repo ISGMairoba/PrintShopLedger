@@ -1,5 +1,8 @@
 // Activity log labels. Every action the server logs needs one: tests/console-labels.test.mjs checks.
-/** What each console action is called in the Activity log (console audit C-24). */
+/**
+ * What each console action is called in the Activity log (console audit C-24).
+ * @type {Record<string, string>}
+ */
 export const actionLabels = {
   'business.viewed': 'Opened business',
   'business.backup': 'Downloaded a backup',
