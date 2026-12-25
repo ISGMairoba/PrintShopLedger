@@ -686,3 +686,24 @@ export function saveTemplateList(settings, id, templates) {
   if (owner !== id) throw Error('Edit templates at the source branch or make an independent copy first.');
   return localTemplates(settings, id, templates);
 }
+
+// ---- Reports by whose items (plans/branch-services.md) ----
+export const SHARED_ITEMS = '__shared';
+/**
+ * Only the jobs for shared items (SHARED_ITEMS) or one branch's own items ('' = every job).
+ * @template T
+ * @param {T} ledger
+ * @param {string} pick
+ * @returns {T}
+ */
+export function byItemOwner(ledger, pick) {
+  if (!pick) return ledger;
+  const l = /** @type {any} */ (ledger);
+  const owner = new Map((l.services ?? []).map((s) => [s.id, s.ownerBranch ?? '']));
+  const want = pick === SHARED_ITEMS ? '' : pick;
+  const jobs = (l.jobs ?? []).filter((j) => (owner.get(j.serviceId) ?? '') === want);
+  return /** @type {T} */ ({ ...l, jobs });
+}
+/** The words for a report filtered by whose items. */
+export const itemOwnerNote = (pick, names = {}) =>
+  pick === SHARED_ITEMS ? 'Shared items only.' : `${names[pick] ?? 'One branch'}'s own items only.`;

@@ -285,6 +285,10 @@ const deviceStorage = () => {
   }
 };
 
+const ownerMessages = {
+  branch: 'The item now belongs to that branch. It shows after the next sync.',
+  shared: 'The item is now shared by the business. It shows after the next sync.',
+};
 export default function App() {
   const mobileLayout = useMobileLayout();
   const [registering, setRegistering] = useState(false);
@@ -4205,6 +4209,25 @@ export default function App() {
                                         const owner = branchOf(branding.settings, item.ownerBranch);
                                         return `${owner?.name ?? 'A branch'}'s item`;
                                       },
+                                      give:
+                                        !demo && (shop?.rank ?? 0) >= 4
+                                          ? {
+                                              branches: openBranches.filter(
+                                                (b) => b.kind !== 'store' && b.id !== MAIN,
+                                              ),
+                                              set: async (serviceId, branch, reason) => {
+                                                const { error } = await supabase!.rpc('set_service_owner', {
+                                                  p_shop: shop!.id,
+                                                  p_service: serviceId,
+                                                  p_branch: branch,
+                                                  p_reason: reason,
+                                                });
+                                                if (error) throw Error(error.message);
+                                                setMessage(ownerMessages[branch ? 'branch' : 'shared']);
+                                                syncNow();
+                                              },
+                                            }
+                                          : undefined,
                                     }
                                   : undefined
                               }

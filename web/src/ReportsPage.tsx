@@ -2,6 +2,7 @@ import { customerInfo } from './customer-privacy.mjs';
 import { currency, documentCurrency } from './screen-money';
 import { partnerReport, partnerSections } from './partner-report.mjs';
 import { RETAIL_ONLY, activeLists, onPriceList, priceListFilterNote } from './price-lists.mjs';
+import { SHARED_ITEMS, byItemOwner, itemOwnerNote } from './branches.mjs';
 import { useMessages } from './MessagesContext';
 import {
   createContext,
@@ -517,7 +518,9 @@ export default function ReportsPage({
       setBusy(false);
     }
   }
-  const shared = { ledger, freshness, busy, error, pdf, csv, share, company };
+  // Branch names, for "whose items" in Profit and Summary (plans/branch-services.md).
+  const branchNames = Object.fromEntries((branding.branches ?? []).map((b) => [b.id, b.name]));
+  const shared = { ledger, freshness, busy, error, pdf, csv, share, company, branchNames };
   return (
     <ReportNeeds.Provider value={need}>
       <div className="dashboard reports">
@@ -562,6 +565,7 @@ export default function ReportsPage({
 
 type TabProps = {
   ledger: Ledger;
+  branchNames?: Record<string, string>;
   freshness: ReactNode;
   busy: boolean;
   error: string;
@@ -1709,11 +1713,13 @@ function TeamTab({ ledger, freshness, busy, error, pdf, csv }: TabProps) {
     </>
   );
 }
-function ProfitTab({ ledger: all, freshness, busy, error, pdf, csv }: TabProps) {
+function ProfitTab({ ledger: all, freshness, busy, error, pdf, csv, branchNames = {} }: TabProps) {
   const { range, valid, controls } = useRange();
   // Prices: every sale, or those on one price list (Wholesale…).
   const [list, setList] = useState('');
-  const ledger = useMemo(() => onPriceList(all, list), [all, list]);
+  // Whose items: every item, shared items, or one branch's own (branch services).
+  const [owner, setOwner] = useState('');
+  const ledger = useMemo(() => byItemOwner(onPriceList(all, list), owner), [all, list, owner]);
   // Actual figures only for a business on the Actual cost method.
   const actual = useCostMethod() === 'actual';
   const report = useMemo(
@@ -1727,6 +1733,7 @@ function ProfitTab({ ledger: all, freshness, busy, error, pdf, csv }: TabProps) 
         `Period: ${report.from} to ${report.to}`,
         'Estimated from the costs set in Pricing Templates; jobs with no cost set are counted separately.',
         ...(list ? [priceListFilterNote(list)] : []),
+        ...(owner ? [itemOwnerNote(owner, branchNames)] : []),
       ]
     : [];
   const file = report ? reportFileName('Profit', `${report.from} to ${report.to}`) : '';
@@ -1736,6 +1743,7 @@ function ProfitTab({ ledger: all, freshness, busy, error, pdf, csv }: TabProps) 
       <section className="panel dashboard-filters report-filters">
         {controls}
         <PriceListFilter value={list} onChange={setList} />
+        <ItemOwnerFilter ledger={all} names={branchNames} value={owner} onChange={setOwner} />
         <small>
           Dates use Africa/Lagos. Jobs count on the day they were sold; cancelled jobs are left out.
         </small>
@@ -2198,12 +2206,15 @@ function SummaryTab({
   pdf,
   csv,
   access,
+  branchNames = {},
 }: TabProps & { access: ReportAccess }) {
   const { range, valid, controls } = useRange();
   const [compare, setCompare] = useState(false);
   // Prices: every sale, or those on one price list (Wholesale…).
   const [list, setList] = useState('');
-  const ledger = useMemo(() => onPriceList(all, list), [all, list]);
+  // Whose items: every item, shared items, or one branch's own (branch services).
+  const [owner, setOwner] = useState('');
+  const ledger = useMemo(() => byItemOwner(onPriceList(all, list), owner), [all, list, owner]);
   const summary = useMemo(
     () => (valid ? summaryReport(ledger, range.from, range.to, access, { compare }) : null),
     [
@@ -2232,6 +2243,7 @@ function SummaryTab({
         ...(summary.previous ? [`Compared with ${summary.previous.from} to ${summary.previous.to}`] : []),
         'Sales use job dates; money received uses payment dates.',
         ...(list ? [`${priceListFilterNote(list)} Money received is every payment.`] : []),
+        ...(owner ? [`${itemOwnerNote(owner, branchNames)} Money received is every payment.`] : []),
       ]
     : [];
   const file = summary ? reportFileName('Summary', `${summary.from} to ${summary.to}`) : '';
@@ -2244,6 +2256,7 @@ function SummaryTab({
       <section className="panel dashboard-filters report-filters">
         {controls}
         <PriceListFilter value={list} onChange={setList} />
+        <ItemOwnerFilter ledger={all} names={branchNames} value={owner} onChange={setOwner} />
         <label className="checkbox">
           <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
           Compare with previous period
@@ -2362,6 +2375,36 @@ function SummaryTab({
 }
 
 /** Reports → Prices: every sale, retail sales, or one price list's (when price lists are on). */
+/** Whose items: shown only once some item belongs to a branch (plans/branch-services.md). */
+function ItemOwnerFilter({
+  ledger,
+  names,
+  value,
+  onChange,
+}: {
+  ledger: Ledger;
+  names: Record<string, string>;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const owners = [...new Set(ledger.services.map((s) => s.ownerBranch).filter((b): b is string => !!b))];
+  if (!owners.length) return null;
+  return (
+    <label>
+      Items
+      <select aria-label="Items" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Every item</option>
+        <option value={SHARED_ITEMS}>Shared items</option>
+        {owners.map((id) => (
+          <option key={id} value={id}>
+            {names[id] ?? id}'s own items
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function PriceListFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const lists = activeLists();
   if (!lists.length) return null;

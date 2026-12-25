@@ -50,3 +50,24 @@ test('an item made at a branch belongs to it, unless the General Manager made it
   assert.equal(byGm.services[0].ownerBranch, undefined);
   setLocalBranch('main');
 });
+
+test('reports can show shared items or one branch’s own items only', async () => {
+  const { byItemOwner, itemOwnerNote, SHARED_ITEMS } = await import('../src/branches.mjs');
+  const ledger = {
+    services: [shared, zoo],
+    jobs: [
+      { id: 'j1', serviceId: 's1' },
+      { id: 'j2', serviceId: 's2' },
+    ],
+  };
+  assert.deepEqual(
+    byItemOwner(ledger, SHARED_ITEMS).jobs.map((j) => j.id),
+    ['j1'],
+  );
+  assert.deepEqual(
+    byItemOwner(ledger, 'b-zoo0001').jobs.map((j) => j.id),
+    ['j2'],
+  );
+  assert.equal(byItemOwner(ledger, ''), ledger);
+  assert.equal(itemOwnerNote('b-zoo0001', { 'b-zoo0001': 'Zoo Road' }), "Zoo Road's own items only.");
+});
