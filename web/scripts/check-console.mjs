@@ -457,6 +457,7 @@ try {
     );
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     // Business data: server backups, and a reset that needs the name typed and a reason (audit C-18).
+    await page.getByRole('tab', { name: 'Overview', exact: true }).click();
     assert.match(
       await page.getByRole('table', { name: 'Server backups' }).innerText(),
       /Before a reset[\s\S]*17,078/,
