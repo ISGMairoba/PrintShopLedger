@@ -22,6 +22,8 @@ import {
   settingsForBranch,
   templateOwner,
   saveTemplateList,
+  serviceEditBlock,
+  branchOf,
 } from './branches.mjs';
 import { usePageLimit } from './usePageLimit';
 import { setRequestBranch, storeBranch, storedBranch } from './device-branch';
@@ -494,6 +496,7 @@ export default function App() {
   setRequestBranch(
     branding.ready ? activeBranch?.id : branchChoice,
     branding.ready && sellsChosen(branding.settings, activeBranch?.id ?? MAIN),
+    (shop?.rank ?? 0) < 4,
   );
   const multiBranch = hasBranches(branding.settings);
   // The subscription set in the developer console: banners, pages turned off, read-only or locked.
@@ -717,7 +720,7 @@ export default function App() {
       const next = await downloadBranch(target, shop.id, id, setBranchRecords);
       if (activeScope.current !== target) return;
       storeBranch(target, id);
-      setRequestBranch(id, sellsChosen(businessBranding.settings, id));
+      setRequestBranch(id, sellsChosen(businessBranding.settings, id), (shop?.rank ?? 0) < 4);
       setBranchChoice(id);
       setState(next);
       setMasterBranch('all');
@@ -4185,6 +4188,23 @@ export default function App() {
                                           .map((b) => b.name),
                                       current: catalogueSource(branding.settings, activeBranch?.id),
                                       set: saveItemBranches,
+                                    }
+                                  : undefined
+                              }
+                              owners={
+                                multiBranch
+                                  ? {
+                                      block: (item) =>
+                                        serviceEditBlock(
+                                          branding.settings,
+                                          item,
+                                          activeBranch?.id ?? MAIN,
+                                          shop?.rank ?? 0,
+                                        ),
+                                      ownerName: (item) => {
+                                        const owner = branchOf(branding.settings, item.ownerBranch);
+                                        return `${owner?.name ?? 'A branch'}'s item`;
+                                      },
                                     }
                                   : undefined
                               }
