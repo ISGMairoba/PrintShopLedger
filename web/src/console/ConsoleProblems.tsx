@@ -27,7 +27,8 @@ export default function ConsoleProblems({
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [problem, setProblem] = useState(''),
-    [tick, setTick] = useState(0);
+    [tick, setTick] = useState(0),
+    [kind, setKind] = useState<'' | 'error' | 'sync'>('');
   useEffect(() => {
     let live = true;
     setList(null);
@@ -55,11 +56,23 @@ export default function ConsoleProblems({
       setBusy(false);
     }
   }
+  const shown = list?.filter((p) => !kind || p.kind === kind) ?? null;
+  // Inside one business every row is that business, so its column is left out (audit C-6).
+  const all = !shopId;
   return (
     <section className="panel">
       <div className="toolbar">
         <h2>Problems</h2>
         <div className="console-filters">
+          <select
+            aria-label="Kind of problem"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as '' | 'error' | 'sync')}
+          >
+            <option value="">Errors and syncs</option>
+            <option value="error">Errors only</option>
+            <option value="sync">Syncs only</option>
+          </select>
           {!shopId && (
             <select aria-label="Business" value={business} onChange={(e) => setBusiness(e.target.value)}>
               <option value="">All businesses</option>
@@ -102,31 +115,31 @@ export default function ConsoleProblems({
       )}
       {problem && <p role="alert">{problem}</p>}
       {!list && !problem && <p className="muted">Loading…</p>}
-      {list && !list.length && (
+      {shown && !shown.length && (
         <p className="console-empty">
           <Icon name="complete" /> {open ? 'No open problems.' : 'No problems reported yet.'}
         </p>
       )}
-      {list && list.length > 0 && (
+      {shown && shown.length > 0 && (
         <ResponsiveTable
           columns={[
-            { index: 0, label: 'Problem', details: [1, 2] },
-            { index: 3, label: 'Last seen' },
-            { index: 4, label: 'Actions', actions: true },
+            { index: 0, label: 'Problem', details: all ? [1, 2] : [1] },
+            { index: all ? 3 : 2, label: 'Last seen' },
+            { index: all ? 4 : 3, label: 'Actions', actions: true },
           ]}
         >
           <table aria-label="Problems">
             <thead>
               <tr>
                 <th>Problem</th>
-                <th>Business</th>
+                {all && <th>Business</th>}
                 <th>Device</th>
                 <th>Last seen</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {list.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.id}>
                   <td>
                     <span className="console-problem">
@@ -167,7 +180,7 @@ export default function ConsoleProblems({
                       {p.detail?.stack && <pre>{p.detail.stack}</pre>}
                     </details>
                   </td>
-                  <td>{p.business}</td>
+                  {all && <td>{p.business}</td>}
                   <td>
                     {p.device || 'Unknown device'}
                     <small>{p.userLabel || 'No staff signed in'}</small>

@@ -35,7 +35,7 @@ import { applySaleAdjustment } from './sale-adjustments.mjs';
 import DueDateDialog from './DueDateDialog';
 import useSubscription, { subscriptionNotice } from './useSubscription';
 import { setWritesBlocked } from './subscription-rule.mjs';
-import { confirmSignedOut, reportDevice, sendProblems } from './device-report';
+import { ackFreshCopy, confirmSignedOut, reportDevice, sendProblems } from './device-report';
 import { historyCheckIfDue } from './history-check-store';
 import { recordProblem } from './problem-log.mjs';
 import { setMaterialsAtSale, setStockBelowZeroBlocked } from './stock-rule.mjs';
@@ -1485,6 +1485,8 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [supervisor]);
   const slowSyncs = useRef(0);
+  // Failed syncs in a row, told to the console so a device stuck on a failing sync is visible there.
+  const failedSyncs = useRef(0);
   const [syncStatus, syncNow] = useAutoSync({
     scope,
     enabled: !demo && !!scope && ready && !switchUser,
@@ -1497,6 +1499,7 @@ export default function App() {
       const shopId = shop!.id;
       const next = await syncLedger(target, shopId);
       slowSyncs.current = 0;
+      failedSyncs.current = 0;
       if (activeScope.current === target) {
         setState(next);
         channel.current?.postMessage('changed');
@@ -1509,6 +1512,12 @@ export default function App() {
         if (ran) void reportDevice(target, shopId, next, true);
       });
       void sendProblems(shopId);
+      // The console asked for a fresh copy: confirm, then download the business again
+      // (unsent work goes first).
+      if (report.freshCopy) {
+        await ackFreshCopy(shopId);
+        void downloadAgain(target);
+      }
       if (report.deviceLimit) {
         await Promise.all([
           supabase!.auth.signOut({ scope: 'local' }),
@@ -1538,6 +1547,19 @@ export default function App() {
     },
     onError: (error) => {
       const target = scope;
+      // Tell the console this sync failed (it only hears from a device after a sync otherwise).
+      failedSyncs.current += 1;
+      if (shop && navigator.onLine) {
+        const shopId = shop.id;
+        void readState(target).then((current) =>
+          reportDevice(target, shopId, current, true, {
+            message: errorMessage(error),
+            count: failedSyncs.current,
+          }),
+        );
+        // After this error is noted below.
+        setTimeout(() => void sendProblems(shopId), 0);
+      }
       void readState(target).then((next) => {
         if (activeScope.current === target) setState(next);
       });

@@ -23,6 +23,10 @@ const ignored = [
   /^Script error\.?$/i,
   /chrome-extension:|moz-extension:/i,
   /^AbortError/i,
+  // A browser offline while checking for an app update; the next check succeeds (console audit C-4).
+  /^Failed to update a ServiceWorker/i,
+  // Offline is a state, not a problem.
+  /^Connect to the internet to sync/i,
 ];
 
 /** Note a problem. kind is 'error' or 'sync'; detail is a small object (stack, page, app version). */

@@ -180,7 +180,9 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   if (!db || !navigator.onLine) throw Error('Connect to the internet to sync.');
   const check = async () => {
     const { data, error } = await db.auth.getSession();
-    if (error || data.session?.user.id !== scope.split(':')[0])
+    // An ended sign-in (expired or signed out elsewhere) is not someone else signing in (audit C-5).
+    if (error || !data.session) throw Error('Your sign-in has ended. Sign in again to sync this workspace.');
+    if (data.session.user.id !== scope.split(':')[0])
       throw Error('Your sign-in changed. Sign in again before syncing this workspace.');
   };
   await check();
