@@ -55,7 +55,15 @@ type Props = {
    * Why this person can't change an item here (empty when they can): plans/branch-services.md.
    * ownerName: the branch an item belongs to, for its badge.
    */
-  owners?: { block: (item: Service) => string; ownerName: (item: Service) => string };
+  owners?: {
+    block: (item: Service) => string;
+    ownerName: (item: Service) => string;
+    /** General Manager / Developer: make an item shared (null) or give it to a branch, with a reason. */
+    give?: {
+      branches: { id: string; name: string }[];
+      set: (serviceId: string, branch: string | null, reason: string) => Promise<void>;
+    };
+  };
   soldAt?: {
     branches: { id: string; name: string }[];
     locationsFor: (item: Service) => string[];
@@ -63,6 +71,9 @@ type Props = {
     set: (serviceId: string, branchIds: string[]) => Promise<void>;
   };
 };
+const ownerHelp =
+  "A shared item is changed from the main branch or by the General Manager. A branch's own item is " +
+  'changed and sold only at that branch (and branches whose catalogue comes from it).';
 const timestamp = (value: string) => new Date(value).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
 /** The material select's value for a choice of materials. */
 const CHOICE = '__choice';
@@ -94,6 +105,9 @@ export default function ServicesPage({
   const [priceHere, setPriceHere] = useState<Service | null>(null);
   const [listsFor, setListsFor] = useState<Service | null>(null);
   const [whereSold, setWhereSold] = useState<Service | null>(null);
+  const [ownerOf, setOwnerOf] = useState<Service | null>(null),
+    [ownerPick, setOwnerPick] = useState(''),
+    [ownerReason, setOwnerReason] = useState('');
   const [soldPicks, setSoldPicks] = useState<string[]>([]);
   const chosenHere = soldAt?.branches.some((b) => b.id === soldAt.current) ?? false;
   const [branchPriceText, setBranchPriceText] = useState('');
@@ -644,6 +658,22 @@ export default function ServicesPage({
                                   <Icon name="sales" /> Sold at
                                 </button>
                               )}
+                            {!service.archived && owners?.give && (
+                              <button
+                                className="text-button"
+                                disabled={busy}
+                                data-opens-dialog
+                                title="Shared by the business, or one branch's own item"
+                                onClick={() => {
+                                  setOwnerOf(service);
+                                  setOwnerPick(service.ownerBranch ?? '');
+                                  setOwnerReason('');
+                                  setError('');
+                                }}
+                              >
+                                <Icon name="account" /> Owner
+                              </button>
+                            )}
                             {!service.archived && service.materialId && onEditProduct && (
                               <button
                                 className="text-button"
@@ -761,6 +791,70 @@ export default function ServicesPage({
               <Icon name="save" /> Save
             </button>
           </div>
+        </Modal>
+      )}
+      {ownerOf && owners?.give && (
+        <Modal
+          title={`Who owns ${ownerOf.description}?`}
+          busy={busy}
+          onClose={() => setOwnerOf(null)}
+          footer={
+            <DialogActions
+              form="item-owner"
+              busy={busy}
+              disabled={ownerPick === (ownerOf.ownerBranch ?? '') || ownerReason.trim().length < 3}
+              onCancel={() => setOwnerOf(null)}
+            >
+              <Icon name="save" /> Save
+            </DialogActions>
+          }
+        >
+          <form
+            id="item-owner"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const give = owners.give;
+              if (!give) return;
+              try {
+                await give.set(ownerOf.id, ownerPick || null, ownerReason.trim());
+                setOwnerOf(null);
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : String(cause));
+              }
+            }}
+          >
+            <p>{ownerHelp}</p>
+            {error && (
+              <p role="alert" className="notice">
+                {error}
+              </p>
+            )}
+            <label className="check-label">
+              <input type="radio" name="owner" checked={ownerPick === ''} onChange={() => setOwnerPick('')} />
+              Shared by the business
+            </label>
+            {owners.give.branches.map((b) => (
+              <label key={b.id} className="check-label">
+                <input
+                  type="radio"
+                  name="owner"
+                  checked={ownerPick === b.id}
+                  onChange={() => setOwnerPick(b.id)}
+                />
+                {b.name}'s own item
+              </label>
+            ))}
+            <label>
+              Reason
+              <input
+                value={ownerReason}
+                maxLength={300}
+                required
+                onChange={(e) => setOwnerReason(e.target.value)}
+                placeholder="e.g. only Zoo Road makes these"
+              />
+            </label>
+          </form>
         </Modal>
       )}
       {listsFor && (
