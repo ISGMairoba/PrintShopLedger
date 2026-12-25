@@ -129,9 +129,12 @@ export async function changePassword(password: string) {
   if (error) throw Error(error.message);
 }
 
-export type SavedSettings = { settings: unknown; version: number; modifiedAt: string } | null;
+export type SavedSettings = { settings: unknown; version: number; modifiedAt: string | null };
+/** A business that never saved its settings comes back with settings null and version 0. */
 export const businessSettings = (id: string) =>
-  call<SavedSettings>('console_business_settings', { p_shop: id });
+  call<SavedSettings | null>('console_business_settings', { p_shop: id }).then(
+    (saved): SavedSettings => saved ?? { settings: null, version: 0, modifiedAt: null },
+  );
 export const saveBusinessSettings = (id: string, version: number, settings: unknown) =>
   call<{ version: number; modified_at: string }>('console_save_business_settings', {
     p_shop: id,
@@ -282,6 +285,25 @@ export type TrialSettings = {
 export const trialSettings = () => call<TrialSettings>('console_trial_settings');
 export const saveTrialSettings = (trial: TrialSettings) =>
   call<null>('console_save_trial_settings', { p_trial: trial });
+export type ServerBackup = {
+  id: string;
+  kind: 'reset' | 'manual';
+  reason: string;
+  madeBy: string;
+  madeAt: string;
+  rows: number;
+  bytes: number;
+};
+/** Backups kept on the server (console audit C-19); a reset always makes one first. */
+export const serverBackups = (shopId: string) =>
+  call<ServerBackup[]>('console_business_backups', { p_shop: shopId });
+/** Console owners only: back up, then remove the business's records (console audit C-18). */
+export const resetBusiness = (shopId: string, name: string, reason: string) =>
+  call<{ backup: string; rows: number }>('console_reset_business', {
+    p_shop: shopId,
+    p_name: name,
+    p_reason: reason,
+  });
 export const businessBackup = (shopId: string) =>
   call<Record<string, unknown>>('console_business_backup', { p_shop: shopId });
 

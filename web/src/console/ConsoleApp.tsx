@@ -5,7 +5,7 @@ import './console.css';
 import BusinessSettingsPage from '../BusinessSettingsPage';
 import { BusinessOptionsContext } from '../BusinessOptionsContext';
 import { TermsProvider } from '../Words';
-import { validateBranding } from '../business-branding.mjs';
+import { defaultBranding, validateBranding } from '../business-branding.mjs';
 import type { Branding } from '../useBusinessBranding';
 import { currency } from '../receipts.mjs';
 import {
@@ -33,6 +33,8 @@ import {
   type ConsoleAction,
   type ConsoleMember,
   type TeamMember,
+  resetBusiness,
+  serverBackups,
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
 import ConsoleConfirm from './ConsoleConfirm';
@@ -84,6 +86,7 @@ const actionLabels: Record<string, string> = {
   'staff.restore': 'Restored staff',
   'staff.password_reset': 'Set staff password',
   'subscription.payment_voided': 'Voided a payment',
+  'business.reset': 'Reset the business data',
   'device.sign-out': 'Asked a device to sign out',
   'device.cancel-sign-out': 'Cancelled a device sign-out',
   'device.forget': 'Removed a device from the list',
@@ -188,7 +191,9 @@ export default function ConsoleApp() {
       </header>
       <main className="console-main">
         {view.page === 'businesses' && <Businesses onOpen={(id) => go({ page: 'business', id })} />}
-        {view.page === 'business' && <Business id={view.id} onBack={() => go({ page: 'businesses' })} />}
+        {view.page === 'business' && (
+          <Business id={view.id} owner={me.role === 'owner'} onBack={() => go({ page: 'businesses' })} />
+        )}
         {view.page === 'plans' && <ConsolePlans />}
         {view.page === 'problems' && <AllProblems />}
         {view.page === 'activity' && <Activity />}
@@ -372,7 +377,7 @@ function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function Business({ id, onBack }: { id: string; onBack: () => void }) {
+function Business({ id, owner, onBack }: { id: string; owner: boolean; onBack: () => void }) {
   const { data, error, reload } = useLoad(() => business(id), [id]);
   const log = useLoad(() => activity(id), [id]);
   if (error)
@@ -388,6 +393,7 @@ function Business({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <BusinessView
       data={data}
+      owner={owner}
       log={log.data ?? []}
       onBack={onBack}
       onChanged={() => {
@@ -400,11 +406,13 @@ function Business({ id, onBack }: { id: string; onBack: () => void }) {
 
 function BusinessView({
   data,
+  owner,
   log,
   onBack,
   onChanged,
 }: {
   data: BusinessDetail;
+  owner: boolean;
   log: ConsoleAction[];
   onBack: () => void;
   onChanged: () => void;
@@ -454,7 +462,9 @@ function BusinessView({
           </button>
         ))}
       </div>
-      {tab === 'settings' && <ConsoleSettings shopId={data.id} onSaved={onChanged} />}
+      {tab === 'settings' && (
+        <ConsoleSettings shopId={data.id} businessName={data.name} onSaved={onChanged} />
+      )}
       {tab === 'staff' && <ConsoleStaff data={data} onChanged={onChanged} />}
       {tab === 'devices' && <ConsoleDevices shopId={data.id} onChanged={onChanged} />}
       {tab === 'subscription' && (
@@ -556,6 +566,7 @@ function BusinessView({
             <h2>Console activity for this business</h2>
             <ActivityTable rows={log} showBusiness={false} />
           </section>
+          <BusinessData shopId={data.id} name={data.name} owner={owner} onChanged={onChanged} />
         </>
       )}
     </>
@@ -563,17 +574,24 @@ function BusinessView({
 }
 
 /** The business's own Business Settings page, saved from the console with every tab. */
-function ConsoleSettings({ shopId, onSaved }: { shopId: string; onSaved: () => void }) {
+function ConsoleSettings({
+  shopId,
+  businessName,
+  onSaved,
+}: {
+  shopId: string;
+  businessName: string;
+  onSaved: () => void;
+}) {
   const { data, error, reload } = useLoad(() => businessSettings(shopId), [shopId]);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p className="muted">Loading…</p>;
-  if (data.settings === null)
-    return (
-      <p className="muted">This business has not saved its settings yet. Open it once in the app first.</p>
-    );
+  // A business that never saved its settings (new, or just reset) starts from the defaults; the first
+  // save creates them (console audit C-15).
+  const fresh = data.settings === null;
   let settings: Branding;
   try {
-    settings = validateBranding(data.settings);
+    settings = fresh ? { ...defaultBranding(), businessName } : validateBranding(data.settings);
   } catch (cause) {
     return (
       <p role="alert">
@@ -584,14 +602,19 @@ function ConsoleSettings({ shopId, onSaved }: { shopId: string; onSaved: () => v
   return (
     <BusinessOptionsContext.Provider value={settings.options}>
       <TermsProvider value={settings.terms}>
+        {fresh && (
+          <p className="notice">
+            This business has not saved its settings yet. These are the defaults; saving here creates them.
+          </p>
+        )}
         <BusinessSettingsPage
-          key={data.version}
+          key={fresh ? 0 : data.version}
           settings={settings}
-          version={data.version}
+          version={fresh ? 0 : data.version}
           ready
           online
           demo={false}
-          modifiedAt={data.modifiedAt}
+          modifiedAt={data.modifiedAt ?? undefined}
           accessLevel={5}
           onSave={async (next, version) => {
             const saved = await saveBusinessSettings(shopId, version, validateBranding(next));
@@ -973,6 +996,7 @@ function Team({ me }: { me: ConsoleMember }) {
     [problem, setProblem] = useState(''),
     [busy, setBusy] = useState(false);
   const owner = me.role === 'owner';
+  const [resetting, setResetting] = useState<TeamMember | null>(null);
   async function act(work: () => Promise<unknown>, done: string) {
     setBusy(true);
     setProblem('');
@@ -1076,6 +1100,14 @@ function Team({ me }: { me: ConsoleMember }) {
                               <Icon name={m.disabled ? 'restore' : 'archive'} />{' '}
                               {m.disabled ? 'Turn on' : 'Turn off'}
                             </button>
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={busy}
+                              onClick={() => setResetting(m)}
+                            >
+                              <Icon name="account" /> Set password
+                            </button>
                           </div>
                         )}
                       </td>
@@ -1087,6 +1119,42 @@ function Team({ me }: { me: ConsoleMember }) {
           </ResponsiveTable>
         )}
       </section>
+      {owner && resetting && (
+        <section className="panel">
+          <h2>Set a password for {resetting.name}</h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              const target = resetting;
+              void act(
+                () =>
+                  teamAction({
+                    action: 'reset-password',
+                    userId: target.userId,
+                    password: String(f.get('password')),
+                  }).then(() => setResetting(null)),
+                `New password set for ${target.name}. Tell them in person.`,
+              );
+            }}
+          >
+            <fieldset disabled={busy}>
+              <label>
+                New password
+                <input name="password" type="password" minLength={12} autoComplete="new-password" required />
+              </label>
+              <div className="material-actions">
+                <button type="button" className="secondary" onClick={() => setResetting(null)}>
+                  <Icon name="close" /> Cancel
+                </button>
+                <button type="submit">
+                  <Icon name="save" /> Set password
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </section>
+      )}
       {owner && (
         <section className="panel">
           <h2>Add a team member</h2>
@@ -1388,6 +1456,103 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
     </section>
   );
 }
+
+/** Server backups and, for console owners, resetting the business's records (audit C-18, C-19). */
+function BusinessData({
+  shopId,
+  name,
+  owner,
+  onChanged,
+}: {
+  shopId: string;
+  name: string;
+  owner: boolean;
+  onChanged: () => void;
+}) {
+  const { data, error, reload } = useLoad(() => serverBackups(shopId), [shopId]);
+  const [asking, setAsking] = useState(false),
+    [message, setMessage] = useState('');
+  return (
+    <section className="panel">
+      <h2>Business data</h2>
+      <p className="muted">
+        Backups kept on the server. A reset always makes one first. Download backup (at the top) saves a copy
+        to this computer.
+      </p>
+      {message && (
+        <p role="status" className="notice notice-success">
+          {message}
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {data && !data.length && <p className="muted">No server backups yet.</p>}
+      {data && data.length > 0 && (
+        <ResponsiveTable columns={[{ index: 0, label: 'Backup', details: [1, 2] }]}>
+          <table aria-label="Server backups">
+            <thead>
+              <tr>
+                <th>Made</th>
+                <th>Why</th>
+                <th className="numeric">Records</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((b) => (
+                <tr key={b.id}>
+                  <td>
+                    {when(b.madeAt)}
+                    <small>
+                      {b.kind === 'reset' ? 'Before a reset' : 'By hand'}
+                      {b.madeBy ? ` · ${b.madeBy}` : ''}
+                    </small>
+                  </td>
+                  <td>{b.reason || '—'}</td>
+                  <td className="numeric">
+                    {b.rows.toLocaleString('en-NG')}
+                    <small>{kb(b.bytes)}</small>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ResponsiveTable>
+      )}
+      {owner && (
+        <div className="material-actions">
+          <button type="button" className="secondary danger-text" onClick={() => setAsking(true)}>
+            <Icon name="undo" /> Reset business data
+          </button>
+        </div>
+      )}
+      {asking && (
+        <ConsoleConfirm
+          title={`Reset ${name}?`}
+          action="Reset business data"
+          reason
+          typeToConfirm={name}
+          onCancel={() => setAsking(false)}
+          onConfirm={async (reason) => {
+            const result = await resetBusiness(shopId, name, reason);
+            setAsking(false);
+            setMessage(
+              `${name} is reset. ${result.rows.toLocaleString('en-NG')} records are in a server backup. ` +
+                'Its devices download the empty business on their next sync.',
+            );
+            reload();
+            onChanged();
+          }}
+        >
+          <p>{resetText}</p>
+        </ConsoleConfirm>
+      )}
+    </section>
+  );
+}
+const resetText =
+  'Sales, payments, receipts, customers, services, products, materials, stock, expenses, quotations, ' +
+  'settings and history are removed, after a backup is kept on the server. The business, its people and ' +
+  'their sign-ins, its devices, its plan and subscription payments, and this console history stay. ' +
+  'It starts again with the default Cash and Bank accounts.';
 
 /** Downloads everything about one business as a single file, for safekeeping. */
 function BackupButton({ shopId, name, onDone }: { shopId: string; name: string; onDone: () => void }) {
