@@ -175,12 +175,18 @@ export type DeviceRow = {
   lastSeen: string;
   signOutRequestedAt: string | null;
   signedOutAt: string | null;
+  /** Failed syncs in a row (0 after a successful one) and the latest error (audit C-1). */
+  syncFailures?: number;
+  syncFailedAt?: string | null;
+  syncError?: string | null;
+  freshCopyRequestedAt?: string | null;
+  freshCopyDoneAt?: string | null;
 };
 export const devices = (shopId: string) => call<DeviceRow[]>('console_devices', { p_shop: shopId });
 export const deviceAction = (
   shopId: string,
   deviceId: string,
-  action: 'sign-out' | 'cancel-sign-out' | 'forget',
+  action: 'sign-out' | 'cancel-sign-out' | 'fresh-copy' | 'cancel-fresh-copy' | 'forget',
 ) => call<null>('console_device_action', { p_shop: shopId, p_device: deviceId, p_action: action });
 
 export type SubscriptionState = 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'suspended';

@@ -35,6 +35,8 @@ import {
   type TeamMember,
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
+import ConsoleConfirm from './ConsoleConfirm';
+import { deviceState, sortDevices } from './device-status.mjs';
 import { ConsoleUsage } from './ConsoleUsage';
 import { Badge, ConsolePlans, ConsoleSubscription, StateBadge } from './ConsoleSubscription';
 
@@ -55,6 +57,13 @@ const ago = (value: string | null) => {
 };
 const kb = (bytes: number) =>
   bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+type DeviceAction = Parameters<typeof deviceAction>[2];
+const freshCopyHint = 'The device downloads the business again on its next sync. Unsent work is sent first.';
+const failureText = (d: DeviceRow) => {
+  const times = d.syncFailures === 1 ? 'sync' : 'syncs in a row';
+  const error = d.syncError ? `: ${d.syncError}` : '';
+  return `${d.syncFailures} failed ${times}, last ${ago(d.syncFailedAt ?? null)}${error}`;
+};
 const actionLabels: Record<string, string> = {
   'business.viewed': 'Opened business',
   'business.backup': 'Downloaded a backup',
@@ -77,6 +86,8 @@ const actionLabels: Record<string, string> = {
   'device.sign-out': 'Asked a device to sign out',
   'device.cancel-sign-out': 'Cancelled a device sign-out',
   'device.forget': 'Removed a device from the list',
+  'device.fresh-copy': 'Asked a device for a fresh copy',
+  'device.cancel-fresh-copy': 'Cancelled a fresh copy',
   'plan.saved': 'Saved a plan',
   'subscription.saved': 'Changed the subscription',
   'subscription.payment': 'Recorded a payment',
@@ -1117,8 +1128,9 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
   const { data, error, reload } = useLoad(() => devices(shopId), [shopId]);
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
-    [problem, setProblem] = useState('');
-  async function act(device: DeviceRow, action: 'sign-out' | 'cancel-sign-out' | 'forget', done: string) {
+    [problem, setProblem] = useState(''),
+    [confirm, setConfirm] = useState<{ device: DeviceRow; action: 'sign-out' | 'forget' } | null>(null);
+  async function act(device: DeviceRow, action: DeviceAction, done: string) {
     setBusy(true);
     setMessage('');
     setProblem('');
@@ -1127,38 +1139,46 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
       setMessage(done);
       reload();
       onChanged();
-    } catch (cause) {
-      setProblem(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
     }
   }
-  const status = (d: DeviceRow) =>
-    d.signOutRequestedAt && (!d.signedOutAt || d.signedOutAt < d.signOutRequestedAt)
-      ? 'Sign-out requested'
-      : d.signedOutAt && d.signOutRequestedAt
-        ? `Signed out ${ago(d.signedOutAt)}`
-        : Date.now() - Date.parse(d.lastSeen) < 15 * 60000
-          ? 'In use'
-          : 'Idle';
+  const run = (device: DeviceRow, action: DeviceAction, done: string) =>
+    act(device, action, done).catch((cause) =>
+      setProblem(cause instanceof Error ? cause.message : String(cause)),
+    );
+  const freshAsked = (d: DeviceRow) =>
+    !!d.freshCopyRequestedAt && (!d.freshCopyDoneAt || d.freshCopyDoneAt < d.freshCopyRequestedAt);
+  const list = data ? (sortDevices(data) as DeviceRow[]) : null;
   return (
     <section className="panel">
       <h2>Devices</h2>
       <p className="muted">
-        Each phone or computer reports itself when it syncs, at most every few minutes. Signing a device out
-        happens the next time it syncs; any unsent work stays on it and sends after the next sign-in.
+        Each phone or computer reports itself when it syncs, at most every few minutes, and when a sync fails.
+        What it shows is what the device said last time: one that has gone quiet is marked, with any work it
+        has not sent. Signing out and fresh copies happen the next time the device syncs; unsent work always
+        stays on it and sends first.
       </p>
       {message && (
         <p role="status" className="notice notice-success">
           {message}
         </p>
       )}
-      {(problem || error) && <p role="alert">{problem || error}</p>}
+      {(problem || error) && (
+        <p role="alert">
+          {problem || error}{' '}
+          {error && (
+            <button type="button" className="link-button" onClick={reload}>
+              Try again
+            </button>
+          )}
+        </p>
+      )}
       {!data && !error && <p className="muted">Loading…</p>}
-      {data && !data.length && (
+      {list && !list.length && (
         <p className="muted">No device has reported yet. Devices appear after their next sync.</p>
       )}
-      {data && data.length > 0 && (
+      {list && list.length > 0 && (
         <ResponsiveTable
           columns={[
             { index: 0, label: 'Device', details: [1, 2, 3] },
@@ -1176,81 +1196,145 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
               </tr>
             </thead>
             <tbody>
-              {data.map((d) => (
-                <tr key={d.id}>
-                  <td>
-                    {d.name || 'Unknown device'}
-                    <small>
-                      {d.userLabel || 'No staff signed in'} · app {d.appVersion || '—'}
-                    </small>
-                  </td>
-                  <td>
-                    {ago(d.lastSeen)}
-                    <small>{status(d)}</small>
-                  </td>
-                  <td>
-                    {d.pending ? `${d.pending} unsent` : 'All sent'}
-                    {d.held > 0 && <small className="danger-text">{d.held} waiting for review</small>}
-                    <small>Last sync {ago(d.lastSynced)}</small>
-                  </td>
-                  <td>
-                    {d.history?.checked
-                      ? d.history.differing
-                        ? `${d.history.differing} differ`
-                        : `All ${d.history.checked} match`
-                      : 'Not run yet'}
-                    {d.history?.checkedAt && <small>{ago(d.history.checkedAt)}</small>}
-                    {d.history?.windows?.length ? (
+              {list.map((d) => {
+                const state = deviceState(d);
+                return (
+                  <tr key={d.id}>
+                    <td>
+                      {d.name || 'Unknown device'}
                       <small>
-                        {d.history.windows
-                          .map(
-                            (w) =>
-                              `${w.label} ${w.differing ? `✗ ${w.differing}` : '✓'} (${w.leftOut} older)`,
-                          )
-                          .join(' · ')}
+                        {d.userLabel || 'No staff signed in'} · app {d.appVersion || '—'}
                       </small>
-                    ) : null}
-                  </td>
-                  <td>
-                    <div className="material-actions">
-                      {status(d) === 'Sign-out requested' ? (
+                    </td>
+                    <td>
+                      {ago(d.lastSeen)}
+                      <small>
+                        <Badge tone={state.tone}>{state.label}</Badge>
+                      </small>
+                    </td>
+                    <td>
+                      {d.pending ? `${d.pending} unsent` : 'All sent'}
+                      {d.held > 0 && <small className="danger-text">{d.held} waiting for review</small>}
+                      {!!d.syncFailures && <small className="danger-text">{failureText(d)}</small>}
+                      <small>Last good sync {ago(d.lastSynced)}</small>
+                      {freshAsked(d) && <small>Fresh copy asked {ago(d.freshCopyRequestedAt ?? null)}</small>}
+                    </td>
+                    <td>
+                      {d.history?.checked
+                        ? d.history.differing
+                          ? `${d.history.differing} differ`
+                          : `All ${d.history.checked} match`
+                        : 'Not run yet'}
+                      {d.history?.checkedAt && <small>{ago(d.history.checkedAt)}</small>}
+                      {d.history?.windows?.length ? (
+                        <small>
+                          {d.history.windows
+                            .map(
+                              (w) =>
+                                `${w.label} ${w.differing ? `✗ ${w.differing}` : '✓'} (${w.leftOut} older)`,
+                            )
+                            .join(' · ')}
+                        </small>
+                      ) : null}
+                    </td>
+                    <td>
+                      <div className="material-actions">
+                        {freshAsked(d) ? (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => run(d, 'cancel-fresh-copy', 'Fresh copy cancelled.')}
+                          >
+                            <Icon name="restore" /> Cancel fresh copy
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            title={freshCopyHint}
+                            onClick={() =>
+                              run(
+                                d,
+                                'fresh-copy',
+                                `${d.name || 'The device'} downloads a fresh copy the next time it syncs.`,
+                              )
+                            }
+                          >
+                            <Icon name="sync" /> Fresh copy
+                          </button>
+                        )}
+                        {state.label === 'Sign-out requested' ? (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => run(d, 'cancel-sign-out', 'Sign-out cancelled.')}
+                          >
+                            <Icon name="restore" /> Cancel sign-out
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => setConfirm({ device: d, action: 'sign-out' })}
+                          >
+                            <Icon name="close" /> Sign out
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="secondary"
                           disabled={busy}
-                          onClick={() => act(d, 'cancel-sign-out', 'Sign-out cancelled.')}
+                          onClick={() => setConfirm({ device: d, action: 'forget' })}
                         >
-                          <Icon name="restore" /> Cancel sign-out
+                          <Icon name="archive" /> Remove from list
                         </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="secondary"
-                          disabled={busy}
-                          onClick={() =>
-                            act(d, 'sign-out', `${d.name} will sign out the next time it syncs.`)
-                          }
-                        >
-                          <Icon name="close" /> Sign out
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          act(d, 'forget', `${d.name} removed from the list. It reappears if used again.`)
-                        }
-                      >
-                        <Icon name="archive" /> Remove from list
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </ResponsiveTable>
+      )}
+      {confirm && (
+        <ConsoleConfirm
+          title={
+            confirm.action === 'sign-out' ? 'Sign out this device?' : 'Remove this device from the list?'
+          }
+          action={confirm.action === 'sign-out' ? 'Sign out' : 'Remove from list'}
+          onCancel={() => setConfirm(null)}
+          onConfirm={async () => {
+            const d = confirm.device;
+            await act(
+              d,
+              confirm.action,
+              confirm.action === 'sign-out'
+                ? `${d.name || 'The device'} will sign out the next time it syncs.`
+                : `${d.name || 'The device'} removed from the list. It reappears if used again.`,
+            );
+            setConfirm(null);
+          }}
+        >
+          <p>
+            <strong>{confirm.device.name || 'Unknown device'}</strong>
+            {confirm.device.userLabel ? `, used by ${confirm.device.userLabel}` : ''}.
+          </p>
+          {confirm.action === 'sign-out' ? (
+            <p>
+              It signs out the next time it syncs. Work it has not sent stays on it and sends after the next
+              sign-in{confirm.device.pending ? ` (${confirm.device.pending} unsent now)` : ''}.
+            </p>
+          ) : (
+            <p>
+              Only the console's list changes; the device is not signed out and appears again if it is used.
+            </p>
+          )}
+        </ConsoleConfirm>
       )}
     </section>
   );

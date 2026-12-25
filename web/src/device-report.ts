@@ -46,13 +46,21 @@ function historySummary(scope: string) {
  * and { deviceLimit } when it is a new device and the business already uses all its devices.
  * Never throws: a failed report only waits for the next sync.
  */
-export async function reportDevice(scope: string, shopId: string, state: LocalState, force = false) {
+export async function reportDevice(
+  scope: string,
+  shopId: string,
+  state: LocalState,
+  force = false,
+  failure?: { message: string; count: number },
+) {
   const id = deviceId();
-  const none = { signOut: false, deviceLimit: 0 };
+  const none = { signOut: false, deviceLimit: 0, freshCopy: false };
   if (!supabase || !id) return none;
   const held = Object.keys(state.syncConflicts ?? {}).length;
   const key = `${shopId}:${state.pending.length}:${held}`;
   if (!force && key === last.key && Date.now() - last.at < EVERY) return none;
+  // After a failure report, the next successful sync always reports, to clear it.
+  if (failure) last = { at: 0, key: '' };
   try {
     const { data, error } = await supabase
       .rpc('report_device', {
@@ -65,17 +73,32 @@ export async function reportDevice(scope: string, shopId: string, state: LocalSt
           held,
           lastSynced: state.lastSynced ?? null,
           history: historySummary(scope),
+          ...(failure ? { failure: { message: failure.message.slice(0, 300), count: failure.count } } : {}),
         },
       })
       .abortSignal(AbortSignal.timeout(15000));
     if (error) return none;
-    const result = (data ?? {}) as { signOut?: boolean; deviceLimit?: number };
-    // A refused new device asks again on its next sync.
-    if (!result.deviceLimit) last = { at: Date.now(), key };
-    return { signOut: !!result.signOut, deviceLimit: Number(result.deviceLimit ?? 0) };
+    const result = (data ?? {}) as { signOut?: boolean; deviceLimit?: number; freshCopy?: boolean };
+    // A refused new device asks again on its next sync. A failure report never counts as the
+    // latest report, so the next successful sync clears the failure in the console.
+    if (!result.deviceLimit && !failure) last = { at: Date.now(), key };
+    return {
+      signOut: !!result.signOut,
+      deviceLimit: Number(result.deviceLimit ?? 0),
+      freshCopy: !!result.freshCopy,
+    };
   } catch {
     return none;
   }
+}
+/** Tell the console this device has started the fresh copy it asked for. */
+export async function ackFreshCopy(shopId: string) {
+  const id = deviceId();
+  if (!supabase || !id) return;
+  await supabase.rpc('ack_device_fresh_copy', { p_shop: shopId, p_device: id }).then(
+    () => undefined,
+    () => undefined,
+  );
 }
 /** Tell the console this device has signed out. */
 export async function confirmSignedOut(shopId: string) {
