@@ -41,6 +41,7 @@ import {
 import ConsoleProblems from './ConsoleProblems';
 import ConsoleConfirm from './ConsoleConfirm';
 import { deviceState, sortDevices } from './device-status.mjs';
+import { businessShows, findActivity, findBusinesses } from './console-filters.mjs';
 import { ConsoleUsage } from './ConsoleUsage';
 import { Badge, ConsolePlans, ConsoleSubscription, StateBadge } from './ConsoleSubscription';
 
@@ -62,6 +63,8 @@ const ago = (value: string | null) => {
 const kb = (bytes: number) =>
   bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 type DeviceAction = Parameters<typeof deviceAction>[2];
+type BusinessShow = keyof typeof businessShows;
+type BusinessSort = 'name' | 'activity' | 'sales' | 'renews';
 const freshCopyHint = 'The device downloads the business again on its next sync. Unsent work is sent first.';
 const failureText = (d: DeviceRow) => {
   const times = d.syncFailures === 1 ? 'sync' : 'syncs in a row';
@@ -273,13 +276,12 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
 
 function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
   const { data, error } = useLoad(businesses, []);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(''),
+    [show, setShow] = useState<BusinessShow>(''),
+    [sort, setSort] = useState<BusinessSort>('name');
   const shown = useMemo(
-    () =>
-      (data ?? []).filter((b) =>
-        `${b.name} ${b.ownerEmail ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()),
-      ),
-    [data, query],
+    () => findBusinesses(data ?? [], { query, show, sort }) as BusinessRow[],
+    [data, query, show, sort],
   );
   const total = (key: keyof BusinessRow) => (data ?? []).reduce((n, b) => n + Number(b[key] ?? 0), 0);
   return (
@@ -307,14 +309,28 @@ function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
           <input
             type="search"
             aria-label="Search businesses"
-            placeholder="Search by name or email"
+            placeholder="Search by name, email or plan"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value as BusinessShow)}>
+            <option value="">All businesses</option>
+            <option value="problems">Open problems</option>
+            <option value="renewing">Renews in 14 days</option>
+            <option value="lapsed">Grace, expired or suspended</option>
+            <option value="quiet">Quiet for 7 days</option>
+          </select>
+          <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as BusinessSort)}>
+            <option value="name">Sort: name</option>
+            <option value="activity">Sort: latest activity</option>
+            <option value="sales">Sort: sales (30 days)</option>
+            <option value="renews">Sort: ends soonest</option>
+          </select>
         </div>
         {error && <p role="alert">{error}</p>}
         {!data && !error && <p className="muted">Loading…</p>}
-        {data && (
+        {data && !shown.length && <p className="muted">No businesses match. Clear the search or filter.</p>}
+        {data && shown.length > 0 && (
           <ResponsiveTable
             columns={[
               { index: 0, label: 'Business', details: [1, 2, 3, 4] },
@@ -982,16 +998,76 @@ function ActivityTable({ rows, showBusiness = true }: { rows: ConsoleAction[]; s
 }
 
 function Activity() {
-  const { data, error } = useLoad(() => activity(null), []);
+  const [limit, setLimit] = useState(300);
+  const { data, error } = useLoad(() => activity(null, limit), [limit]);
+  const [shopId, setShopId] = useState(''),
+    [actor, setActor] = useState(''),
+    [kind, setKind] = useState(''),
+    [query, setQuery] = useState('');
+  const rows = data ?? [];
+  const pick = (key: (a: ConsoleAction) => string) => [...new Set(rows.map(key).filter(Boolean))].sort();
+  const places = [
+    ...new Map(rows.filter((a) => a.shopId).map((a) => [a.shopId as string, a.business ?? ''])).entries(),
+  ];
+  const shown = findActivity(rows, { shopId, actor, kind, query }, actionLabels) as ConsoleAction[];
   return (
     <section className="panel">
-      <h2>Activity log</h2>
-      <p className="muted">Everything done from the console, newest first.</p>
+      <div className="toolbar">
+        <h2>Activity log</h2>
+        <input
+          type="search"
+          aria-label="Search activity"
+          placeholder="Search actions, reasons, names"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select aria-label="Business" value={shopId} onChange={(e) => setShopId(e.target.value)}>
+          <option value="">All businesses</option>
+          {places.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Person" value={actor} onChange={(e) => setActor(e.target.value)}>
+          <option value="">Everyone</option>
+          {pick((a) => a.actorName).map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+        <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">All actions</option>
+          {pick((a) => a.action.split('.')[0]).map((k) => (
+            <option key={k} value={k}>
+              {actionKinds[k] ?? k}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="muted">
+        Newest first: the latest {rows.length.toLocaleString('en-NG')} entries
+        {shown.length !== rows.length ? `, ${shown.length.toLocaleString('en-NG')} shown` : ''}.
+      </p>
       {error && <p role="alert">{error}</p>}
-      {data ? <ActivityTable rows={data} /> : !error && <p className="muted">Loading…</p>}
+      {data ? <ActivityTable rows={shown} /> : !error && <p className="muted">Loading…</p>}
+      {data && rows.length >= limit && limit < 1000 && (
+        <button type="button" className="secondary" onClick={() => setLimit((n) => Math.min(n + 300, 1000))}>
+          Load older
+        </button>
+      )}
     </section>
   );
 }
+const actionKinds: Record<string, string> = {
+  business: 'Business data',
+  staff: 'Staff',
+  subscription: 'Subscription',
+  settings: 'Settings',
+  device: 'Devices',
+  problem: 'Problems',
+  team: 'Console team',
+  plan: 'Plans',
+};
 
 function Team({ me }: { me: ConsoleMember }) {
   const { data, error, reload } = useLoad(team, []);

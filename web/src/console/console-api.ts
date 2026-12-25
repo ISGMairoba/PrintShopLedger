@@ -75,8 +75,8 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 export const whoami = () => call<ConsoleMember | null>('console_whoami');
 export const businesses = () => call<BusinessRow[]>('console_businesses');
 export const business = (id: string) => call<BusinessDetail>('console_business', { p_shop: id });
-export const activity = (shopId: string | null = null) =>
-  call<ConsoleAction[]>('console_activity', { p_shop: shopId, p_limit: 300 });
+export const activity = (shopId: string | null = null, limit = 300) =>
+  call<ConsoleAction[]>('console_activity', { p_shop: shopId, p_limit: limit });
 export const team = () => call<TeamMember[]>('console_team');
 export const setMember = (m: { userId: string; name: string; role: string; disabled: boolean }) =>
   call<null>('console_set_member', {
