@@ -532,3 +532,8 @@ td .console-badge + small {
   min-width: 0;
   width: 100%;
 }
+/* A voided subscription payment stays in the history, struck through (console audit C-20). */
+.console-void .numeric {
+  text-decoration: line-through;
+  color: var(--muted, #5d6862);
+}

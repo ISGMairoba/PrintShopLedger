@@ -53,6 +53,7 @@ try {
     let settingsVersion = 5,
       settings = { ...defaultBranding(), businessName: 'Mairoba Studios' };
     const saved = [];
+    const reasons = [];
     await context.route('https://*.supabase.co/**', async (route) => {
       const path = new URL(route.request().url()).pathname;
       calls.push(path.split('/').pop());
@@ -196,6 +197,7 @@ try {
       } else if (path.endsWith('/console_save_staff')) {
         const body = route.request().postDataJSON();
         saved.push(['staff', body.p_action, body.p_data.id, body.p_data.role ?? null]);
+        reasons.push(body.p_data.reason ?? null);
         result = null;
       } else if (path.endsWith('/console_devices'))
         result = [
@@ -444,10 +446,19 @@ try {
       path: `/tmp/console-staff-${mobile ? 'mobile' : 'desktop'}.png`,
       fullPage: true,
     });
+    // Changing a role and removing access ask first, with a reason (console audit C-8, C-9).
     await page.getByLabel('Role of Ada', { exact: true }).selectOption('admin');
-    await page.getByText('Ada is now admin.').waitFor();
+    const roleDialog = page.getByRole('dialog', { name: "Change Ada's role?" });
+    await roleDialog.getByText('Ada goes from Manager to Admin.').waitFor();
+    await roleDialog.getByLabel('Reason (kept in the Activity log)').fill('Promoted by the owner');
+    await roleDialog.getByRole('button', { name: 'Change role', exact: true }).click();
+    await page.getByText('Ada is now Admin.').waitFor();
+    assert.equal(reasons.at(-1), 'Promoted by the owner');
     const staffTable = page.getByRole('table', { name: 'Staff accounts' });
     await staffTable.getByRole('row', { name: /Ada/ }).getByRole('button', { name: 'Remove access' }).click();
+    const accessDialog = page.getByRole('dialog', { name: "Remove Ada's access?" });
+    await accessDialog.getByLabel('Reason (kept in the Activity log)').fill('Left the business');
+    await accessDialog.getByRole('button', { name: 'Remove access', exact: true }).click();
     await page.getByText('Ada can no longer sign in.').waitFor();
     if (mobile) {
       // On phones the other actions are under More.
