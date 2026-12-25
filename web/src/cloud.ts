@@ -3,6 +3,7 @@ import { indexLedger, recoverLedger } from './ledger-verification.mjs';
 import { readLedger } from './ledger-download.mjs';
 import { sameEvent } from './sale-adjustments.mjs';
 import { acknowledgeReviews, blockedWork, projectPending } from './sync-dependencies.mjs';
+import { isRefusal, keepRefusals, noteRefusal } from './sync-refusals.mjs';
 import {
   mergeChanges,
   needsFullSync,
@@ -264,7 +265,18 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       }));
       continue;
     }
-    if (error && ['PT409', '40001', 'P0002'].includes(error.code)) {
+    // A change the server keeps refusing (not the network, not access) is held for review after
+    // 5 refusals over 30 minutes, so it no longer stops everything else (sync-refusals.mjs).
+    const refused = { tooOften: false };
+    if (error && !['PT409', '40001', 'P0002'].includes(error.code) && isRefusal(error)) {
+      await check();
+      await mutateState(scope, (current) => {
+        const noted = noteRefusal(current.syncRefusals, event.id, error.message);
+        refused.tooOften = noted.hold;
+        return { ...current, syncRefusals: noted.refusals };
+      });
+    }
+    if (error && (['PT409', '40001', 'P0002'].includes(error.code) || refused.tooOften)) {
       // Upload only after the server rejects an operation, and persist the hold before proceeding.
       await check();
       await mutateState(scope, (current) => ({
@@ -275,6 +287,8 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
         .rpc('submit_sync_conflict', { p_shop: shopId, p_event: event, p_message: error.message })
         .setHeader('x-psl-branch', branch)
         .abortSignal(AbortSignal.timeout(30000));
+      // A kind remote review cannot take stays held on this device, as above.
+      if (uploadError && /Invalid conflict operation/.test(uploadError.message)) continue;
       if (uploadError)
         throw Error(
           'Could not send the conflict for remote review: ' +
@@ -286,10 +300,17 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
     }
     if (error) throw Error('Sync paused: ' + error.message + '. Your pending work is still saved locally.');
     await check();
-    await mutateState(scope, (current) => ({
-      ...current,
-      pending: current.pending.filter((item) => item.id !== event.id),
-    }));
+    await mutateState(scope, (current) => {
+      const pending = current.pending.filter((item) => item.id !== event.id);
+      return {
+        ...current,
+        pending,
+        syncRefusals: keepRefusals(
+          current.syncRefusals,
+          pending.map((item) => item.id),
+        ),
+      };
+    });
   }
   await check();
   // Download only what changed since the last sync when this device's copy is exactly the
