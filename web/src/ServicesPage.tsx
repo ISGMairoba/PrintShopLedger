@@ -89,6 +89,7 @@ export default function ServicesPage({
   onEditProduct,
   branchPrice,
   soldAt,
+  owners,
 }: Props) {
   const [priceHere, setPriceHere] = useState<Service | null>(null);
   const [listsFor, setListsFor] = useState<Service | null>(null);
