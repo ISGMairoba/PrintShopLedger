@@ -542,3 +542,11 @@ td .console-badge + small {
   width: auto;
   max-width: 100%;
 }
+/* New password with Show and Generate (console audit C-12). */
+.console-password {
+  display: grid;
+  gap: 6px;
+}
+.console-password .material-actions {
+  justify-content: flex-start;
+}

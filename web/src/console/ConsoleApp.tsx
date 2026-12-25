@@ -40,6 +40,7 @@ import {
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
 import ConsoleConfirm from './ConsoleConfirm';
+import NewPassword from './NewPassword';
 import { deviceState, sortDevices } from './device-status.mjs';
 import { businessShows, findActivity, findBusinesses } from './console-filters.mjs';
 import { ConsoleUsage } from './ConsoleUsage';
@@ -414,6 +415,7 @@ function Business({ id, owner, onBack }: { id: string; owner: boolean; onBack: (
       data={data}
       owner={owner}
       log={log.data ?? []}
+      logError={log.error}
       onBack={onBack}
       onChanged={() => {
         reload();
@@ -427,12 +429,14 @@ function BusinessView({
   data,
   owner,
   log,
+  logError,
   onBack,
   onChanged,
 }: {
   data: BusinessDetail;
   owner: boolean;
   log: ConsoleAction[];
+  logError?: string;
   onBack: () => void;
   onChanged: () => void;
 }) {
@@ -560,7 +564,7 @@ function BusinessView({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.staff.map((s) => (
+                  {staff.map((s) => (
                     <tr key={s.id}>
                       <td>{s.name}</td>
                       <td>{s.username}</td>
@@ -583,7 +587,7 @@ function BusinessView({
           </section>
           <section className="panel">
             <h2>Console activity for this business</h2>
-            <ActivityTable rows={log} showBusiness={false} />
+            {logError ? <p role="alert">{logError}</p> : <ActivityTable rows={log} showBusiness={false} />}
           </section>
           <BusinessData shopId={data.id} name={data.name} owner={owner} onChanged={onChanged} />
         </>
@@ -877,10 +881,7 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
             }}
           >
             <fieldset disabled={busy}>
-              <label>
-                New password
-                <input name="password" type="password" minLength={12} autoComplete="new-password" required />
-              </label>
+              <NewPassword label="New password" />
               <div className="material-actions">
                 <button type="button" className="secondary" onClick={() => setPassword(null)}>
                   <Icon name="close" /> Cancel
@@ -936,10 +937,7 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
                     ))}
                 </select>
               </label>
-              <label>
-                Starting password
-                <input name="password" type="password" minLength={12} autoComplete="new-password" required />
-              </label>
+              <NewPassword label="Starting password" />
             </div>
             <button type="submit">
               <Icon name="add" /> Add staff
@@ -1218,10 +1216,7 @@ function Team({ me }: { me: ConsoleMember }) {
             }}
           >
             <fieldset disabled={busy}>
-              <label>
-                New password
-                <input name="password" type="password" minLength={12} autoComplete="new-password" required />
-              </label>
+              <NewPassword label="New password" />
               <div className="material-actions">
                 <button type="button" className="secondary" onClick={() => setResetting(null)}>
                   <Icon name="close" /> Cancel
@@ -1273,16 +1268,7 @@ function Team({ me }: { me: ConsoleMember }) {
                     <option value="owner">Owner</option>
                   </select>
                 </label>
-                <label>
-                  Starting password
-                  <input
-                    name="password"
-                    type="password"
-                    minLength={12}
-                    autoComplete="new-password"
-                    required
-                  />
-                </label>
+                <NewPassword label="Starting password" />
               </div>
               <button type="submit">
                 <Icon name="add" /> Add team member
@@ -1298,6 +1284,11 @@ function Team({ me }: { me: ConsoleMember }) {
             e.preventDefault();
             const form = e.currentTarget;
             const f = new FormData(form);
+            // Typed twice, so a typo can't lock you out (console audit C-26).
+            if (f.get('password') !== f.get('again')) {
+              setProblem('The two passwords are different. Type the same one twice.');
+              return;
+            }
             void act(
               () => changePassword(String(f.get('password'))).then(() => form.reset()),
               'Your password is changed.',
@@ -1305,9 +1296,10 @@ function Team({ me }: { me: ConsoleMember }) {
           }}
         >
           <fieldset disabled={busy}>
+            <NewPassword label="New password" />
             <label>
-              New password
-              <input name="password" type="password" minLength={12} autoComplete="new-password" required />
+              Type it again
+              <input name="again" type="password" minLength={12} autoComplete="new-password" required />
             </label>
             <button type="submit">
               <Icon name="save" /> Change password
@@ -1725,6 +1717,12 @@ function BackupButton({ shopId, name, onDone }: { shopId: string; name: string; 
 }
 
 function AllProblems() {
-  const { data } = useLoad(businesses, []);
-  return <ConsoleProblems businesses={data ?? []} />;
+  const { data, error } = useLoad(businesses, []);
+  return (
+    <>
+      {/* Without the list, the business filter is empty: say why (console audit C-16). */}
+      {error && <p role="alert">Couldn't load the businesses for the filter: {error}</p>}
+      <ConsoleProblems businesses={data ?? []} />
+    </>
+  );
 }
