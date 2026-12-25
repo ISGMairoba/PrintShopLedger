@@ -524,6 +524,12 @@ try {
         .getByRole('row', { name: /Ada/ })
         .getByRole('button', { name: 'Set password' })
         .click();
+    // Generate fills a readable password and shows it (console audit C-12).
+    await page.getByRole('button', { name: 'Generate', exact: true }).first().click();
+    assert.match(
+      await page.getByLabel('New password', { exact: true }).inputValue(),
+      /^[a-zA-Z2-9]{4}-[a-zA-Z2-9]{4}-[a-zA-Z2-9]{4}$/,
+    );
     await page.getByLabel('New password', { exact: true }).fill('a-new-staff-password');
     await page.getByRole('button', { name: 'Set password', exact: true }).last().click();
     await page.getByText('New password set for Ada. Tell them in person.').waitFor();
