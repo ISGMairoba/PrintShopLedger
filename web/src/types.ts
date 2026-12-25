@@ -1160,6 +1160,8 @@ export interface LocalState {
   /** The cached stock, prices and outbox belong to this one location. */
   cacheBranch?: string;
   syncConflicts?: Record<string, string>;
+  /** Changes the server keeps refusing, held for review after a while (sync-refusals.mjs). */
+  syncRefusals?: Record<string, { count: number; firstAt: string; message: string }>;
   ledger: Ledger;
   pending: LedgerEvent[];
   lastSynced?: string;
