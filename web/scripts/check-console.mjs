@@ -153,7 +153,23 @@ try {
             sales: i * 10000,
           })),
         };
-      else if (path.endsWith('/console_activity'))
+      else if (path.endsWith('/console_business_backups'))
+        result = [
+          {
+            id: 'b1',
+            kind: 'reset',
+            reason: 'Start again',
+            madeBy: 'Ishak',
+            madeAt: now,
+            rows: 17078,
+            bytes: 9000000,
+          },
+        ];
+      else if (path.endsWith('/console_reset_business')) {
+        const body = route.request().postDataJSON();
+        saved.push(['reset', body.p_name, body.p_reason]);
+        result = { backup: 'b2', rows: 120 };
+      } else if (path.endsWith('/console_activity'))
         result = [
           {
             id: 'a1',
@@ -440,6 +456,21 @@ try {
       ['settings', 5, 'Mairoba Studios Ltd'],
     );
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    // Business data: server backups, and a reset that needs the name typed and a reason (audit C-18).
+    assert.match(
+      await page.getByRole('table', { name: 'Server backups' }).innerText(),
+      /Before a reset[\s\S]*17,078/,
+    );
+    await page.getByRole('button', { name: 'Reset business data', exact: true }).click();
+    const reset = page.getByRole('dialog', { name: 'Reset Mairoba Studios?' });
+    await reset.getByLabel('Reason (kept in the Activity log)').fill('Owner asked to start again');
+    const resetButton = reset.getByRole('button', { name: 'Reset business data', exact: true });
+    assert.equal(await resetButton.isDisabled(), true);
+    await reset.getByLabel('Type Mairoba Studios to confirm').fill('Mairoba Studios');
+    await resetButton.click();
+    await page.getByText('Mairoba Studios is reset. 120 records are in a server backup.').waitFor();
+    assert.deepEqual(saved.at(-1), ['reset', 'Mairoba Studios', 'Owner asked to start again']);
+    saved.pop();
     // Staff & access: change a role, remove access, set a password, add staff.
     await page.getByRole('tab', { name: 'Staff & access', exact: true }).click();
     await page.screenshot({
