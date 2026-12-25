@@ -550,3 +550,19 @@ td .console-badge + small {
 .console-password .material-actions {
   justify-content: flex-start;
 }
+/* A business's seven sections scroll sideways on a phone instead of wrapping into rows (audit C-17). */
+@media (max-width: 740px) {
+  .console-main > .settings-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .console-main > .settings-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .console-main > .settings-tabs > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
