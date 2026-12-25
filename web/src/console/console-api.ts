@@ -287,7 +287,7 @@ export const saveTrialSettings = (trial: TrialSettings) =>
   call<null>('console_save_trial_settings', { p_trial: trial });
 export type ServerBackup = {
   id: string;
-  kind: 'reset' | 'manual' | 'restore';
+  kind: 'reset' | 'manual' | 'restore' | 'remove';
   reason: string;
   madeBy: string;
   madeAt: string;
@@ -312,6 +312,34 @@ export const restoreBusiness = (shopId: string, backupId: string, name: string, 
     p_name: name,
     p_reason: reason,
   });
+export type Removal = {
+  requestedAt: string;
+  reason: string;
+  removableAt: string;
+  requestedBy: string | null;
+};
+/** Removal asked for this business, if any (console audit C-18). */
+export const removal = (shopId: string) => call<Removal | null>('console_removal', { p_shop: shopId });
+export const requestRemoval = (shopId: string, name: string, reason: string) =>
+  call<{ removableAt: string }>('console_request_removal', {
+    p_shop: shopId,
+    p_name: name,
+    p_reason: reason,
+  });
+export const cancelRemoval = (shopId: string, reason: string) =>
+  call<null>('console_cancel_removal', { p_shop: shopId, p_reason: reason });
+export const removeBusiness = (shopId: string, name: string) =>
+  call<{ backup: string; rows: number }>('console_remove_business', { p_shop: shopId, p_name: name });
+export type RemovedBusiness = {
+  id: string;
+  name: string;
+  reason: string;
+  madeBy: string;
+  madeAt: string;
+  rows: number;
+  bytes: number;
+};
+export const removedBusinesses = () => call<RemovedBusiness[]>('console_removed_businesses');
 export const businessBackup = (shopId: string) =>
   call<Record<string, unknown>>('console_business_backup', { p_shop: shopId });
 

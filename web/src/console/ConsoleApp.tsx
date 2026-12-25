@@ -33,6 +33,11 @@ import {
   type ConsoleAction,
   type ConsoleMember,
   type TeamMember,
+  cancelRemoval,
+  removal,
+  removeBusiness,
+  removedBusinesses,
+  requestRemoval,
   resetBusiness,
   restoreBusiness,
   serverBackups,
@@ -363,6 +368,7 @@ function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
           </ResponsiveTable>
         )}
       </section>
+      <RemovedBusinesses />
     </>
   );
 }
@@ -560,6 +566,9 @@ function BusinessView({
             {logError ? <p role="alert">{logError}</p> : <ActivityTable rows={log} showBusiness={false} />}
           </section>
           <BusinessData shopId={data.id} name={data.name} owner={owner} onChanged={onChanged} />
+          {owner && (
+            <RemoveBusiness shopId={data.id} name={data.name} onChanged={onChanged} onRemoved={onBack} />
+          )}
         </>
       )}
     </>
@@ -1498,6 +1507,137 @@ function ConsoleDevices({ shopId, onChanged }: { shopId: string; onChanged: () =
   );
 }
 
+/** Backups of removed businesses: what each held when it went (audit C-18). */
+function RemovedBusinesses() {
+  const { data } = useLoad(removedBusinesses, []);
+  if (!data?.length) return null;
+  return (
+    <section className="panel">
+      <h2>Removed businesses</h2>
+      <p className="muted">Each one's records, people and payments, as they were when it was removed.</p>
+      <ResponsiveTable columns={[{ index: 0, label: 'Business', details: [1, 2] }]}>
+        <table aria-label="Removed businesses">
+          <thead>
+            <tr>
+              <th>Business</th>
+              <th>Why</th>
+              <th className="numeric">Records</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((b) => (
+              <tr key={b.id}>
+                <td>
+                  {b.name}
+                  <small>
+                    Removed {when(b.madeAt)}
+                    {b.madeBy ? ` · ${b.madeBy}` : ''}
+                  </small>
+                </td>
+                <td>{b.reason}</td>
+                <td className="numeric">
+                  {b.rows.toLocaleString('en-NG')}
+                  <small>{kb(b.bytes)}</small>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ResponsiveTable>
+    </section>
+  );
+}
+
+/** Console owners: remove a business, after a 7-day wait that can be cancelled (audit C-18). */
+function RemoveBusiness({
+  shopId,
+  name,
+  onChanged,
+  onRemoved,
+}: {
+  shopId: string;
+  name: string;
+  onChanged: () => void;
+  onRemoved: () => void;
+}) {
+  const { data, error, reload } = useLoad(() => removal(shopId), [shopId]);
+  const [asking, setAsking] = useState<'ask' | 'cancel' | 'remove' | null>(null);
+  const ready = !!data && Date.parse(data.removableAt) <= Date.now();
+  return (
+    <section className="panel">
+      <h2>Remove business</h2>
+      {error && <p role="alert">{error}</p>}
+      {data === null && <p className="muted">{removeIntro}</p>}
+      {data && (
+        <p className="notice">
+          Removal asked {when(data.requestedAt)}
+          {data.requestedBy ? ` by ${data.requestedBy}` : ''}: {data.reason}. The business is suspended.{' '}
+          {ready ? 'It can be removed now.' : `It can be removed from ${when(data.removableAt)}.`}
+        </p>
+      )}
+      <div className="material-actions">
+        {data === null && (
+          <button type="button" className="secondary danger-text" onClick={() => setAsking('ask')}>
+            <Icon name="archive" /> Remove business
+          </button>
+        )}
+        {data && (
+          <button type="button" className="secondary" onClick={() => setAsking('cancel')}>
+            <Icon name="restore" /> Cancel removal
+          </button>
+        )}
+        {data && (
+          <button
+            type="button"
+            className="secondary danger-text"
+            disabled={!ready}
+            onClick={() => setAsking('remove')}
+          >
+            <Icon name="archive" /> Remove now
+          </button>
+        )}
+      </div>
+      {asking && (
+        <ConsoleConfirm
+          title={removeTitles[asking].replace('{name}', name)}
+          action={removeActions[asking]}
+          reason={asking !== 'remove'}
+          typeToConfirm={asking === 'cancel' ? undefined : name}
+          onCancel={() => setAsking(null)}
+          onConfirm={async (reason) => {
+            if (asking === 'ask') await requestRemoval(shopId, name, reason);
+            else if (asking === 'cancel') await cancelRemoval(shopId, reason);
+            else {
+              await removeBusiness(shopId, name);
+              setAsking(null);
+              onRemoved();
+              return;
+            }
+            setAsking(null);
+            reload();
+            onChanged();
+          }}
+        >
+          <p>{asking === 'ask' ? removeAskText : asking === 'cancel' ? removeCancelText : removeNowText}</p>
+        </ConsoleConfirm>
+      )}
+    </section>
+  );
+}
+const removeTitles = { ask: 'Remove {name}?', cancel: 'Keep {name}?', remove: 'Remove {name} now?' };
+const removeActions = { ask: 'Ask for removal', cancel: 'Keep the business', remove: 'Remove now' };
+const removeIntro =
+  'Removing a business takes two steps a week apart. Asking suspends it at once; after 7 days a console ' +
+  'owner can remove it. Everything it held is kept in a server backup, listed under Removed businesses.';
+const removeAskText =
+  'The business is suspended now, with a message that it is being closed, and can be removed in 7 days. ' +
+  'Until then, Cancel removal puts it back as it was.';
+const removeCancelText = 'The removal is cancelled and the subscription goes back to what it was before.';
+const removeNowText =
+  'Everything this business holds (records, people, devices, plan and payments) is copied into a server ' +
+  'backup, then the business is removed. Its people can no longer sign in to it. This cannot be undone ' +
+  'from the console.';
+
 /** Server backups and, for console owners, resetting the business's records (audit C-18, C-19). */
 function BusinessData({
   shopId,
@@ -1627,6 +1767,7 @@ function BusinessData({
 const backupKinds: Record<ServerBackup['kind'], string> = {
   reset: 'Before a reset',
   restore: 'Before a restore',
+  remove: 'Before removal',
   manual: 'By hand',
 };
 const restoreText = (b: ServerBackup) =>
