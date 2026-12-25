@@ -165,7 +165,11 @@ try {
             bytes: 9000000,
           },
         ];
-      else if (path.endsWith('/console_reset_business')) {
+      else if (path.endsWith('/console_restore_business')) {
+        const body = route.request().postDataJSON();
+        saved.push(['restore', body.p_backup, body.p_name, body.p_reason]);
+        result = { rows: 17078, before: 'b3' };
+      } else if (path.endsWith('/console_reset_business')) {
         const body = route.request().postDataJSON();
         saved.push(['reset', body.p_name, body.p_reason]);
         result = { backup: 'b2', rows: 120 };
@@ -471,6 +475,18 @@ try {
     await resetButton.click();
     await page.getByText('Mairoba Studios is reset. 120 records are in a server backup.').waitFor();
     assert.deepEqual(saved.at(-1), ['reset', 'Mairoba Studios', 'Owner asked to start again']);
+    saved.pop();
+    // Restore a server backup: the name and a reason again.
+    await page
+      .getByRole('table', { name: 'Server backups' })
+      .getByRole('button', { name: 'Restore' })
+      .click();
+    const restore = page.getByRole('dialog', { name: /^Restore Mairoba Studios from/ });
+    await restore.getByLabel('Reason (kept in the Activity log)').fill('Reset by mistake');
+    await restore.getByLabel('Type Mairoba Studios to confirm').fill('Mairoba Studios');
+    await restore.getByRole('button', { name: 'Restore', exact: true }).click();
+    await page.getByText('Mairoba Studios is restored: 17,078 records are back.').waitFor();
+    assert.deepEqual(saved.at(-1), ['restore', 'b1', 'Mairoba Studios', 'Reset by mistake']);
     saved.pop();
     // Staff & access: change a role, remove access, set a password, add staff.
     await page.getByRole('tab', { name: 'Staff & access', exact: true }).click();

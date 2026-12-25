@@ -91,6 +91,30 @@ begin
     if sqlerrm not like 'Business settings changed%' then raise; end if;
   end;
   reset role;
+  -- Restore the backup: Ada is back, what was there just before is in a new backup.
+  perform set_config('request.jwt.claim.sub', dev::text, true);
+  set local role authenticated;
+  begin
+    perform public.console_restore_business(shop, (r->>'backup')::uuid, 'Reset', 'Undo');
+    raise exception 'Restored with the wrong name';
+  exception when others then
+    if sqlerrm <> 'Type the business name exactly to restore it.' then raise; end if;
+  end;
+  b := public.console_restore_business(shop, (r->>'backup')::uuid, 'Reset me', 'Undo the reset');
+  if (b->>'rows')::int <> (r->>'rows')::int then raise exception 'Not every record came back: % %', b, r; end if;
+  if not exists (select 1 from jsonb_array_elements(public.console_business_backups(shop)) x where x->>'kind' = 'restore') then
+    raise exception 'No backup before the restore';
+  end if;
+  reset role;
+  if not exists (select 1 from public.customers where shop_id = shop and id = c and name = 'Ada') then
+    raise exception 'Customer not restored';
+  end if;
+  if exists (select 1 from public.business_settings where shop_id = shop) then
+    raise exception 'Settings saved after the reset survived the restore';
+  end if;
+  if (select count(*) from public.business_operations_records where shop_id = shop and collection = 'moneyAccounts') <> 2 then
+    raise exception 'Accounts doubled or lost by the restore';
+  end if;
   -- Staff can't read backups.
   perform set_config('request.jwt.claim.sub', owner::text, true);
   set local role authenticated;

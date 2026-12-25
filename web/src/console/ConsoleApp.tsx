@@ -34,7 +34,9 @@ import {
   type ConsoleMember,
   type TeamMember,
   resetBusiness,
+  restoreBusiness,
   serverBackups,
+  type ServerBackup,
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
 import ConsoleConfirm from './ConsoleConfirm';
@@ -87,6 +89,7 @@ const actionLabels: Record<string, string> = {
   'staff.password_reset': 'Set staff password',
   'subscription.payment_voided': 'Voided a payment',
   'business.reset': 'Reset the business data',
+  'business.restored': 'Restored the business from a backup',
   'device.sign-out': 'Asked a device to sign out',
   'device.cancel-sign-out': 'Cancelled a device sign-out',
   'device.forget': 'Removed a device from the list',
@@ -1471,6 +1474,7 @@ function BusinessData({
 }) {
   const { data, error, reload } = useLoad(() => serverBackups(shopId), [shopId]);
   const [asking, setAsking] = useState(false),
+    [restoring, setRestoring] = useState<ServerBackup | null>(null),
     [message, setMessage] = useState('');
   return (
     <section className="panel">
@@ -1487,13 +1491,19 @@ function BusinessData({
       {error && <p role="alert">{error}</p>}
       {data && !data.length && <p className="muted">No server backups yet.</p>}
       {data && data.length > 0 && (
-        <ResponsiveTable columns={[{ index: 0, label: 'Backup', details: [1, 2] }]}>
+        <ResponsiveTable
+          columns={[
+            { index: 0, label: 'Backup', details: [1, 2] },
+            ...(owner ? [{ index: 3, label: 'Actions', actions: true }] : []),
+          ]}
+        >
           <table aria-label="Server backups">
             <thead>
               <tr>
                 <th>Made</th>
                 <th>Why</th>
                 <th className="numeric">Records</th>
+                {owner && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -1502,7 +1512,7 @@ function BusinessData({
                   <td>
                     {when(b.madeAt)}
                     <small>
-                      {b.kind === 'reset' ? 'Before a reset' : 'By hand'}
+                      {backupKinds[b.kind]}
                       {b.madeBy ? ` · ${b.madeBy}` : ''}
                     </small>
                   </td>
@@ -1511,6 +1521,13 @@ function BusinessData({
                     {b.rows.toLocaleString('en-NG')}
                     <small>{kb(b.bytes)}</small>
                   </td>
+                  {owner && (
+                    <td>
+                      <button type="button" className="secondary" onClick={() => setRestoring(b)}>
+                        <Icon name="restore" /> Restore
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -1545,9 +1562,39 @@ function BusinessData({
           <p>{resetText}</p>
         </ConsoleConfirm>
       )}
+      {restoring && (
+        <ConsoleConfirm
+          title={`Restore ${name} from ${when(restoring.madeAt)}?`}
+          action="Restore"
+          reason
+          typeToConfirm={name}
+          onCancel={() => setRestoring(null)}
+          onConfirm={async (reason) => {
+            const result = await restoreBusiness(shopId, restoring.id, name, reason);
+            setRestoring(null);
+            setMessage(
+              `${name} is restored: ${result.rows.toLocaleString('en-NG')} records are back. ` +
+                'What it held just before is in a new backup. Its devices download it on their next sync.',
+            );
+            reload();
+            onChanged();
+          }}
+        >
+          <p>{restoreText(restoring)}</p>
+        </ConsoleConfirm>
+      )}
     </section>
   );
 }
+const backupKinds: Record<ServerBackup['kind'], string> = {
+  reset: 'Before a reset',
+  restore: 'Before a restore',
+  manual: 'By hand',
+};
+const restoreText = (b: ServerBackup) =>
+  `The business's records are replaced by the ${b.rows.toLocaleString('en-NG')} records in this backup. ` +
+  'What it holds now is backed up first, so this can be undone the same way. People, devices, the plan ' +
+  'and the console history are not part of a backup and stay as they are.';
 const resetText =
   'Sales, payments, receipts, customers, services, products, materials, stock, expenses, quotations, ' +
   'settings and history are removed, after a backup is kept on the server. The business, its people and ' +
