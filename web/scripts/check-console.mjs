@@ -497,7 +497,15 @@ try {
     await page.getByText('Safari on iPhone downloads a fresh copy the next time it syncs.').waitFor();
     assert.deepEqual(saved.at(-1), ['device', 'fresh-copy', 'd2']);
     // Signing out asks first: Cancel, then Sign out.
-    await deviceTable.getByRole('button', { name: 'Sign out', exact: true }).nth(1).click();
+    const chrome = deviceTable.getByRole('row').filter({ hasText: 'Chrome on Android' });
+    if (mobile) {
+      // On a phone the first action shows; the rest are under More.
+      await chrome.getByRole('button', { name: 'More', exact: true }).click();
+      await page
+        .getByRole('dialog', { name: 'More actions' })
+        .getByRole('button', { name: 'Sign out', exact: true })
+        .click();
+    } else await chrome.getByRole('button', { name: 'Sign out', exact: true }).click();
     const confirm = page.getByRole('dialog', { name: 'Sign out this device?' });
     await confirm.getByText('2 unsent now').waitFor();
     await confirm.getByRole('button', { name: 'Sign out', exact: true }).click();
