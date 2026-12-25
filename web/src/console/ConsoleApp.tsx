@@ -74,7 +74,6 @@ const failureText = (d: DeviceRow) => {
   return `${d.syncFailures} failed ${times}, last ${ago(d.syncFailedAt ?? null)}${error}`;
 };
 
-
 type View =
   | { page: 'businesses' }
   | { page: 'business'; id: string }
