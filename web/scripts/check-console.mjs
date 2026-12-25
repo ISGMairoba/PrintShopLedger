@@ -153,6 +153,8 @@ try {
             sales: i * 10000,
           })),
         };
+      else if (path.endsWith('/console_removal')) result = null;
+      else if (path.endsWith('/console_removed_businesses')) result = [];
       else if (path.endsWith('/console_business_backups'))
         result = [
           {
