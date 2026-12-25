@@ -24,7 +24,10 @@ test('a branch’s own item is sold there and where its catalogue comes from (br
   assert.equal(soldAt(settings, zoo, 'main'), false);
   assert.equal(soldAt(settings, shared, 'b-zoo0001'), true);
   const atMain = chosenItemsLedger({ services: [shared, zoo], materials: [] }, settings, 'main');
-  assert.deepEqual(atMain.services.map((s) => !!s.notSoldHere), [false, true]);
+  assert.deepEqual(
+    atMain.services.map((s) => !!s.notSoldHere),
+    [false, true],
+  );
 });
 
 test('who can change an item: shared from main or by the General Manager, a branch’s at that branch', () => {
