@@ -305,7 +305,10 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       return {
         ...current,
         pending,
-        syncRefusals: keepRefusals(current.syncRefusals, pending.map((item) => item.id)),
+        syncRefusals: keepRefusals(
+          current.syncRefusals,
+          pending.map((item) => item.id),
+        ),
       };
     });
   }
