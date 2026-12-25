@@ -170,6 +170,8 @@ export function ConsoleUsage({ shopId }: { shopId: string }) {
           </div>
         </section>
       )}
+      {/* Say so when there is nothing yet (console audit C-31). */}
+      {data && data.byCategory.length === 0 && <p className="muted">No recorded work in this period yet.</p>}
       {data && data.byCategory.length > 0 && (
         <section className="panel">
           <h2>Where the tokens went</h2>

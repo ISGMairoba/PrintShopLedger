@@ -17,10 +17,17 @@ export default function ConsoleProblems({
   shopId = null,
   businesses = [],
   onChanged,
+  deviceId = null,
+  onOpenDevice,
+  onAllDevices,
 }: {
   shopId?: string | null;
   businesses?: BusinessRow[];
   onChanged?: () => void;
+  /** Only this device's problems (console audit C-7). */
+  deviceId?: string | null;
+  onOpenDevice?: (deviceId: string) => void;
+  onAllDevices?: () => void;
 }) {
   const [open, setOpen] = useState(true),
     [business, setBusiness] = useState<string>(shopId ?? ''),
@@ -57,7 +64,9 @@ export default function ConsoleProblems({
       setBusy(false);
     }
   }
-  const shown = list?.filter((p) => !kind || p.kind === kind) ?? null;
+  const shown =
+    list?.filter((p) => (!kind || p.kind === kind) && (!deviceId || p.deviceId === deviceId)) ?? null;
+  const deviceName = deviceId ? (list?.find((p) => p.deviceId === deviceId)?.device ?? 'this device') : '';
   // Inside one business every row is that business, so its column is left out (audit C-6).
   const all = !shopId;
   return (
@@ -110,6 +119,16 @@ export default function ConsoleProblems({
         same device shows once, with how many times it happened.
       </p>
       <Notice text={message} />
+      {deviceId && (
+        <p className="notice">
+          Only {deviceName}'s problems.{' '}
+          {onAllDevices && (
+            <button type="button" className="link-button" onClick={onAllDevices}>
+              Show every device
+            </button>
+          )}
+        </p>
+      )}
       {problem && <p role="alert">{problem}</p>}
       {!list && !problem && <p className="muted">Loading…</p>}
       {shown && !shown.length && (
@@ -179,7 +198,13 @@ export default function ConsoleProblems({
                   </td>
                   {all && <td>{p.business}</td>}
                   <td>
-                    {p.device || 'Unknown device'}
+                    {onOpenDevice && p.deviceId ? (
+                      <button type="button" className="link-button" onClick={() => onOpenDevice(p.deviceId)}>
+                        {p.device || 'Unknown device'}
+                      </button>
+                    ) : (
+                      p.device || 'Unknown device'
+                    )}
                     <small>{p.userLabel || 'No staff signed in'}</small>
                   </td>
                   <td>

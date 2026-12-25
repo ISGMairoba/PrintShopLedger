@@ -566,3 +566,7 @@ td .console-badge + small {
     white-space: nowrap;
   }
 }
+/* The device opened from a problem (console audit C-7). */
+.console-main tr.console-focus > td {
+  background: color-mix(in srgb, var(--brand-primary) 10%, transparent);
+}

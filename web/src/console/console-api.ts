@@ -21,6 +21,8 @@ export type BusinessRow = {
 };
 export type StaffRow = {
   id: string;
+  /** Sign-in id, which branch access is keyed by (console audit C-11). */
+  userId?: string;
   version: number;
   name: string;
   username: string;
