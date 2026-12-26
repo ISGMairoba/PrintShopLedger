@@ -2544,6 +2544,8 @@ span.danger-text {
 }
 .choice-item-list .material-actions {
   flex: none;
+}
+
 /* The item editor's sections (Stock & materials, Cost, Production steps, Look): closed at first,
    each with a one-line summary of what is set. */
 .item-section {
