@@ -1,4 +1,4 @@
-import ItemFilters, { useItemFilters } from './ItemFilters';
+import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import { currency, maskAmounts } from './screen-money';
 import ListPricesDialog from './ListPricesDialog';
@@ -33,6 +33,8 @@ import { useWords } from './Words';
 import { useBusinessOptions } from './BusinessOptionsContext';
 type Props = {
   services: Service[];
+  /** Whose filters to remember: user, business and branch. */
+  filterScope?: string;
   materials: Material[];
   ready: boolean;
   busy: boolean;
@@ -103,6 +105,7 @@ export default function ServicesPage({
   branchPrice,
   soldAt,
   owners,
+  filterScope = '',
 }: Props) {
   const [priceHere, setPriceHere] = useState<Service | null>(null);
   const [listsFor, setListsFor] = useState<Service | null>(null);
@@ -119,7 +122,7 @@ export default function ServicesPage({
   const [product, setProduct] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('active');
-  const [itemFilters, setItemFilters] = useItemFilters('services');
+  const itemFilters = useItemFilters('services', filterScope, services, ready);
   const [audit, setAudit] = useState(false);
   const [editor, setEditor] = useState<Service | 'new' | null>(null);
   const [confirmation, setConfirmation] = useState<Service | null>(null);
@@ -255,7 +258,7 @@ export default function ServicesPage({
     services.filter(
       (item) =>
         (filter === 'all' || item.archived === (filter === 'archived')) &&
-        passesItemFilters(item, itemFilters) &&
+        passesItemFilters(item, itemFilters.value) &&
         (serviceMatches(item, materials, services, query) ||
           (!!query.trim() && categoryAndTags(item).toLowerCase().includes(query.trim().toLowerCase()))),
     ),
@@ -418,7 +421,7 @@ export default function ServicesPage({
             <option value="archived">Archived</option>
             <option value="all">{w('All services')}</option>
           </select>
-          <ItemFilters services={services} value={itemFilters} onChange={setItemFilters} />
+          <ItemFilters filters={itemFilters} />
           <ToolbarActions
             more={
               <>
@@ -458,6 +461,7 @@ export default function ServicesPage({
             </button>
           </ToolbarActions>
         </div>
+        <ItemTagRow filters={itemFilters} />
         {!ready ? (
           <div className="empty">{w('Loading services.')}</div>
         ) : !visible.length ? (

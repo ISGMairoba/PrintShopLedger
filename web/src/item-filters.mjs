@@ -1,5 +1,5 @@
 // Products and services pages: filter by category, tags and type (owner, 26 Dec 2026).
-// The choice is remembered on this device, per page.
+// The choice is remembered on this device, per user, business, branch and page.
 
 /** The categories and tags in use, alphabetical. */
 export function itemFilterChoices(services) {
@@ -40,10 +40,39 @@ export function passesItemFilters(service, { category = '', tags = [], type = ''
 /** Search words also match an item's category and tags. */
 export const categoryAndTags = (service) => `${service.category ?? ''} ${(service.tags ?? []).join(' ')}`;
 
-const key = (page) => `psl:item-filters:${page}`;
-export function rememberedFilters(page) {
+/**
+ * The remembered filters as they can still be used: a tag or category that was renamed or deleted is
+ * left out (it would hide everything), and one whose letter case changed follows the new spelling.
+ * The same object comes back when nothing had to change.
+ */
+export function usableFilters(services, filters) {
+  const { categories, tags } = itemFilterChoices(services);
+  const find = (list, x) => list.find((y) => y.toLowerCase() === x.toLowerCase());
+  const chosen = [...new Set(filters.tags.map((t) => find(tags, t)).filter(Boolean))];
+  const category =
+    filters.category === '-'
+      ? services.some((s) => !(s.category ?? '').trim())
+        ? '-'
+        : ''
+      : filters.category
+        ? (find(categories, filters.category) ?? '')
+        : '';
+  return category === filters.category && JSON.stringify(chosen) === JSON.stringify(filters.tags)
+    ? filters
+    : { ...filters, category, tags: chosen };
+}
+/** Choose a tag, or take it off when it is chosen. */
+export const toggleTag = (tags, tag) =>
+  tags.some((t) => t.toLowerCase() === tag.toLowerCase())
+    ? tags.filter((t) => t.toLowerCase() !== tag.toLowerCase())
+    : [...tags, tag];
+
+// Remembered on this device for each user, business, branch and page.
+// scope: `<user>:<business>:<branch>`.
+const key = (page, scope) => `psl:item-filters:v2:${scope}:${page}`;
+export function rememberedFilters(page, scope = '') {
   try {
-    const saved = JSON.parse(localStorage.getItem(key(page)) ?? 'null');
+    const saved = JSON.parse(localStorage.getItem(key(page, scope)) ?? 'null');
     if (saved && typeof saved === 'object')
       return {
         category: typeof saved.category === 'string' ? saved.category : '',
@@ -55,9 +84,13 @@ export function rememberedFilters(page) {
   }
   return { category: '', tags: [], type: '' };
 }
-export function rememberFilters(page, filters) {
+export function rememberFilters(page, filters, scope = '') {
   try {
-    localStorage.setItem(key(page), JSON.stringify(filters));
+    // The first version kept one choice for everyone on the device.
+    localStorage.removeItem(`psl:item-filters:${page}`);
+    if (filters.category || filters.tags.length || filters.type)
+      localStorage.setItem(key(page, scope), JSON.stringify(filters));
+    else localStorage.removeItem(key(page, scope));
   } catch {
     // Not kept on this device; the filters still work.
   }
