@@ -1617,6 +1617,7 @@ function ChoiceItems({
         <label>
           Name for "none"
           <input
+            aria-label='Name for "none"'
             maxLength={80}
             value={none.label}
             onChange={(e) => onChange([...chosen, { ...none, label: e.target.value }])}
