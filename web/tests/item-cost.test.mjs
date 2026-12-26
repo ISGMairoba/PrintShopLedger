@@ -45,7 +45,12 @@ test('a material never takes its cost from an own-part cost', () => {
 
 test('a whole cost stays the whole cost', () => {
   const l = ledger();
-  assert.deepEqual(itemCostParts(l, l.services[1]), { material: 1000, own: null, total: 1000, basis: 'total' });
+  assert.deepEqual(itemCostParts(l, l.services[1]), {
+    material: 1000,
+    own: null,
+    total: 1000,
+    basis: 'total',
+  });
 });
 
 test('profit: an own-part job costs its material plus its own part', () => {
