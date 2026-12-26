@@ -174,7 +174,11 @@ try {
     // Material cost only would move it to ₦10: saving asks for a confirmation first.
     await d.getByLabel('Material cost only').check();
     await d.getByRole('button', { name: 'Save service', exact: true }).click();
-    await d.getByRole('alert').filter({ hasText: 'Confirm the change to the estimated cost' }).first().waitFor();
+    await d
+      .getByRole('alert')
+      .filter({ hasText: 'Confirm the change to the estimated cost' })
+      .first()
+      .waitFor();
     await d.getByText(/The estimated cost changes from ₦25\.00 to ₦10\.00/).click();
     await d.getByRole('button', { name: 'Save service', exact: true }).click();
     await d.waitFor({ state: 'hidden' });
