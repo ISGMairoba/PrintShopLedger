@@ -1638,8 +1638,8 @@ function RemovedBusinesses({ owner, onRecovered }: { owner: boolean; onRecovered
             const result = await recoverBusiness(recovering.id, recovering.name, reason);
             setRecovering(null);
             setMessage(
-              `${recovering.name} is back: ${result.rows.toLocaleString('en-NG')} records. It is suspended, as it ` +
-                'was when removed: set its plan under Subscription. Its people sign in and download it again.',
+              `${recovering.name} is back: ${result.rows.toLocaleString('en-NG')} records. It is suspended: ` +
+                'set its plan under Subscription. Its people sign in and download it again.',
             );
             reload();
             onRecovered();
@@ -1653,7 +1653,7 @@ function RemovedBusinesses({ owner, onRecovered }: { owner: boolean; onRecovered
 }
 const recoverText =
   'Everything in its removal backup goes back under the business: its records, people, devices, plan and ' +
-  'payments. It comes back suspended, with no removal waiting. Each backup can bring a business back once.';
+  'payments. It always comes back suspended, with no removal waiting. Each backup can bring a business back once.';
 
 /** Console owners: remove a business, after a 7-day wait that can be cancelled (audit C-18). */
 function RemoveBusiness({

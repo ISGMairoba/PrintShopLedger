@@ -60,7 +60,7 @@ begin
     perform public.console_recover_business(backup, 'Gone for now', 'Again');
     raise exception 'Recovered twice';
   exception when others then
-    if sqlerrm <> 'This backup is not of a removed business.' then raise; end if;
+    if sqlerrm not like 'This backup already brought its business back on %' then raise; end if;
   end;
 end $test$;
 rollback;
