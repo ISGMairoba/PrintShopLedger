@@ -134,6 +134,8 @@ export default function QuotationsPage({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('current');
   const [editor, setEditor] = useState<Quotation | 'new' | null>(start ? 'new' : null);
+  // Duplicate: a new quotation filled in from another (any state).
+  const [copyOf, setCopyOf] = useState<Quotation | null>(null);
   // The template line is only for the first new quotation opened from Pricing Templates.
   const [pendingStart, setPendingStart] = useState(start);
   const [viewing, setViewing] = useState<Quotation | null>(null);
@@ -292,6 +294,16 @@ export default function QuotationsPage({
                             <button className="text-button" onClick={() => setViewing(q)}>
                               <Icon name="details" /> View
                             </button>
+                            <button
+                              className="text-button"
+                              disabled={busy}
+                              onClick={() => {
+                                setCopyOf(q);
+                                setEditor('new');
+                              }}
+                            >
+                              <Icon name="add" /> Duplicate
+                            </button>
                             {['open', 'expired'].includes(state) && (
                               <>
                                 <button className="text-button" disabled={busy} onClick={() => setEditor(q)}>
@@ -438,17 +450,20 @@ export default function QuotationsPage({
           defaultTerms={branding.documents.quotationTerms}
           ledger={ledger}
           quote={editor === 'new' ? null : editor}
-          start={editor === 'new' ? pendingStart : null}
+          copyOf={editor === 'new' ? copyOf : null}
+          start={editor === 'new' && !copyOf ? pendingStart : null}
           busy={busy}
           actor={actor}
           discountPolicy={discountPolicy}
           onClose={() => {
             setEditor(null);
+            setCopyOf(null);
             setPendingStart(null);
           }}
           onSave={async (event) => {
             await onSave(event);
             setEditor(null);
+            setCopyOf(null);
             setPendingStart(null);
             setViewing(null);
           }}
@@ -523,11 +538,19 @@ function QuotationSummary({ quote }: { quote: Quotation }) {
   );
 }
 
+/** What a duplicated quotation keeps, and whether today's prices change its total. */
+function copyNote(from: Quotation, total: number | null) {
+  const base = `A copy of ${quotationRef(from.id)} with a new number, today's date and a new valid-until date.`;
+  if (total === null || total === from.total) return `${base} Prices are today's, the same as before.`;
+  return `${base} Prices are today's: the total is now ${currency(total)} (it was ${currency(from.total)}).`;
+}
+
 function QuotationEditor({
   defaultTerms,
   ledger,
   descriptionMode,
   quote,
+  copyOf = null,
   busy,
   actor,
   discountPolicy,
@@ -539,6 +562,8 @@ function QuotationEditor({
   descriptionMode: string;
   defaultTerms: string;
   quote: Quotation | null;
+  /** Duplicate: fill a new quotation from this one (new number, today's date and prices). */
+  copyOf?: Quotation | null;
   start: TemplateStart | null;
   busy: boolean;
   actor: { id: string; label: string };
@@ -548,21 +573,22 @@ function QuotationEditor({
 }) {
   const { w } = useWords();
   const customers = ledger.customers.filter((c) => !c.archived);
+  const from = quote ?? copyOf;
   const [customerText, setCustomerText] = useState(() => {
-    const saved = quote?.customerId ? customers.find((c) => c.id === quote.customerId) : null;
-    return saved ? customerLabel(saved) : (quote?.customerName ?? '');
+    const saved = from?.customerId ? customers.find((c) => c.id === from.customerId) : null;
+    return saved ? customerLabel(saved) : (from?.customerName ?? '');
   });
   const formId = useId();
-  const [phone, setPhone] = useState(quote?.customerPhone ?? '');
+  const [phone, setPhone] = useState(from?.customerPhone ?? '');
   const [validUntil, setValidUntil] = useState(quote?.validUntil ?? defaultValidUntil());
-  const [note, setNote] = useState(quote?.note ?? '');
+  const [note, setNote] = useState(from?.note ?? '');
   const [termsAndConditions, setTermsAndConditions] = useState(
-    quote ? (quote.termsAndConditions ?? '') : defaultTerms,
+    from ? (from.termsAndConditions ?? '') : defaultTerms,
   );
   const [lines, setLines] = useState<Line[]>(() =>
-    quote
-      ? quote.lines.map((l) => ({
-          id: l.id,
+    from
+      ? from.lines.map((l) => ({
+          id: quote ? l.id : crypto.randomUUID(),
           serviceId: l.serviceId,
           templateInputs: l.templateSnapshot ? editableInputs(l.templateSnapshot) : l.templateInputs,
           templateSnapshot: l.templateSnapshot,
@@ -588,15 +614,13 @@ function QuotationEditor({
           ]
         : [newLine()],
   );
-  const [orderDiscount, setOrderDiscount] = useState<DiscountDraft>(() =>
-    discountDraft(quote?.orderDiscount),
-  );
+  const [orderDiscount, setOrderDiscount] = useState<DiscountDraft>(() => discountDraft(from?.orderDiscount));
   const [error, setError] = useFeedbackMessage('error');
   const savedCustomer = customers.find((c) => customerLabel(c) === customerText) ?? null;
   // The price list (Wholesale…): the customer's own, unless someone allowed changed it for them.
   const [listPick, setListPick] = useState<{ customer: string; list: string } | null>(() => {
-    const list = quote?.lines.find((l) => l.priceList)?.priceList;
-    return quote ? { customer: customerText, list: list ?? '' } : null;
+    const list = from?.lines.find((l) => l.priceList)?.priceList;
+    return from ? { customer: customerText, list: list ?? '' } : null;
   });
   const saleList = listPick?.customer === customerText ? listPick.list : customerList(savedCustomer);
   const services = ledger.services.filter(
@@ -669,7 +693,13 @@ function QuotationEditor({
   }
   return (
     <Modal
-      title={quote ? `Edit quotation ${quotationRef(quote.id)}` : 'New quotation'}
+      title={
+        quote
+          ? `Edit quotation ${quotationRef(quote.id)}`
+          : copyOf
+            ? `Duplicate quotation ${quotationRef(copyOf.id)}`
+            : 'New quotation'
+      }
       busy={busy}
       onClose={onClose}
       className="checkout-modal"
@@ -684,6 +714,7 @@ function QuotationEditor({
           {error}
         </div>
       )}
+      {copyOf && <p className="muted">{copyNote(copyOf, priced.ok?.total ?? null)}</p>}
       <form id={formId} onSubmit={submit}>
         <fieldset disabled={busy}>
           <div className="form-grid">
@@ -733,6 +764,9 @@ function QuotationEditor({
             const service = ledger.services.find((s) => s.id === item.serviceId);
             const material = serviceMaterial(ledger, service);
             const line = priced.ok?.lines[index];
+            const was = copyOf?.lines[index];
+            const priceMoved =
+              !!line && !!was && was.serviceId === item.serviceId && was.unitPrice !== line.unitPrice;
             const templateCheck = template
               ? tryTemplate(ledger, template, item.templateInputs ?? {}, item.quantity)
               : null;
@@ -945,6 +979,7 @@ function QuotationEditor({
                         (price {currency(line.grossAmount)}, discount -{currency(line.discountAmount)})
                       </small>
                     )}
+                    {priceMoved && was && <small> · was {currency(was.unitPrice)} each</small>}
                   </p>
                 )}
                 {template && (
