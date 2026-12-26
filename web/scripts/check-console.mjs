@@ -601,6 +601,7 @@ try {
       path: `/tmp/console-subscription-form-${mobile ? 'mobile' : 'desktop'}.png`,
       fullPage: true,
     });
+    assert.equal(await page.getByRole('button', { name: 'Record payment', exact: true }).isDisabled(), true);
     await page.getByLabel('Reason (for the activity log)', { exact: true }).fill('Agreed by phone');
     await page.getByRole('button', { name: 'Save subscription', exact: true }).click();
     await page.getByText('Subscription saved.', { exact: false }).waitFor();
@@ -612,6 +613,8 @@ try {
     assert.equal(sub[1].expiresAt, '2099-11-30T23:59:59+01:00');
     assert.equal(sub[1].maxDevices, null);
     assert.equal(sub[1].reason, 'Agreed by phone');
+    await page.waitForFunction(() => !document.querySelector('input[name="extendTo"]')?.matches(':disabled'));
+    assert.equal(await page.locator('input[name="extendTo"]').getAttribute('min'), '2099-12-01');
     assert.equal(await page.getByLabel('Amount (₦)', { exact: true }).inputValue(), '50000');
     assert.equal(await page.getByLabel('Extend the subscription to the end of').inputValue(), '2099-12-30');
     await page.getByLabel('Method', { exact: true }).fill('Cash');
