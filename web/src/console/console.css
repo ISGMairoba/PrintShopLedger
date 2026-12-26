@@ -914,3 +914,11 @@ td .console-badge + small {
     grid-column: 1 / -1;
   }
 }
+
+.console-main > .console-billing-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.console-main > .console-billing-tabs > button:nth-child(2) {
+  grid-column: auto;
+}

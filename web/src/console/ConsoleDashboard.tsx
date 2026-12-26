@@ -202,7 +202,7 @@ export function ConsoleBilling({
       <div className="console-title-row">
         <h1>Billing</h1>
       </div>
-      <div className="settings-tabs" role="tablist" aria-label="Billing sections">
+      <div className="settings-tabs console-billing-tabs" role="tablist" aria-label="Billing sections">
         <button
           type="button"
           role="tab"
