@@ -3640,6 +3640,7 @@ export default function App() {
                             <>
                               {materialTabs}
                               <EditProductsPage
+                                filterScope={`${scope}:${locationId}`}
                                 key={scope}
                                 ledger={ledger}
                                 ready={ready}
@@ -4137,6 +4138,7 @@ export default function App() {
                             </>
                           ) : page === 'Services' ? (
                             <ServicesPage
+                              filterScope={`${scope}:${locationId}`}
                               branchPrice={
                                 !demo &&
                                 multiBranch &&

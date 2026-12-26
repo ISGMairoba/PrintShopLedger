@@ -5721,3 +5721,69 @@ label:is(.check-label, .checkbox, .material-checkbox)
     display: none;
   }
 }
+
+/* Products and Services filters: icon buttons in the toolbar, and the tags in one row under it that
+   scrolls by itself. */
+.filter-icon-button {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: var(--control-h);
+  justify-content: center;
+}
+.toolbar > button.filter-icon-button {
+  flex: 0 0 auto;
+  width: auto;
+}
+.filter-icon-button[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+.filter-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--brand-primary);
+  color: var(--brand-on-primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.tag-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 20px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--line);
+}
+.tag-row .tag-option {
+  flex: none;
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--control-ink);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tag-row .tag-option.active {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  color: var(--brand-on-primary);
+}
+@media (max-width: 740px) {
+  .tag-row {
+    padding: 10px 15px;
+  }
+  .tag-row .tag-option {
+    min-height: 44px;
+  }
+}
