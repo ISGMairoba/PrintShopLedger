@@ -214,7 +214,12 @@ export function onPriceList(ledger, pick) {
   if (!pick) return ledger;
   const l = /** @type {any} */ (ledger);
   const want = pick === RETAIL_ONLY ? '' : pick;
-  return /** @type {T} */ ({ ...l, jobs: (l.jobs ?? []).filter((j) => (j.priceList ?? '') === want) });
+  // allJobs: shared expenses are split across every order before filtering (profit.mjs).
+  return /** @type {T} */ ({
+    ...l,
+    allJobs: l.allJobs ?? l.jobs,
+    jobs: (l.jobs ?? []).filter((j) => (j.priceList ?? '') === want),
+  });
 }
 /** The words for a report filtered by list ('' when not filtered). */
 export const priceListFilterNote = (pick) =>

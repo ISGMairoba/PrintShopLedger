@@ -210,10 +210,10 @@ export function branchCustomersLedger(ledger, settings, id) {
 
 /** Whether an item is sold at a branch. */
 export function soldAt(settings, service, id) {
-  // A branch's own item is sold there and where the catalogue comes from it (branch services).
-  if (service?.ownerBranch && service.ownerBranch !== (id || MAIN)) {
-    if (service.ownerBranch !== catalogueSource(settings, id)) return false;
-  }
+  // A branch's own item is sold there and where the catalogue comes from it (branch services). It is
+  // sold there whatever the catalogue's list says (audit 26 Dec 2026, B1); the server does the same.
+  if (service?.ownerBranch)
+    return service.ownerBranch === (id || MAIN) || service.ownerBranch === catalogueSource(settings, id);
   id = catalogueSource(settings, id);
   if (!sellsChosen(settings, id)) return true;
   return Array.isArray(service?.soldAt) && service.soldAt.includes(id);
@@ -702,7 +702,8 @@ export function byItemOwner(ledger, pick) {
   const owner = new Map((l.services ?? []).map((s) => [s.id, s.ownerBranch ?? '']));
   const want = pick === SHARED_ITEMS ? '' : pick;
   const jobs = (l.jobs ?? []).filter((j) => (owner.get(j.serviceId) ?? '') === want);
-  return /** @type {T} */ ({ ...l, jobs });
+  // allJobs: shared expenses are split across every order before filtering (profit.mjs).
+  return /** @type {T} */ ({ ...l, allJobs: l.allJobs ?? l.jobs, jobs });
 }
 /** The words for a report filtered by whose items. */
 export const itemOwnerNote = (pick, names = {}) =>
