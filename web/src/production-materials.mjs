@@ -9,6 +9,7 @@ import { validJobSheetSettings } from './job-sheet-settings.mjs';
 // The server applies the same rules (apply_service_event, apply_checkout_event,
 // apply_job_extra_materials_event); keep them in step.
 import { materialSnapshot } from './material-display.mjs';
+import { materialKobo } from './item-cost.mjs';
 import { validSteps } from './workflow-steps.mjs';
 
 const round3 = (n) => Math.round(n * 1000) / 1000;
@@ -293,22 +294,18 @@ export function applyJobExtraMaterials(ledger, event) {
 }
 
 /**
- * The estimated cost (kobo) of the materials added to a job, from the costs linked to each material
- * (Pricing Templates → Costs). Materials with no linked cost are listed in `unpriced`.
- * @param {{ services: { materialId: string | null, archived?: boolean, costing?: { amount?: number, per?: number } | null }[] }} ledger
+ * The estimated cost (kobo) of the materials added to a job, from each material's cost (its own cost
+ * price, or what an existing material still borrows; item-cost.mjs). Materials with no known cost are
+ * listed in `unpriced`.
+ * @param {{ materials?: any[], services?: any[] }} ledger
  */
 export function extraMaterialsCost(ledger, usages) {
   let kobo = 0;
   const unpriced = [];
   for (const u of usages) {
-    const costed = ledger.services.find(
-      (s) => s.materialId === u.materialId && !s.archived && s.costing?.amount != null,
-    );
-    if (!costed) {
-      unpriced.push(u.materialId);
-      continue;
-    }
-    kobo += (u.quantity * costed.costing.amount) / (costed.costing.per || 1);
+    const rate = materialKobo(ledger, u.materialId);
+    if (rate === null) unpriced.push(u.materialId);
+    else kobo += u.quantity * rate;
   }
   return { kobo: Math.round(kobo), unpriced };
 }

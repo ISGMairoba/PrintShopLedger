@@ -1,5 +1,5 @@
 import ListedCombobox from './ListedCombobox';
-import { currency } from './screen-money';
+import { currency, useAmountsHidden } from './screen-money';
 import DialogActions from './DialogActions';
 import { lowAtOtherLocations } from './low-stock-locations.mjs';
 import { useFeedbackMessage } from './Feedback';
@@ -13,7 +13,15 @@ import { useId, useState, type FormEvent } from 'react';
 import Modal from './Modal';
 import { SortHeader, useTableSort } from './TableSort';
 import { materialCode, stockLevel } from './material-display.mjs';
-import type { Expense, ExpenseEvent, Material, MaterialEvent, MaterialHistoryEntry } from './types';
+import type { Expense, ExpenseEvent, Material, MaterialEvent, MaterialHistoryEntry, Service } from './types';
+import MaterialCostField from './MaterialCostField';
+import { useTemplateAudit } from './TemplateFields';
+import {
+  borrowedMaterials,
+  costPriceFromFields,
+  materialCostFields,
+  materialCostSource,
+} from './item-cost.mjs';
 import { useWords } from './Words';
 import ReorderList from './ReorderList';
 import SplitStock from './SplitStock';
@@ -34,6 +42,8 @@ type Props = {
   busy: boolean;
   actor: { id: string; label: string };
   onSave: (event: MaterialEvent) => Promise<void>;
+  /** The items, to show where a material's cost comes from (item-cost.mjs). */
+  services?: Service[];
   /** Reserved by jobs that take their materials in production (stock-count.mjs reservedStock). */
   reserved?: Record<string, number>;
   /** Where each material is kept, and setting it (Admin and higher). */
@@ -95,8 +105,16 @@ export default function MaterialsPage({
   canRecordPurchase = false,
   onSaveExpense,
   locations,
+  services = [],
 }: Props) {
   const costMethod = useCostMethod();
+  // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
+  const hiddenAmounts = useAmountsHidden();
+  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
+  // Existing materials that still borrow their cost from an item (owner's decision 2, 26 Dec).
+  const borrowed = borrowedMaterials({ materials, services });
+  const [reviewing, setReviewing] = useState(false);
+  const costSource = (m: Material) => materialCostSource({ materials, services }, m.id);
   const transferFormId = useId();
   const minimumFormId = useId();
   const [moving, setMoving] = useState<Material | null>(null);
@@ -125,7 +143,13 @@ export default function MaterialsPage({
   const { materialUnits } = useBusinessOptions();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('active');
-  const [editor, setEditor] = useState<Material | 'new' | null>(null);
+  const [editor, openForm] = useState<Material | 'new' | null>(null);
+  // The cost price as typed in the form: an amount for a quantity.
+  const [costTyped, setCostTyped] = useState({ amount: '', per: '1' });
+  const setEditor = (target: Material | 'new' | null) => {
+    setCostTyped(materialCostFields(target && target !== 'new' ? target.costPrice : null));
+    openForm(target);
+  };
   const [confirmation, setConfirmation] = useState<Material | null>(null);
   const [error, setError] = useFeedbackMessage('error');
   const [audit, setAudit] = useState(false);
@@ -185,15 +209,20 @@ export default function MaterialsPage({
     const data = new FormData(e.currentTarget);
     const id = editing?.id ?? crypto.randomUUID();
     const shelf = String(data.get('shelf') ?? '').trim();
+    let costPrice: number | null = null;
+    try {
+      costPrice = costPriceFromFields(costTyped, editing?.costPrice);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      return;
+    }
     const saved = await commit(editing ? 'material.updated' : 'material.created', {
       id,
       baseVersion: editing?.version,
       minimumStock: Number(data.get('minimumStock')),
-      // Cost price per unit (₦ → kobo); empty clears it.
-      costPrice:
-        String(data.get('costPrice') ?? '').trim() === ''
-          ? null
-          : Math.round(Number(data.get('costPrice')) * 100),
+      // The cost price, as an amount for a quantity (kept exactly); empty clears it. Left out for
+      // someone who can't see costs, which keeps it as it is.
+      ...(canSeeCosts ? { costPrice } : {}),
       name: String(data.get('name')).trim(),
       available: editing?.available ?? 0,
       measurementUnit: String(data.get('measurementUnit')).trim(),
@@ -327,6 +356,11 @@ export default function MaterialsPage({
               </MenuToggle>
             }
           >
+            {canSeeCosts && borrowed.length > 0 && (
+              <button className="secondary" disabled={!ready} onClick={() => setReviewing(true)}>
+                <Icon name="audit" /> Borrowed costs ({borrowed.length})
+              </button>
+            )}
             <button className="secondary" disabled={!ready} onClick={() => setReorder(true)}>
               <Icon name="materials" /> Reorder list{toReorder ? ` (${toReorder})` : ''}
             </button>
@@ -429,7 +463,8 @@ export default function MaterialsPage({
                               .join(' · ')}
                           </small>
                         )}
-                        {costMethod === 'estimated' &&
+                        {canSeeCosts &&
+                          costMethod === 'estimated' &&
                           (() => {
                             const unit = unitCost?.(material.id) ?? null;
                             if (unit === null) return null;
@@ -440,7 +475,8 @@ export default function MaterialsPage({
                             );
                           })()}
                         {(() => {
-                          const v = costMethod === 'actual' ? valuation?.get(material.id) : undefined;
+                          const v =
+                            canSeeCosts && costMethod === 'actual' ? valuation?.get(material.id) : undefined;
                           if (!v || v.average === null) return null;
                           return (
                             <small className="actual-cost">
@@ -846,23 +882,23 @@ export default function MaterialsPage({
                     )}
                   </small>
                 </label>
-                <label>
-                  Cost price per unit (₦)
-                  <input
-                    name="costPrice"
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    max="1000000000"
-                    step="0.01"
-                    defaultValue={typeof editing?.costPrice === 'number' ? editing.costPrice / 100 : ''}
+                {canSeeCosts && (
+                  <MaterialCostField
+                    label="Cost price"
+                    unit={editing?.measurementUnit ?? 'unit'}
+                    amount={costTyped.amount}
+                    per={costTyped.per}
+                    onChange={setCostTyped}
+                    help={
+                      (costMethod === 'estimated'
+                        ? 'What it costs the business. Job costs and profit are estimated from it.'
+                        : 'Used for jobs until stock with a supplier price is added.') +
+                      (editing && costSource(editing).source === 'borrowed'
+                        ? ` It now has none of its own and borrows ${currency(Math.round(costSource(editing).kobo ?? 0))} from ${costSource(editing).item}. Once set here, it always uses its own.`
+                        : '')
+                    }
                   />
-                  <small>
-                    {costMethod === 'estimated'
-                      ? 'What one unit costs the business. Job costs and profit are estimated from it.'
-                      : 'Used for jobs until stock with a supplier price is added.'}
-                  </small>
-                </label>
+                )}
                 <label className="material-checkbox">
                   <span>
                     <input name="canSplit" type="checkbox" defaultChecked={editing?.canSplit ?? false} /> Can
@@ -979,6 +1015,80 @@ export default function MaterialsPage({
           </form>
         </Modal>
       )}
+      {reviewing && (
+        <Modal title="Materials that borrow their cost" wide busy={busy} onClose={() => setReviewing(false)}>
+          <p className="muted">{borrowedHelp}</p>
+          <ResponsiveTable columns={[{ index: 0, label: 'Material', details: [1] }]}>
+            <table aria-label="Materials that borrow their cost">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th>Borrows from</th>
+                  <th className="numeric">Cost per unit</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {borrowed.map((b) => (
+                  <tr key={b.material.id}>
+                    <td>{b.material.name}</td>
+                    <td>{b.item}</td>
+                    <td className="numeric">
+                      {currency(Math.round(b.kobo ?? 0))} per {b.material.measurementUnit}
+                    </td>
+                    <td>
+                      <div className="material-actions">
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() =>
+                            commit('material.updated', {
+                              id: b.material.id,
+                              baseVersion: b.material.version,
+                              name: b.material.name,
+                              available: b.material.available,
+                              measurementUnit: b.material.measurementUnit,
+                              requireSize: b.material.requireSize,
+                              minimumStock: b.material.minimumStock ?? 0,
+                              canSplit: b.material.canSplit ?? false,
+                              // To 10 decimals of a kobo, as the server keeps it: a bulk price stays exact.
+                              costPrice: Number((b.kobo ?? 0).toFixed(10)),
+                              modifiedBy: actor.id,
+                              modifiedByLabel: actor.label,
+                              modifiedAt: '',
+                            })
+                          }
+                        >
+                          Keep as its own cost
+                        </button>
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() => {
+                            setReviewing(false);
+                            setEditor(b.material);
+                            setError('');
+                          }}
+                        >
+                          <Icon name="edit" /> Set a different cost
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ResponsiveTable>
+          {!borrowed.length && <p>Every material now has its own cost or none.</p>}
+        </Modal>
+      )}
     </>
   );
 }
+
+const borrowedHelp =
+  'These materials have no cost price of their own, so their cost is taken from an item that uses them ' +
+  '(the oldest with a fixed total cost). Keep that figure as the material’s own cost price, or set a ' +
+  'different one. Once a material has its own cost price it never borrows again. New materials never borrow.';

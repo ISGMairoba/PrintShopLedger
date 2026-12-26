@@ -66,9 +66,11 @@ export function validateService(data, ledger, existing) {
   )
     throw new Error('Give each variant a name of up to 60 characters.');
   const costing = validCosting(data.costing);
-  if (data.private && !hasCost(costing)) throw new Error('A templates-only item needs a template cost.');
+  // A templates-only item needs a cost: its own, or its material's (Material cost only).
+  if (data.private && !hasCost(costing) && !data.materialId)
+    throw new Error('A templates-only item needs a template cost.');
   if (
-    costing &&
+    costing?.key &&
     ledger.services.some((s) => s.id !== data.id && !s.archived && s.costing?.key === costing.key)
   )
     throw new Error(`The formula name "${costing.key}" is already used by another item.`);
@@ -214,7 +216,7 @@ export function applyServiceEvent(input, event) {
       throw new Error(archived ? 'Service is already archived.' : 'Service is already active.');
     if (
       !archived &&
-      existing.costing &&
+      existing.costing?.key &&
       ledger.services.some(
         (s) => s.id !== existing.id && !s.archived && s.costing?.key === existing.costing.key,
       )

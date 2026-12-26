@@ -105,12 +105,18 @@ export type TemplateReference = {
   key: string;
   name: string;
   version: number;
-  amount: number;
-  per: number;
+  /** Left out for an item costed by its material only. */
+  amount?: number;
+  per?: number;
   purchaseUnit?: string;
   unit: string;
   /** Naira per unit, exact decimal text. */
   rate: string;
+  /** 'own': its material's rate is added; 'material': only its material's cost (item-cost.mjs). */
+  basis?: 'own' | 'material';
+  materialRate?: string;
+  /** Part of this cost was not known when it was priced (snapshotUnknownCosts). */
+  unknown?: true;
   /** 'price' when the formula used the selling price (name_price) rather than the cost. */
   kind?: 'price';
 };
@@ -388,6 +394,8 @@ export interface Material {
   minimumStock?: number;
   /** Cost price per unit in kobo (Estimated cost method; plans/actual-cost-v2.md). */
   costPrice?: number;
+  /** It never borrows its cost from an item: new materials, and any that has had its own cost price (item-cost.mjs). */
+  ownCostOnly?: boolean;
   id: string;
   name: string;
   available: number;
@@ -550,7 +558,15 @@ export interface Service {
   branchPriced?: boolean;
 }
 /** Template use: a formula name, and optionally a cost (amount in kobo for `per` units). */
-export type ServiceCosting = { key: string; amount?: number; per?: number; unit?: string };
+export type ServiceCosting = {
+  /** Left out when the item has a cost but is not named in pricing templates. */
+  key?: string;
+  amount?: number;
+  per?: number;
+  unit?: string;
+  /** 'own': the amount is the item's own part, on top of its material's cost (item-cost.mjs). */
+  basis?: 'own';
+};
 export type ServiceProduction = {
   extraMaterials?: boolean;
   costCovered?: boolean;

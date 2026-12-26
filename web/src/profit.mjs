@@ -5,21 +5,39 @@
 // * plus materials added in production, unless their cost is already in the price.
 // Jobs with no cost to go on are counted separately, so the profit is never guessed.
 import { moneyMoveTotals } from './money-moves.mjs';
+import { materialKobo, ownBasis } from './item-cost.mjs';
+import { snapshotUnknownCosts } from './pricing-templates.mjs';
 import { actualJobCost } from './actual-cost.mjs';
 import { businessDay } from './dashboard.mjs';
 import { extraMaterialsCost, extraUsages } from './production-materials.mjs';
 
 /**
- * Kobo per unit of a material: its own cost price (Materials), else an active cost linked to it;
- * null when none is set.
+ * Kobo per unit of a material: its own cost price (Materials), else an active whole cost linked to
+ * it; null when none is set (item-cost.mjs).
  */
-export function materialUnitCost(ledger, materialId) {
-  const own = ledger.materials?.find((m) => m.id === materialId)?.costPrice;
-  if (typeof own === 'number') return own;
-  const costed = ledger.services.find(
-    (s) => s.materialId === materialId && !s.archived && s.costing?.amount != null,
-  );
-  return costed ? costed.costing.amount / (costed.costing.per || 1) : null;
+export const materialUnitCost = (ledger, materialId) => materialKobo(ledger, materialId);
+
+/** Whether a job's item cost is an own part on top of its material (as stamped at the sale, else today's). */
+const isOwnPart = (rates, service) =>
+  rates?.service != null ? rates.serviceBasis === 'own' : ownBasis(service?.costing);
+/**
+ * The item's own part of a job's cost (kobo), for an own-part cost (item-cost.mjs); 0 otherwise.
+ * The actual cost method adds it to the stock the job really took.
+ */
+export function ownPartKobo(ledger, job) {
+  if (job.templateSnapshot) return 0;
+  const service = ledger.services.find((s) => s.id === job.serviceId);
+  const rates = job.costRates;
+  if (!isOwnPart(rates, service)) return 0;
+  const rate =
+    rates?.service != null
+      ? rates.service
+      : service?.costing?.amount != null
+        ? service.costing.amount / (service.costing.per || 1)
+        : null;
+  if (rate == null) return 0;
+  const used = job.materialNeeded > 0 ? job.materialNeeded : (job.quantity ?? 1);
+  return Math.round(used * rate);
 }
 
 const linkedCache = new WeakMap();
@@ -78,6 +96,8 @@ function ownJobCost(ledger, job) {
   if (job.templateSnapshot) {
     kobo = Math.round(Number(job.templateSnapshot.price?.cost ?? NaN) * 100);
     if (!Number.isFinite(kobo)) (kobo = 0), (known = false);
+    // A cost it was priced without (an item with no cost) leaves its profit incomplete.
+    if (snapshotUnknownCosts(job.templateSnapshot, job.quantity).length) known = false;
     basis = 'Template estimate';
   } else {
     const service = ledger.services.find((s) => s.id === job.serviceId);
@@ -88,9 +108,14 @@ function ownJobCost(ledger, job) {
         : service?.costing?.amount != null
           ? service.costing.amount / (service.costing.per || 1)
           : null;
-    if (serviceRate != null) {
+    // An own-part cost (item-cost.mjs) is added to its material's cost; a whole cost replaces it.
+    const ownPart = serviceRate != null && isOwnPart(rates, service);
+    if (serviceRate != null && !ownPart) {
       kobo = used * serviceRate;
       basis = 'Service cost';
+    } else if (ownPart && !job.materialId && !job.materialChoice) {
+      kobo = used * serviceRate;
+      basis = 'Item cost';
     } else if (job.materialId) {
       const rate = unitCost(job.materialId);
       if (rate === null) known = false;
@@ -114,6 +139,10 @@ function ownJobCost(ledger, job) {
     } else {
       known = false;
       basis = 'No cost set';
+    }
+    if (ownPart && (job.materialId || job.materialChoice)) {
+      kobo += used * serviceRate;
+      basis = `${basis} + item cost`;
     }
   }
   if (extraUsages(job).length && !job.extraMaterials?.costCovered) {
