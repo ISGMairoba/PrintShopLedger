@@ -38,12 +38,14 @@ import {
   removal,
   removeBusiness,
   removedBusinesses,
+  recoverBusiness,
   requestRemoval,
   problems,
   resetBusiness,
   restoreBusiness,
   serverBackups,
   type ServerBackup,
+  type RemovedBusiness,
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
 import ConsoleConfirm from './ConsoleConfirm';
@@ -174,7 +176,9 @@ export default function ConsoleApp() {
         </div>
       </header>
       <main className="console-main">
-        {view.page === 'businesses' && <Businesses onOpen={(id) => go({ page: 'business', id })} />}
+        {view.page === 'businesses' && (
+          <Businesses owner={me.role === 'owner'} onOpen={(id) => go({ page: 'business', id })} />
+        )}
         {view.page === 'business' && (
           <Business id={view.id} owner={me.role === 'owner'} onBack={() => go({ page: 'businesses' })} />
         )}
@@ -254,8 +258,8 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   return { data, error, reload: () => setTick((n) => n + 1) };
 }
 
-function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
-  const { data, error } = useLoad(businesses, []);
+function Businesses({ onOpen, owner }: { onOpen: (id: string) => void; owner: boolean }) {
+  const { data, error, reload } = useLoad(businesses, []);
   const [query, setQuery] = useState(''),
     [show, setShow] = useState<BusinessShow>(''),
     [sort, setSort] = useState<BusinessSort>('name');
@@ -372,7 +376,7 @@ function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
           </ResponsiveTable>
         )}
       </section>
-      <RemovedBusinesses />
+      <RemovedBusinesses owner={owner} onRecovered={reload} />
     </>
   );
 }
@@ -1576,12 +1580,15 @@ function ConsoleDevices({
 }
 
 /** Backups of removed businesses: what each held when it went (audit C-18). */
-function RemovedBusinesses() {
-  const { data } = useLoad(removedBusinesses, []);
-  if (!data?.length) return null;
+function RemovedBusinesses({ owner, onRecovered }: { owner: boolean; onRecovered: () => void }) {
+  const { data, reload } = useLoad(removedBusinesses, []);
+  const [recovering, setRecovering] = useState<RemovedBusiness | null>(null),
+    [message, setMessage] = useState('');
+  if (!data?.length && !message) return null;
   return (
     <section className="panel">
       <h2>Removed businesses</h2>
+      <Notice text={message} />
       <p className="muted">Each one's records, people and payments, as they were when it was removed.</p>
       <ResponsiveTable columns={[{ index: 0, label: 'Business', details: [1, 2] }]}>
         <table aria-label="Removed businesses">
@@ -1590,10 +1597,11 @@ function RemovedBusinesses() {
               <th>Business</th>
               <th>Why</th>
               <th className="numeric">Records</th>
+              {owner && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
-            {data.map((b) => (
+            {(data ?? []).map((b) => (
               <tr key={b.id}>
                 <td>
                   {b.name}
@@ -1607,14 +1615,45 @@ function RemovedBusinesses() {
                   {b.rows.toLocaleString('en-NG')}
                   <small>{kb(b.bytes)}</small>
                 </td>
+                {owner && (
+                  <td>
+                    <button type="button" className="text-button" onClick={() => setRecovering(b)}>
+                      Bring back
+                    </button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
       </ResponsiveTable>
+      {recovering && (
+        <ConsoleConfirm
+          title={`Bring back ${recovering.name}?`}
+          action="Bring back"
+          reason
+          typeToConfirm={recovering.name}
+          onCancel={() => setRecovering(null)}
+          onConfirm={async (reason) => {
+            const result = await recoverBusiness(recovering.id, recovering.name, reason);
+            setRecovering(null);
+            setMessage(
+              `${recovering.name} is back: ${result.rows.toLocaleString('en-NG')} records. It is suspended, as it ` +
+                'was when removed: set its plan under Subscription. Its people sign in and download it again.',
+            );
+            reload();
+            onRecovered();
+          }}
+        >
+          <p>{recoverText}</p>
+        </ConsoleConfirm>
+      )}
     </section>
   );
 }
+const recoverText =
+  'Everything in its removal backup goes back under the business: its records, people, devices, plan and ' +
+  'payments. It comes back suspended, with no removal waiting. Each backup can bring a business back once.';
 
 /** Console owners: remove a business, after a 7-day wait that can be cancelled (audit C-18). */
 function RemoveBusiness({
