@@ -11,6 +11,7 @@ import type { Branding } from '../useBusinessBranding';
 import { currency } from '../receipts.mjs';
 import {
   activity,
+  activityPage,
   business,
   businesses,
   businessBackup,
@@ -39,7 +40,6 @@ import {
   removeBusiness,
   removedBusinesses,
   requestRemoval,
-  problems,
   resetBusiness,
   restoreBusiness,
   serverBackups,
@@ -47,10 +47,17 @@ import {
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
 import { ConsoleDashboard, ConsoleBilling } from './ConsoleDashboard';
+import {
+  DeviceDirectory,
+  ReportPagination,
+  useConsoleReport,
+  useSearchQuery,
+  type DeviceDirectoryFilters,
+} from './ConsoleInvestigation';
 import ConsoleConfirm from './ConsoleConfirm';
 import NewPassword from './NewPassword';
 import { deviceState, sortDevices } from './device-status.mjs';
-import { businessShows, findActivity, findBusinesses } from './console-filters.mjs';
+import { businessShows, findBusinesses } from './console-filters.mjs';
 import { actionLabels } from './console-labels.mjs';
 import { ConsoleUsage } from './ConsoleUsage';
 import { Badge, ConsolePlans, ConsoleSubscription, StateBadge } from './ConsoleSubscription';
@@ -86,10 +93,11 @@ type View =
   | { page: 'dashboard' }
   | { page: 'billing'; tab?: 'payments' | 'subscriptions'; state?: string }
   | { page: 'businesses' }
-  | { page: 'business'; id: string; section?: 'subscription' }
+  | { page: 'business'; id: string; section?: 'subscription' | 'devices'; device?: string }
+  | { page: 'devices' }
   | { page: 'plans' }
-  | { page: 'problems' }
-  | { page: 'activity' }
+  | { page: 'problems'; shop?: string; device?: string }
+  | { page: 'activity'; shop?: string; device?: string }
   | { page: 'team' };
 const readView = (): View => {
   const params = new URLSearchParams(window.location.search);
@@ -99,7 +107,13 @@ const readView = (): View => {
     return {
       page: 'business',
       id,
-      section: params.get('section') === 'subscription' ? 'subscription' : undefined,
+      section:
+        params.get('section') === 'subscription'
+          ? 'subscription'
+          : params.get('section') === 'devices'
+            ? 'devices'
+            : undefined,
+      device: params.get('device') ?? undefined,
     };
   if (page === 'billing')
     return {
@@ -108,7 +122,9 @@ const readView = (): View => {
       state: params.get('state') ?? undefined,
     };
   if (page === 'businesses') return { page };
-  if (page === 'activity' || page === 'team' || page === 'plans' || page === 'problems') return { page };
+  if (page === 'activity' || page === 'problems')
+    return { page, shop: params.get('shop') ?? undefined, device: params.get('device') ?? undefined };
+  if (page === 'team' || page === 'plans' || page === 'devices') return { page };
   return { page: 'dashboard' };
 };
 const writeView = (view: View) => {
@@ -116,11 +132,16 @@ const writeView = (view: View) => {
   if (view.page === 'business') {
     params.set('business', view.id);
     if (view.section) params.set('section', view.section);
+    if (view.device) params.set('device', view.device);
   } else if (view.page !== 'dashboard') {
     params.set('page', view.page);
     if (view.page === 'billing') {
       if (view.tab) params.set('tab', view.tab);
       if (view.state) params.set('state', view.state);
+    }
+    if (view.page === 'activity' || view.page === 'problems') {
+      if (view.shop) params.set('shop', view.shop);
+      if (view.device) params.set('device', view.device);
     }
   }
   const query = params.toString();
@@ -131,6 +152,7 @@ const writeView = (view: View) => {
 export default function ConsoleApp() {
   const [me, setMe] = useState<ConsoleMember | null | undefined>(undefined);
   const filters = useRef({ query: '', show: '' as BusinessShow, sort: 'name' as BusinessSort, scroll: 0 });
+  const deviceFilters = useRef<DeviceDirectoryFilters>({ shop: '', state: '', search: '', offset: 0 });
   const [view, setView] = useState<View>(readView);
   useEffect(() => {
     document.title = 'PrintShopLedger console';
@@ -164,6 +186,7 @@ export default function ConsoleApp() {
               ['dashboard', 'Dashboard', 'dashboard'],
               ['businesses', 'Businesses', 'customers'],
               ['billing', 'Billing', 'payments'],
+              ['devices', 'Devices', 'drawer'],
               ['problems', 'Problems', 'audit'],
               ['plans', 'Plans', 'settings'],
               ['activity', 'Activity log', 'history'],
@@ -195,6 +218,7 @@ export default function ConsoleApp() {
             onClick={async () => {
               await signOut();
               filters.current = { query: '', show: '', sort: 'name', scroll: 0 };
+              deviceFilters.current = { shop: '', state: '', search: '', offset: 0 };
               setMe(null);
             }}
           >
@@ -230,15 +254,39 @@ export default function ConsoleApp() {
         )}
         {view.page === 'business' && (
           <Business
-            key={view.id}
+            key={view.id + ':' + (view.device ?? '')}
             id={view.id}
             owner={me.role === 'owner'}
             onBack={() => go({ page: 'businesses' })}
+            onDeviceHistory={(shop, device) => go({ page: 'activity', shop, device })}
           />
         )}
         {view.page === 'plans' && <ConsolePlans owner={me.role === 'owner'} />}
-        {view.page === 'problems' && <AllProblems />}
-        {view.page === 'activity' && <Activity />}
+        {view.page === 'devices' && (
+          <DeviceDirectory
+            filters={deviceFilters.current}
+            onOpen={(id, device) => go({ page: 'business', id, section: 'devices', device })}
+            onProblems={(shop, device) => go({ page: 'problems', shop, device })}
+            onHistory={(shop, device) => go({ page: 'activity', shop, device })}
+          />
+        )}
+        {view.page === 'problems' && (
+          <AllProblems
+            key={JSON.stringify(view)}
+            shopId={view.shop}
+            deviceId={view.device}
+            onOpenDevice={(id, device) => go({ page: 'business', id, section: 'devices', device })}
+            onClear={() => go({ page: 'problems' })}
+          />
+        )}
+        {view.page === 'activity' && (
+          <Activity
+            key={JSON.stringify(view)}
+            initialShop={view.shop}
+            device={view.device}
+            onClear={() => go({ page: 'activity' })}
+          />
+        )}
         {view.page === 'team' && <Team me={me} />}
       </main>
     </div>
@@ -439,7 +487,17 @@ function Businesses({
   );
 }
 
-function Business({ id, owner, onBack }: { id: string; owner: boolean; onBack: () => void }) {
+function Business({
+  id,
+  owner,
+  onBack,
+  onDeviceHistory,
+}: {
+  id: string;
+  owner: boolean;
+  onBack: () => void;
+  onDeviceHistory: (shop: string, device: string) => void;
+}) {
   const { data, error, reload } = useLoad(() => business(id), [id]);
   const log = useLoad(() => activity(id), [id]);
   if (error)
@@ -459,6 +517,7 @@ function Business({ id, owner, onBack }: { id: string; owner: boolean; onBack: (
       log={log.data ?? []}
       logError={log.error}
       onBack={onBack}
+      onDeviceHistory={onDeviceHistory}
       onChanged={() => {
         reload();
         log.reload();
@@ -473,6 +532,7 @@ function BusinessView({
   log,
   logError,
   onBack,
+  onDeviceHistory,
   onChanged,
 }: {
   data: BusinessDetail;
@@ -480,6 +540,7 @@ function BusinessView({
   log: ConsoleAction[];
   logError?: string;
   onBack: () => void;
+  onDeviceHistory: (shop: string, device: string) => void;
   onChanged: () => void;
 }) {
   const [tab, setTab] = useState<
@@ -497,14 +558,18 @@ function BusinessView({
         | undefined) ?? 'overview'
     );
   });
+  // A device opened from a problem or from the global directory.
+  const [deviceFocus, setDeviceFocus] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get('device'),
+  );
   useEffect(() => {
     const url = new URL(location.href);
     if (tab === 'overview') url.searchParams.delete('section');
     else url.searchParams.set('section', tab);
+    if (deviceFocus) url.searchParams.set('device', deviceFocus);
+    else url.searchParams.delete('device');
     history.replaceState(history.state, '', url);
-  }, [tab]);
-  // A device opened from a problem, or problems opened from a device (console audit C-7).
-  const [deviceFocus, setDeviceFocus] = useState<string | null>(null);
+  }, [tab, deviceFocus]);
   const storage = Object.values(data.storageBytes).reduce((n, b) => n + b, 0);
   const peak = Math.max(1, ...data.daily.map((d) => d.events));
   const staff = data.staff.filter((s) => s.role !== 'developer');
@@ -586,6 +651,7 @@ function BusinessView({
           shopId={data.id}
           focus={deviceFocus}
           onChanged={onChanged}
+          onHistory={(id) => onDeviceHistory(data.id, id)}
           onProblems={(id) => {
             setDeviceFocus(id);
             setTab('problems');
@@ -602,6 +668,7 @@ function BusinessView({
       {tab === 'usage' && <ConsoleUsage shopId={data.id} />}
       {tab === 'problems' && (
         <ConsoleProblems
+          key={deviceFocus ?? 'all'}
           shopId={data.id}
           onChanged={onChanged}
           deviceId={deviceFocus}
@@ -1085,6 +1152,60 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
   );
 }
 
+// Only known safe operational fields are rendered; never dump arbitrary settings or credential payloads.
+function ActivityDetails({ row }: { row: ConsoleAction }) {
+  const details = row.details ?? {};
+  const fields: [string, unknown][] = [];
+  if (row.action.startsWith('device.')) fields.push(['Device ID', details.id]);
+  if (row.action.startsWith('subscription.')) {
+    fields.push(
+      ['Receipt', details.receiptNo],
+      ['Paid on', details.paidOn],
+      ['Method', details.method],
+      ['Amount', typeof details.amount === 'number' ? currency(details.amount) : undefined],
+      ['Extended to', details.extendedTo],
+    );
+    for (const side of ['before', 'after'] as const) {
+      const value = details[side];
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const v = value as Record<string, unknown>;
+        fields.push(
+          [side === 'before' ? 'Previous status' : 'New status', v.status],
+          [side === 'before' ? 'Previous plan' : 'New plan', v.planId ?? v.plan_id],
+          [side === 'before' ? 'Previous end' : 'New end', v.expiresAt ?? v.expires_at],
+        );
+      }
+    }
+  }
+  if (row.action === 'settings.saved') fields.push(['Settings version', details.version]);
+  if (row.action === 'plan.saved')
+    fields.push(
+      ['Plan', details.name],
+      ['Period (days)', details.periodDays],
+      ['Price', typeof details.price === 'number' ? currency(details.price) : undefined],
+      ['Devices', details.maxDevices],
+      ['Branches', details.maxBranches],
+    );
+  if (row.action.startsWith('business.')) fields.push(['Backup', details.backup], ['Records', details.rows]);
+  const shown = fields.filter(
+    ([, value]) => (typeof value === 'string' && value !== '') || typeof value === 'number',
+  );
+  if (!shown.length) return null;
+  return (
+    <details className="console-details">
+      <summary>Details</summary>
+      <dl>
+        {shown.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{String(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 function ActivityTable({ rows, showBusiness = true }: { rows: ConsoleAction[]; showBusiness?: boolean }) {
   if (!rows.length) return <p className="muted">Nothing yet.</p>;
   return (
@@ -1121,6 +1242,7 @@ function ActivityTable({ rows, showBusiness = true }: { rows: ConsoleAction[]; s
                   <small>Changed: {(a.details.changed as string[]).join(', ')}</small>
                 )}
                 {a.reason && <small>Reason: {a.reason}</small>}
+                <ActivityDetails row={a} />
               </td>
               {showBusiness && <td>{a.business ?? '—'}</td>}
             </tr>
@@ -1131,63 +1253,146 @@ function ActivityTable({ rows, showBusiness = true }: { rows: ConsoleAction[]; s
   );
 }
 
-function Activity() {
-  const [limit, setLimit] = useState(300);
-  const { data, error } = useLoad(() => activity(null, limit), [limit]);
-  const [shopId, setShopId] = useState(''),
+function Activity({
+  initialShop = '',
+  device = '',
+  onClear,
+}: {
+  initialShop?: string;
+  device?: string;
+  onClear: () => void;
+}) {
+  const [shopId, setShopId] = useState(initialShop),
     [actor, setActor] = useState(''),
-    [kind, setKind] = useState(''),
-    [query, setQuery] = useState('');
-  const rows = data ?? [];
-  const pick = (key: (a: ConsoleAction) => string) => [...new Set(rows.map(key).filter(Boolean))].sort();
-  const places = [
-    ...new Map(rows.filter((a) => a.shopId).map((a) => [a.shopId as string, a.business ?? ''])).entries(),
-  ];
-  const shown = findActivity(rows, { shopId, actor, kind, query }, actionLabels) as ConsoleAction[];
+    [kind, setKind] = useState(device ? 'device' : ''),
+    [search, setSearch] = useState(''),
+    [from, setFrom] = useState(''),
+    [to, setTo] = useState(''),
+    [offset, setOffset] = useState(0);
+  const query = useSearchQuery(search);
+  const shops = useConsoleReport(businesses, 'activity-businesses');
+  const report = useConsoleReport(
+    () => activityPage(shopId, device, actor, kind, query, actionLabels, from, to, offset),
+    JSON.stringify([shopId, device, actor, kind, query, from, to, offset]),
+  );
+  const choices = report.data ?? report.previousData;
   return (
     <section className="panel">
-      <div className="toolbar">
+      <div className="toolbar console-report-toolbar">
         <h2>Activity log</h2>
         <input
           type="search"
           aria-label="Search activity"
           placeholder="Search actions, reasons, names"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setOffset(0);
+          }}
         />
-        <select aria-label="Business" value={shopId} onChange={(e) => setShopId(e.target.value)}>
+        <select
+          aria-label="Business"
+          value={shopId}
+          disabled={!!device}
+          onChange={(e) => {
+            setShopId(e.target.value);
+            setOffset(0);
+          }}
+        >
           <option value="">All businesses</option>
-          {places.map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
+          {shops.data?.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
             </option>
           ))}
         </select>
-        <select aria-label="Person" value={actor} onChange={(e) => setActor(e.target.value)}>
+        <select
+          aria-label="Person"
+          value={actor}
+          onChange={(e) => {
+            setActor(e.target.value);
+            setOffset(0);
+          }}
+        >
           <option value="">Everyone</option>
-          {pick((a) => a.actorName).map((name) => (
+          {choices?.actors.map((name) => (
             <option key={name}>{name}</option>
           ))}
         </select>
-        <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select
+          aria-label="Kind"
+          value={kind}
+          disabled={!!device}
+          onChange={(e) => {
+            setKind(e.target.value);
+            setOffset(0);
+          }}
+        >
           <option value="">All actions</option>
-          {pick((a) => a.action.split('.')[0]).map((k) => (
+          {[...new Set([...(choices?.kinds ?? []), ...(device ? ['device'] : [])])].map((k) => (
             <option key={k} value={k}>
               {actionKinds[k] ?? k}
             </option>
           ))}
         </select>
-      </div>
-      <p className="muted">
-        Newest first: the latest {rows.length.toLocaleString('en-NG')} entries
-        {shown.length !== rows.length ? `, ${shown.length.toLocaleString('en-NG')} shown` : ''}.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      {data ? <ActivityTable rows={shown} /> : !error && <p className="muted">Loading…</p>}
-      {data && rows.length >= limit && limit < 1000 && (
-        <button type="button" className="secondary" onClick={() => setLimit((n) => Math.min(n + 300, 1000))}>
-          Load older
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            report.refresh();
+            shops.refresh();
+          }}
+        >
+          <Icon name="sync" /> Refresh
         </button>
+      </div>
+      <div className="console-activity-dates">
+        <label>
+          From
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setOffset(0);
+            }}
+          />
+        </label>
+        <label>
+          To
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setOffset(0);
+            }}
+          />
+        </label>
+      </div>
+      {device && (
+        <p className="notice">
+          Remote action history for this device. These entries record requests, not confirmation that the
+          device executed them.{' '}
+          <button type="button" className="link-button" onClick={onClear}>
+            Show all activity
+          </button>
+        </p>
+      )}
+      {shops.error && <p role="alert">Couldn't load the business filter: {shops.error}</p>}
+      {report.error && <p role="alert">{report.error}</p>}
+      {report.data ? (
+        <>
+          <ActivityTable rows={report.data.rows} />
+          <ReportPagination
+            count={report.data.count}
+            rows={report.data.rows.length}
+            offset={offset}
+            onPage={setOffset}
+          />
+        </>
+      ) : (
+        !report.error && <p role="status">Loading activity…</p>
       )}
     </section>
   );
@@ -1450,15 +1655,16 @@ function ConsoleDevices({
   focus = null,
   onChanged,
   onProblems,
+  onHistory,
 }: {
   shopId: string;
   focus?: string | null;
   onChanged: () => void;
   onProblems?: (deviceId: string) => void;
+  onHistory?: (deviceId: string) => void;
 }) {
   const { data, error, reload } = useLoad(() => devices(shopId), [shopId]);
-  const open = useLoad(() => problems(shopId, true), [shopId]);
-  const problemCount = (id: string) => (open.data ?? []).filter((p) => p.deviceId === id).length;
+  const problemCount = (id: string) => data?.find((d) => d.id === id)?.openProblems ?? 0;
   useEffect(() => {
     if (focus && data) document.getElementById(`device-${focus}`)?.scrollIntoView({ block: 'center' });
   }, [focus, data]);
@@ -1510,6 +1716,9 @@ function ConsoleDevices({
         </p>
       )}
       {!data && !error && <p className="muted">Loading…</p>}
+      {focus && list && !list.some((d) => d.id === focus) && (
+        <p role="status">This device is no longer on the business's device list.</p>
+      )}
       {list && !list.length && (
         <p className="muted">No device has reported yet. Devices appear after their next sync.</p>
       )}
@@ -1534,13 +1743,14 @@ function ConsoleDevices({
               {list.map((d) => {
                 const state = deviceState(d);
                 return (
-                  <tr
-                    key={d.id}
-                    id={`device-${d.id}`}
-                    className={focus === d.id ? 'console-focus' : undefined}
-                  >
+                  <tr key={d.id} className={focus === d.id ? 'console-focus' : undefined}>
                     <td>
-                      {d.name || 'Unknown device'}
+                      <span
+                        id={`device-${d.id}`}
+                        className={focus === d.id ? 'console-device-focus' : undefined}
+                      >
+                        {d.name || 'Unknown device'}
+                      </span>
                       <small>
                         {d.userLabel || 'No staff signed in'} · app {d.appVersion || '—'}
                       </small>
@@ -1558,6 +1768,13 @@ function ConsoleDevices({
                       {!!d.syncFailures && <small className="danger-text">{failureText(d)}</small>}
                       <small>Last good sync {ago(d.lastSynced)}</small>
                       {freshAsked(d) && <small>Fresh copy asked {ago(d.freshCopyRequestedAt ?? null)}</small>}
+                      {onHistory && (
+                        <small>
+                          <button type="button" className="link-button" onClick={() => onHistory(d.id)}>
+                            Action history
+                          </button>
+                        </small>
+                      )}
                       {onProblems && problemCount(d.id) > 0 && (
                         <small>
                           <button type="button" className="link-button" onClick={() => onProblems(d.id)}>
@@ -2003,13 +2220,28 @@ function BackupButton({ shopId, name, onDone }: { shopId: string; name: string; 
   );
 }
 
-function AllProblems() {
+function AllProblems({
+  shopId,
+  deviceId,
+  onOpenDevice,
+  onClear,
+}: {
+  shopId?: string;
+  deviceId?: string;
+  onOpenDevice: (shopId: string, deviceId: string) => void;
+  onClear: () => void;
+}) {
   const { data, error } = useLoad(businesses, []);
   return (
     <>
-      {/* Without the list, the business filter is empty: say why (console audit C-16). */}
       {error && <p role="alert">Couldn't load the businesses for the filter: {error}</p>}
-      <ConsoleProblems businesses={data ?? []} />
+      <ConsoleProblems
+        shopId={shopId ?? null}
+        deviceId={deviceId ?? null}
+        businesses={data ?? []}
+        onOpenDevice={(id, shop) => onOpenDevice(shop, id)}
+        onAllDevices={onClear}
+      />
     </>
   );
 }

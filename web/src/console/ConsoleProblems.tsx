@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Notice from './Notice';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
-import { problemAction, problems as loadProblems, type BusinessRow, type Problem } from './console-api';
+import { problemAction, problemsPage, type BusinessRow, type Problem } from './console-api';
 import { Badge } from './ConsoleSubscription';
+import { ReportPagination, useConsoleReport, useSearchQuery } from './ConsoleInvestigation';
 
 const ago = (value: string) => {
   const minutes = Math.round((Date.now() - Date.parse(value)) / 60000);
@@ -26,28 +27,23 @@ export default function ConsoleProblems({
   onChanged?: () => void;
   /** Only this device's problems (console audit C-7). */
   deviceId?: string | null;
-  onOpenDevice?: (deviceId: string) => void;
+  onOpenDevice?: (deviceId: string, shopId: string) => void;
   onAllDevices?: () => void;
 }) {
   const [open, setOpen] = useState(true),
     [business, setBusiness] = useState<string>(shopId ?? ''),
-    [list, setList] = useState<Problem[] | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [problem, setProblem] = useState(''),
-    [tick, setTick] = useState(0),
+    [search, setSearch] = useState(''),
+    [offset, setOffset] = useState(0),
     [kind, setKind] = useState<'' | 'error' | 'sync'>('');
-  useEffect(() => {
-    let live = true;
-    setProblem('');
-    setList(null);
-    loadProblems(business || null, open)
-      .then((p) => live && setList(p))
-      .catch((cause) => live && setProblem(cause instanceof Error ? cause.message : String(cause)));
-    return () => {
-      live = false;
-    };
-  }, [business, open, tick]);
+  const query = useSearchQuery(search);
+  const report = useConsoleReport(
+    () => problemsPage(business || null, deviceId, open, kind, query, offset),
+    JSON.stringify([business, deviceId, open, kind, query, offset]),
+  );
+  const list = report.data?.rows ?? null;
   async function act(p: Problem, action: 'resolve' | 'reopen') {
     setBusy(true);
     setMessage('');
@@ -57,7 +53,8 @@ export default function ConsoleProblems({
       setMessage(
         action === 'resolve' ? 'Marked as fixed. It opens again if it happens again.' : 'Opened again.',
       );
-      setTick((n) => n + 1);
+      setOffset(0);
+      report.refresh();
       onChanged?.();
     } catch (cause) {
       setProblem(cause instanceof Error ? cause.message : String(cause));
@@ -65,8 +62,7 @@ export default function ConsoleProblems({
       setBusy(false);
     }
   }
-  const shown =
-    list?.filter((p) => (!kind || p.kind === kind) && (!deviceId || p.deviceId === deviceId)) ?? null;
+  const shown = list;
   const deviceName = deviceId ? (list?.find((p) => p.deviceId === deviceId)?.device ?? 'this device') : '';
   // Inside one business every row is that business, so its column is left out (audit C-6).
   const all = !shopId;
@@ -75,17 +71,40 @@ export default function ConsoleProblems({
       <div className="toolbar">
         <h2>Problems</h2>
         <div className="console-filters">
+          <input
+            type="search"
+            aria-label="Search problems"
+            placeholder="Search problems"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setOffset(0);
+            }}
+          />
+          <button type="button" className="secondary" onClick={report.refresh}>
+            <Icon name="sync" /> Refresh
+          </button>
           <select
             aria-label="Kind of problem"
             value={kind}
-            onChange={(e) => setKind(e.target.value as '' | 'error' | 'sync')}
+            onChange={(e) => {
+              setKind(e.target.value as '' | 'error' | 'sync');
+              setOffset(0);
+            }}
           >
             <option value="">Errors and syncs</option>
             <option value="error">Errors only</option>
             <option value="sync">Syncs only</option>
           </select>
           {!shopId && (
-            <select aria-label="Business" value={business} onChange={(e) => setBusiness(e.target.value)}>
+            <select
+              aria-label="Business"
+              value={business}
+              onChange={(e) => {
+                setBusiness(e.target.value);
+                setOffset(0);
+              }}
+            >
               <option value="">All businesses</option>
               {businesses.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -107,7 +126,10 @@ export default function ConsoleProblems({
                 role="tab"
                 aria-selected={open === value}
                 className={open === value ? 'active' : 'secondary'}
-                onClick={() => setOpen(value)}
+                onClick={() => {
+                  setOpen(value);
+                  setOffset(0);
+                }}
               >
                 {label}
               </button>
@@ -130,20 +152,13 @@ export default function ConsoleProblems({
           )}
         </p>
       )}
-      {problem && <p role="alert">{problem}</p>}
-      {!list && !problem && <p className="muted">Loading…</p>}
+      {(problem || report.error) && <p role="alert">{problem || report.error}</p>}
+      {!list && !report.error && !problem && <p className="muted">Loading…</p>}
       {shown && !shown.length && (
         <p className="console-empty">
           <Icon name="complete" />{' '}
-          {list?.length === 300
-            ? 'No matches in the latest 300 reports. Narrow the business filter.'
-            : open
-              ? 'No open problems.'
-              : 'No problems reported yet.'}
+          {open ? 'No matching open problems on this page.' : 'No matching problems on this page.'}
         </p>
-      )}
-      {list?.length === 300 && (
-        <p className="muted">Showing the latest 300 reports. Choose a business to narrow the results.</p>
       )}
       {shown && shown.length > 0 && (
         <ResponsiveTable
@@ -208,7 +223,11 @@ export default function ConsoleProblems({
                   {all && <td>{p.business}</td>}
                   <td>
                     {onOpenDevice && p.deviceId ? (
-                      <button type="button" className="link-button" onClick={() => onOpenDevice(p.deviceId)}>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => onOpenDevice(p.deviceId, p.shopId)}
+                      >
                         {p.device || 'Unknown device'}
                       </button>
                     ) : (
@@ -248,6 +267,14 @@ export default function ConsoleProblems({
             </tbody>
           </table>
         </ResponsiveTable>
+      )}
+      {report.data && (
+        <ReportPagination
+          count={report.data.count}
+          rows={report.data.rows.length}
+          offset={offset}
+          onPage={setOffset}
+        />
       )}
     </section>
   );

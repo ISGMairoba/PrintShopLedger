@@ -195,6 +195,35 @@ try {
         const body = route.request().postDataJSON();
         saved.push(['reset', body.p_name, body.p_reason]);
         result = { backup: 'b2', rows: 120 };
+      } else if (path.endsWith('/console_activity_page')) {
+        const body = route.request().postDataJSON();
+        const rows = [
+          {
+            id: 'a1',
+            shopId: shop,
+            business: 'Mairoba Studios',
+            actorName: 'Owner',
+            action: 'business.viewed',
+            reason: null,
+            details: {},
+            at: now,
+          },
+          {
+            id: 'a2',
+            shopId: shop,
+            business: 'Mairoba Studios',
+            actorName: 'Owner',
+            action: 'device.fresh-copy',
+            reason: null,
+            details: { device: 'Chrome on Android', id: 'd1' },
+            at: now,
+          },
+        ].filter(
+          (a) =>
+            (!body.p_device || a.details.id === body.p_device) &&
+            (!body.p_query || JSON.stringify(a).toLowerCase().includes(body.p_query.toLowerCase())),
+        );
+        result = { rows, count: rows.length, actors: ['Owner'], kinds: ['business', 'device'] };
       } else if (path.endsWith('/console_activity'))
         result = [
           {
@@ -241,10 +270,11 @@ try {
         saved.push(['staff', body.p_action, body.p_data.id, body.p_data.role ?? null]);
         reasons.push(body.p_data.reason ?? null);
         result = null;
-      } else if (path.endsWith('/console_devices'))
-        result = [
+      } else if (path.endsWith('/console_devices') || path.endsWith('/console_devices_page')) {
+        const rows = [
           {
             id: 'd1',
+            openProblems: 1,
             name: 'Chrome on Android',
             userLabel: 'Ada',
             appVersion: 'abc1234 2026-10-27',
@@ -259,6 +289,7 @@ try {
           },
           {
             id: 'd2',
+            openProblems: 0,
             name: 'Safari on iPhone',
             userLabel: 'Tunde',
             appVersion: 'abc1234 2026-10-27',
@@ -275,7 +306,18 @@ try {
             syncError: 'Incomplete branch download.',
           },
         ];
-      else if (path.endsWith('/console_device_action')) {
+        if (path.endsWith('/console_devices_page')) {
+          const body = route.request().postDataJSON();
+          const filtered = rows
+            .filter(
+              (d) =>
+                (body.p_state !== 'failing' || d.syncFailures) &&
+                (!body.p_query || JSON.stringify(d).toLowerCase().includes(body.p_query.toLowerCase())),
+            )
+            .map((d) => ({ ...d, shopId: shop, business: 'Mairoba Studios' }));
+          result = { rows: filtered, count: filtered.length };
+        } else result = rows;
+      } else if (path.endsWith('/console_device_action')) {
         const body = route.request().postDataJSON();
         saved.push(['device', body.p_action, body.p_device]);
         result = null;
@@ -366,8 +408,8 @@ try {
       else if (path.endsWith('/console_save_receipt_issuer')) {
         saved.push(['issuer', route.request().postDataJSON().p_issuer.phone]);
         result = null;
-      } else if (path.endsWith('/console_problems'))
-        result = [
+      } else if (path.endsWith('/console_problems') || path.endsWith('/console_problems_page')) {
+        const rows = [
           {
             id: 'pr1',
             shopId: shop,
@@ -386,7 +428,17 @@ try {
             resolvedBy: null,
           },
         ];
-      else if (path.endsWith('/console_problem_action')) {
+        if (path.endsWith('/console_problems_page')) {
+          const body = route.request().postDataJSON();
+          const filtered = rows.filter(
+            (p) =>
+              (!body.p_device || p.deviceId === body.p_device) &&
+              (!body.p_kind || p.kind === body.p_kind) &&
+              (!body.p_query || JSON.stringify(p).toLowerCase().includes(body.p_query.toLowerCase())),
+          );
+          result = { rows: filtered, count: filtered.length };
+        } else result = rows;
+      } else if (path.endsWith('/console_problem_action')) {
         const body = route.request().postDataJSON();
         saved.push(['problem', body.p_action, body.p_id]);
         result = null;
@@ -705,6 +757,40 @@ try {
     assert.match(await list.innerText(), /Active[\s\S]*Standard/);
     assert.match(await list.innerText(), /1 open problem/);
     assert.match(await list.innerText(), /1,830/);
+    // The platform device directory can filter before paging and link into the existing device manager.
+    await page
+      .getByRole('navigation', { name: 'Console' })
+      .getByRole('button', { name: 'Devices', exact: true })
+      .click();
+    const directory = page.getByRole('table', { name: 'All devices' });
+    await directory.waitFor();
+    await page.getByLabel('Device status').selectOption('failing');
+    await directory.getByRole('button', { name: 'Safari on iPhone', exact: true }).waitFor();
+    assert.equal(await directory.locator('tbody tr').count(), 1);
+    await page.getByLabel('Device status').selectOption('');
+    await directory.getByRole('button', { name: 'Chrome on Android', exact: true }).waitFor();
+    await directory
+      .locator('tbody tr')
+      .filter({ hasText: 'Chrome on Android' })
+      .getByRole('button', { name: 'History' })
+      .click();
+    await page
+      .getByRole('table', { name: 'Console activity' })
+      .getByText('Asked a device for a fresh copy')
+      .waitFor();
+    assert.match(page.url(), /device=d1/);
+    await page.goBack();
+    await directory.waitFor();
+    await directory.getByRole('button', { name: '1 open problem', exact: true }).click();
+    await page.getByRole('table', { name: 'Problems' }).waitFor();
+    assert.match(page.url(), /device=d1/);
+    await page
+      .getByRole('table', { name: 'Problems' })
+      .getByRole('button', { name: 'Chrome on Android', exact: true })
+      .click();
+    await page.getByRole('tab', { name: 'Devices', selected: true }).waitFor();
+    await page.locator('#device-d1.console-device-focus').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     // Problems reported by devices.
     await page.getByRole('button', { name: 'Problems', exact: true }).click();
     const problemTable = page.getByRole('table', { name: 'Problems' });

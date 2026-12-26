@@ -922,3 +922,41 @@ td .console-badge + small {
 .console-main > .console-billing-tabs > button:nth-child(2) {
   grid-column: auto;
 }
+
+.console-activity-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.console-activity-dates label {
+  min-width: 0;
+  flex: 1 1 140px;
+  max-width: 220px;
+}
+.console-activity-dates input {
+  width: 100%;
+  min-width: 0;
+}
+@media (min-width: 741px) and (max-width: 1149px) {
+  .console .console-header .console-nav {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+@media (max-width: 740px) {
+  .console-activity-dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .console .console-main .console-filters input[type="search"] {
+    width: 100%;
+    max-width: 100%;
+  }
+  .console .console-main .console-filters {
+    min-width: 0;
+  }
+}
+
+.console-main tr:has(.console-device-focus) > td {
+  background: color-mix(in srgb, var(--brand-primary) 10%, transparent);
+}
