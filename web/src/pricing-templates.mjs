@@ -938,8 +938,10 @@ export function snapshotUnknownCosts(snapshot, quantity) {
     [...t.computed, ...t.expenses].map((f) => [f.key, f.expression ?? parseFormula(f.formula)]),
   );
   const named = new Set([...formulas.values()].flatMap((x) => formulaNames(x)));
-  /** The cost with some values raised: it moves only when the calculation really used them. */
-  const costWith = (raised) => {
+  // Trace the selected expression paths. A trial amount can miss a dependency under a
+  // minimum charge, rounding or a conditional threshold. Only a known zero can cancel a factor.
+  const used = new Set();
+  try {
     const values = new Map([['quantity', decimal(quantity)]]);
     for (const [k, n] of Object.entries(snapshot.inputs ?? {})) values.set(k, decimal(n));
     for (const v of t.variables) if (v.kind === 'material') values.set(v.key + '_rate', ZERO);
@@ -948,7 +950,6 @@ export function snapshotUnknownCosts(snapshot, quantity) {
       for (const [name, id] of chosen)
         if (id === r.serviceId && r.kind !== 'price') values.set(name, decimal(r.rate));
     }
-    for (const name of raised) values.set(name, add(values.get(name) ?? ZERO, decimal(1000)));
     /** @type {((name: string) => any) & { priceOf?: (name: string) => any }} */
     const resolve = (name) => {
       if (values.has(name)) return values.get(name);
@@ -958,17 +959,41 @@ export function snapshotUnknownCosts(snapshot, quantity) {
       return x;
     };
     resolve.priceOf = (name) => snapshot.references?.find((r) => r.key === name && r.kind === 'price');
-    return canonical(t.expenses.reduce((sum, e) => add(sum, resolve(e.key)), ZERO));
-  };
-  const matters = (d) => {
-    // Chosen, but nothing in the template counts its cost (for example it is priced with PRICE()).
-    if (d.chosen && !d.values.some((name) => named.has(name))) return true;
-    try {
-      return costWith(d.values) !== costWith([]);
-    } catch {
-      return true;
+    const uncertain = new Set(doubtful.flatMap((d) => d.values));
+    const seen = new Map();
+    const trace = (node) => {
+      const { op, args } = node;
+      if (op === 'number') return new Set();
+      if (op === 'name') {
+        const name = args[0];
+        if (uncertain.has(name)) return new Set([name]);
+        if (!formulas.has(name)) return new Set();
+        if (seen.has(name)) return seen.get(name);
+        seen.set(name, new Set());
+        const result = trace(formulas.get(name));
+        seen.set(name, result);
+        return result;
+      }
+      if (op === 'IF') {
+        const condition = trace(args[0]);
+        const branch = evaluate(args[0], resolve).n === 0n ? 2 : 1;
+        return new Set([...condition, ...trace(args[branch])]);
+      }
+      if (op === 'PRICE') return trace(args[1]);
+      const parts = args.map(trace);
+      if (op === '*' && parts.some((part, index) => !part.size && evaluate(args[index], resolve).n === 0n))
+        return new Set();
+      return new Set(parts.flatMap((part) => [...part]));
+    };
+    for (const expense of t.expenses) {
+      for (const key of trace(formulas.get(expense.key))) used.add(key);
     }
-  };
+  } catch {
+    // A legacy expression that cannot be replayed cannot establish complete profit.
+    for (const d of doubtful) for (const key of d.values) used.add(key);
+  }
+  const matters = (d) =>
+    (d.chosen && !d.values.some((name) => named.has(name))) || d.values.some((name) => used.has(name));
   return doubtful.filter(matters).map(({ serviceId, name }) => ({ serviceId, name }));
 }
 /** Whether a template job's cost (so its profit) leaves something out. */

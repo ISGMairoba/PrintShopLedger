@@ -218,3 +218,15 @@ test('materials added in production use the material’s own cost price', () => 
     unpriced: [],
   });
 });
+
+test('unknown costs under a minimum or rounding still make profit incomplete', () => {
+  const snapshot = (formula) => ({
+    template: { variables: [], computed: [], expenses: [{ key: 'work', formula }] },
+    references: [{ serviceId: 'film', name: 'Film', key: 'film', rate: '0', unknown: true }],
+  });
+  assert.equal(costIncomplete(snapshot('MAX(5000, film)'), 1), true);
+  assert.equal(costIncomplete(snapshot('ROUND(film / 10000, 0)'), 1), true);
+  assert.equal(costIncomplete(snapshot('IF(film > 5000, 1, 0)'), 1), true);
+  assert.equal(costIncomplete(snapshot('quantity * film'), 0), false);
+  assert.equal(costIncomplete(snapshot('IF(0, film, 10)'), 1), false);
+});

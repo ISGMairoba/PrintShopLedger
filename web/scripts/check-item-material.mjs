@@ -244,7 +244,11 @@ try {
       fullPage: true,
     });
     // Hidden amounts also hide the cost editor. Saving an unrelated edit must keep the bulk cost.
-    await page.getByRole('button', { name: 'Hide amounts', exact: true }).click();
+    await page.evaluate(() => localStorage.setItem('printshopledger:hide-amounts', '1'));
+    await page.reload();
+    await page.getByRole('button', { name: 'Explore demo' }).click();
+    await nav('Services');
+    assert.equal(await page.locator('html[data-hide-amounts]').count(), 1);
     await page
       .getByRole('row')
       .filter({ hasText: 'Inline stock test' })
