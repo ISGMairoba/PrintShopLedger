@@ -71,6 +71,29 @@ export function createPaymentReceipt(
     y += 4.4;
   }
 
+  if (payment.voidedAt) {
+    const red: [number, number, number] = [163, 36, 36];
+    text('VOID', R, 24, 24, 'bold', red, 'right');
+    text(receiptRef(payment.receiptNo), R, 32, 11, 'bold', INK, 'right');
+    y = Math.max(y, 44) + 10;
+    text('This receipt is no longer valid as proof of payment.', L, y, 13, 'bold', red);
+    for (const line of [
+      business.name,
+      'Original payment: ' + longDate(payment.paidOn),
+      'Original amount: ' + currency(payment.amount),
+      'Voided: ' + longDate(payment.voidedAt),
+      'Reason: ' + (payment.voidReason || 'See the activity log'),
+    ]) {
+      y += 6;
+      for (const part of wrap(line, R - L, 10)) {
+        y += 5;
+        text(part, L, y, 10);
+      }
+    }
+    doc.setProperties({ title: 'VOID ' + receiptRef(payment.receiptNo) });
+    return doc;
+  }
+
   // Title, number and date.
   text('RECEIPT', R, 22, 22, 'bold', GREEN, 'right');
   text(receiptRef(payment.receiptNo), R, 29, 10, 'bold', INK, 'right');
@@ -171,5 +194,7 @@ export function downloadPaymentReceipt(...args: Parameters<typeof createPaymentR
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'business';
-  createPaymentReceipt(...args).save(`${receiptRef(payment.receiptNo)}-${slug}.pdf`);
+  createPaymentReceipt(...args).save(
+    `${payment.voidedAt ? 'VOID-' : ''}${receiptRef(payment.receiptNo)}-${slug}.pdf`,
+  );
 }
