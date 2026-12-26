@@ -702,7 +702,8 @@ export function byItemOwner(ledger, pick) {
   const owner = new Map((l.services ?? []).map((s) => [s.id, s.ownerBranch ?? '']));
   const want = pick === SHARED_ITEMS ? '' : pick;
   const jobs = (l.jobs ?? []).filter((j) => (owner.get(j.serviceId) ?? '') === want);
-  return /** @type {T} */ ({ ...l, jobs });
+  // allJobs: shared expenses are split across every order before filtering (profit.mjs).
+  return /** @type {T} */ ({ ...l, allJobs: l.allJobs ?? l.jobs, jobs });
 }
 /** The words for a report filtered by whose items. */
 export const itemOwnerNote = (pick, names = {}) =>
