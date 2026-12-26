@@ -48,10 +48,15 @@ begin
   end if;
 
   -- Once the old paper has its own cost price it never borrows again, even after it is cleared.
-  set local session_replication_role = replica;
-  update public.materials set cost_price = 1000 where id = old_paper;
-  update public.materials set cost_price = null where id = old_paper;
-  set local session_replication_role = origin;
+  set local role authenticated;
+  perform public.apply_material_event(shop, jsonb_build_object('id', gen_random_uuid(), 'kind', 'material.updated',
+    'data', jsonb_build_object('id', old_paper, 'baseVersion', 1, 'name', 'Old paper', 'available', 10, 'measurementUnit', 'sheet',
+      'requireSize', false, 'costPrice', 1000, 'modifiedBy', owner, 'modifiedByLabel', 'Owner', 'modifiedAt', now())));
+  perform public.apply_material_event(shop, jsonb_build_object('id', gen_random_uuid(), 'kind', 'material.updated',
+    'data', jsonb_build_object('id', old_paper, 'baseVersion', 2, 'name', 'Old paper', 'available', 10, 'measurementUnit', 'sheet',
+      'requireSize', false, 'costPrice', null, 'modifiedBy', owner, 'modifiedByLabel', 'Owner', 'modifiedAt', now())));
+  reset role;
+  if (select cost_price from public.materials where id = old_paper) is not null then raise exception 'Cost price not cleared'; end if;
   if not (select own_cost_only from public.materials where id = old_paper) then raise exception 'Went back to borrowing'; end if;
   r := private.cost_rates_for(shop, jsonb_build_object('materialId', old_paper));
   if r->'materials'->>old_paper::text is not null then raise exception 'Borrowed again after its own cost: %', r; end if;

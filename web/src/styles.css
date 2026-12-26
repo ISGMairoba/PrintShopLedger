@@ -2573,3 +2573,16 @@ span.danger-text {
 .cost-line {
   font-weight: 600;
 }
+
+/* Services → Cost: the three ways an item is costed, each with a line on what it means. */
+.cost-methods {
+  display: grid;
+  gap: 0.35rem;
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.cost-methods small {
+  display: block;
+  color: var(--muted);
+}

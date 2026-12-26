@@ -15,8 +15,9 @@ begin
   insert into public.shop_members(shop_id, user_id, role, rank, access_level, name, username)
     values (shop, u, 'developer', 5, 5, 'Tester', 'item-cost');
   set local session_replication_role = replica;
-  insert into public.materials(id, shop_id, name, measurement_unit, available, created_by, created_by_label, modified_by, modified_by_label, last_event_id)
-    values (paper, shop, 'A4 paper', 'sheet', 100, u, 'Tester', u, 'Tester', ev);
+  -- A material from before 26 Dec: it may borrow its cost from an item (own_cost_only false).
+  insert into public.materials(id, shop_id, name, measurement_unit, available, created_by, created_by_label, modified_by, modified_by_label, last_event_id, own_cost_only)
+    values (paper, shop, 'A4 paper', 'sheet', 100, u, 'Tester', u, 'Tester', ev, false);
   -- Printing: ₦15 of its own a sheet, on top of the paper. A ream item gives the paper ₦10 a sheet.
   insert into public.services(id, shop_id, description, price, material_id, costing, created_at, created_by, created_by_label, modified_by, modified_by_label, last_event_id)
     values (printing, shop, 'Printing', 5000, paper, '{"key":"printing","amount":1500,"per":1,"basis":"own"}', now() - interval '1 day', u, 'Tester', u, 'Tester', ev),

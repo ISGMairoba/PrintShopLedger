@@ -17,7 +17,14 @@ import { addVariantEvents, variantBase, variantEditEvents, variantGroupOf } from
 import type { FieldEvent, Ledger, MaterialEvent, ServiceEvent } from './types';
 import ItemLookFields, { codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
-import { itemCostParts, ownBasis } from './item-cost.mjs';
+import {
+  costFields,
+  costMethodLabels,
+  costingFromFields,
+  itemCostParts,
+  materialCostSource,
+  ownBasis,
+} from './item-cost.mjs';
 import { suggestCostKey } from './pricing-templates.mjs';
 
 /**
@@ -60,6 +67,8 @@ export default function ProductEditor({
     /** The stock item's cost price per unit (₦), and the item's own cost on top of it (₦). */
     costPrice: string;
     ownCost: string;
+    /** How many units the additional cost is for, kept exactly (audit C3). */
+    ownPer: string;
     look: ItemLook;
     tagText: string;
   };
@@ -84,10 +93,10 @@ export default function ProductEditor({
       pricing: p?.service.priceTiers?.length ? 'ranges' : p?.service.packPrices?.length ? 'packs' : 'single',
       costPrice: typeof p?.material?.costPrice === 'number' ? (p.material.costPrice / 100).toFixed(2) : '',
       // Only an own-part cost is shown here; a whole cost (set before 26 Dec) is changed on Services.
-      ownCost:
-        p && ownBasis(p.service.costing) && p.service.costing?.amount != null
-          ? (p.service.costing.amount / (p.service.costing.per || 1) / 100).toFixed(2)
-          : '',
+      ...(() => {
+        const f = p && ownBasis(p.service.costing) ? costFields(p.service.costing) : { amount: '', per: '1' };
+        return { ownCost: f.amount, ownPer: f.per };
+      })(),
       look: {
         icon: p?.service.icon ?? '',
         category: p?.service.category ?? '',
@@ -131,12 +140,15 @@ export default function ProductEditor({
     const typed = f.ownCost.trim();
     const was = chosen.service.costing;
     if (!typed) return was && ownBasis(was) ? (was.key ? { key: was.key } : null) : undefined;
-    return {
-      key: was?.key ?? suggestCostKey(chosen.service.description, ledger.services, chosen.service.id),
-      amount: money(typed),
-      per: 1,
-      basis: 'own' as const,
-    };
+    // Kept exactly as typed: ₦5,000 for 1,500 stays ₦5,000 for 1,500 (audit C3).
+    return costingFromFields(
+      { amount: typed, per: f.ownPer },
+      {
+        key: was?.key ?? suggestCostKey(chosen.service.description, ledger.services, chosen.service.id),
+        basis: 'own',
+        unit: was?.unit,
+      },
+    );
   };
   const changes = () => ({
     name,
@@ -238,11 +250,25 @@ export default function ProductEditor({
     }
   }
   const m = chosen?.material;
+  const stockSource =
+    m && chosen
+      ? materialCostSource(
+          {
+            materials: [
+              { ...m, costPrice: undefined, ownCostOnly: m.ownCostOnly || typeof m.costPrice === 'number' },
+            ],
+            services: ledger.services,
+          },
+          m.id,
+          chosen.service.id,
+        )
+      : null;
+  // The cost as the form stands (item-cost.mjs): material cost only, material + additional, or fixed.
   const costSummary = (() => {
     if (!chosen) return '';
     if (wholeCost) {
       const parts = itemCostParts(ledger, chosen.service);
-      return `${currency(Math.round(parts.total ?? 0))} (whole cost)`;
+      return `${costMethodLabels.total}: ${parts.total === null ? 'unknown' : currency(Math.round(parts.total))}`;
     }
     const price = (text: string) => {
       try {
@@ -251,10 +277,19 @@ export default function ProductEditor({
         return null;
       }
     };
-    const stock = m ? price(f.costPrice) : null;
-    const own = price(f.ownCost);
-    if (stock === null && own === null) return 'Not set';
-    return `${currency((stock ?? 0) + (own ?? 0))}${stock !== null && own !== null ? ` (${currency(stock)} + ${currency(own)})` : ''}`;
+    // The stock item's own cost as typed, else what it borrows (existing items only), never from itself.
+    const typedStock = m ? price(f.costPrice) : null;
+    const borrowed = m && !f.costPrice.trim() ? stockSource : null;
+    const stock = typedStock ?? borrowed?.kobo ?? null;
+    const ownTotal = price(f.ownCost);
+    const own = ownTotal === null ? null : ownTotal / (Number(f.ownPer) || 1);
+    const label = costMethodLabels[own === null ? (m ? 'material' : 'total') : 'own'];
+    if (m && stock === null) return `${label}: unknown (the stock item has no cost price)`;
+    if (!m && own === null) return `${label}: unknown`;
+    const total = (stock ?? 0) + (own ?? 0);
+    return `${label}: ${currency(Math.round(total))}${
+      stock !== null && own !== null ? ` (${currency(Math.round(stock))} + ${currency(Math.round(own))})` : ''
+    }`;
   })();
   const wholeCostHelp =
     'This item has a whole cost set before. Change it on Services → Edit → Cost, where you can switch it to on top of its stock item.';
@@ -574,23 +609,43 @@ export default function ProductEditor({
                           ? `; also the cost for ${chosen.sharedWith.length} other item(s)`
                           : ''}
                         .
+                        {stockSource?.source === 'borrowed' && !f.costPrice.trim()
+                          ? ` It now borrows ${currency(Math.round(stockSource.kobo ?? 0))} from ${stockSource.item}; setting it here gives it its own cost price for good.`
+                          : ''}
                       </small>
                     </label>
                   )}
                   {wholeCost ? (
                     <p className="muted">{wholeCostHelp}</p>
                   ) : (
-                    <label>
-                      {m ? 'Extra cost per item (₦, optional)' : 'Cost per item (₦, optional)'}
-                      <CurrencyInput
-                        aria-label="Item's own cost"
-                        value={f.ownCost}
-                        onValueChange={(value) => set({ ownCost: value })}
-                      />
-                      <small>
-                        {m ? 'On top of the stock item: packaging, labour, printing…' : 'What one costs you.'}
-                      </small>
-                    </label>
+                    <>
+                      <label>
+                        {m ? 'Extra cost per item (₦, optional)' : 'Cost per item (₦, optional)'}
+                        <CurrencyInput
+                          aria-label="Item's own cost"
+                          value={f.ownCost}
+                          onValueChange={(value) => set({ ownCost: value })}
+                        />
+                        <small>
+                          {m
+                            ? 'On top of the stock item: packaging, labour, printing…'
+                            : 'What one costs you.'}
+                        </small>
+                      </label>
+                      {f.ownCost.trim() && (
+                        <label>
+                          For how many units
+                          <input
+                            aria-label="Additional cost for how many units"
+                            type="number"
+                            min="0.001"
+                            step="0.001"
+                            value={f.ownPer}
+                            onChange={(e) => set({ ownPer: e.target.value })}
+                          />
+                        </label>
+                      )}
+                    </>
                   )}
                 </details>
               )}

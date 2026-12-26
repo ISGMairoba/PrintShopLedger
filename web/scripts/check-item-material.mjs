@@ -126,6 +126,61 @@ try {
     await d.getByRole('button', { name: 'Cancel', exact: true }).click();
     state = await readCopy(page, 'local-trial');
     assert.equal(state.ledger.materials.find((m) => m.id === materialId).name, 'Inline material updated');
+    // Cost methods (audit C1–C3, owner's decisions 26 Dec): a new item with a material starts as
+    // Material cost only; its material's cost price can be set here; changing the method keeps the
+    // total, and a change that moves it must be confirmed.
+    const costed = () => readCopy(page, 'local-trial').then((s) => s.ledger);
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Inline stock test' })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+    await d.locator('summary', { hasText: 'Cost' }).click();
+    assert.equal(await d.getByLabel('Material cost only').isChecked(), true);
+    await d.getByLabel('Material cost price', { exact: true }).fill('10');
+    await d.getByRole('button', { name: 'Save service', exact: true }).click();
+    await d.waitFor({ state: 'hidden' });
+    let l = await costed();
+    let m = l.materials.find((x) => x.id === materialId);
+    assert.equal(m.costPrice, 1000);
+    assert.equal(m.ownCostOnly, true);
+    assert.equal(l.services.find((x) => x.description === 'Inline stock test').costing ?? null, null);
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Inline stock test' })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+    await d.locator('summary', { hasText: 'Cost' }).click();
+    await d.getByLabel('Material + additional cost').check();
+    await d.getByLabel('Cost amount', { exact: true }).fill('15');
+    await d.getByRole('button', { name: 'Save service', exact: true }).click();
+    await d.waitFor({ state: 'hidden' });
+    l = await costed();
+    let costing = l.services.find((x) => x.description === 'Inline stock test').costing;
+    assert.equal(costing.amount, 1500);
+    assert.equal(costing.basis, 'own');
+    // To a fixed total: ₦25 stays ₦25.
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Inline stock test' })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+    await d.locator('summary', { hasText: 'Cost' }).click();
+    await d.getByLabel('Fixed total cost').check();
+    assert.equal(await d.getByLabel('Cost amount', { exact: true }).inputValue(), '25.00');
+    // Material cost only would move it to ₦10: saving asks for a confirmation first.
+    await d.getByLabel('Material cost only').check();
+    await d.getByRole('button', { name: 'Save service', exact: true }).click();
+    await d.getByRole('alert').filter({ hasText: 'Confirm the change to the estimated cost' }).first().waitFor();
+    await d.getByText(/The estimated cost changes from ₦25\.00 to ₦10\.00/).click();
+    await d.getByRole('button', { name: 'Save service', exact: true }).click();
+    await d.waitFor({ state: 'hidden' });
+    l = await costed();
+    costing = l.services.find((x) => x.description === 'Inline stock test').costing;
+    assert.equal(costing?.amount ?? null, null);
     assert.deepEqual(errors, []);
     await page.screenshot({
       path: `/tmp/item-material-${mobile ? 'mobile' : 'desktop'}.png`,

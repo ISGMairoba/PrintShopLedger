@@ -4030,6 +4030,7 @@ export default function App() {
                               <MaterialsPage
                                 key={scope}
                                 materials={ledger.materials.filter((m) => !m.hiddenHere)}
+                                services={ledger.services}
                                 history={ledger.materialHistory}
                                 valuation={stockValuation(ledger)}
                                 unitCost={(materialId) => materialUnitCost(ledger, materialId)}

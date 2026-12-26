@@ -388,6 +388,8 @@ export interface Material {
   minimumStock?: number;
   /** Cost price per unit in kobo (Estimated cost method; plans/actual-cost-v2.md). */
   costPrice?: number;
+  /** It never borrows its cost from an item: new materials, and any that has had its own cost price (item-cost.mjs). */
+  ownCostOnly?: boolean;
   id: string;
   name: string;
   available: number;

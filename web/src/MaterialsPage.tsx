@@ -13,7 +13,8 @@ import { useId, useState, type FormEvent } from 'react';
 import Modal from './Modal';
 import { SortHeader, useTableSort } from './TableSort';
 import { materialCode, stockLevel } from './material-display.mjs';
-import type { Expense, ExpenseEvent, Material, MaterialEvent, MaterialHistoryEntry } from './types';
+import type { Expense, ExpenseEvent, Material, MaterialEvent, MaterialHistoryEntry, Service } from './types';
+import { borrowedMaterials, materialCostSource } from './item-cost.mjs';
 import { useWords } from './Words';
 import ReorderList from './ReorderList';
 import SplitStock from './SplitStock';
@@ -34,6 +35,8 @@ type Props = {
   busy: boolean;
   actor: { id: string; label: string };
   onSave: (event: MaterialEvent) => Promise<void>;
+  /** The items, to show where a material's cost comes from (item-cost.mjs). */
+  services?: Service[];
   /** Reserved by jobs that take their materials in production (stock-count.mjs reservedStock). */
   reserved?: Record<string, number>;
   /** Where each material is kept, and setting it (Admin and higher). */
@@ -95,8 +98,13 @@ export default function MaterialsPage({
   canRecordPurchase = false,
   onSaveExpense,
   locations,
+  services = [],
 }: Props) {
   const costMethod = useCostMethod();
+  // Existing materials that still borrow their cost from an item (owner's decision 2, 26 Dec).
+  const borrowed = borrowedMaterials({ materials, services });
+  const [reviewing, setReviewing] = useState(false);
+  const costSource = (m: Material) => materialCostSource({ materials, services }, m.id);
   const transferFormId = useId();
   const minimumFormId = useId();
   const [moving, setMoving] = useState<Material | null>(null);
@@ -327,6 +335,11 @@ export default function MaterialsPage({
               </MenuToggle>
             }
           >
+            {borrowed.length > 0 && (
+              <button className="secondary" disabled={!ready} onClick={() => setReviewing(true)}>
+                <Icon name="audit" /> Borrowed costs ({borrowed.length})
+              </button>
+            )}
             <button className="secondary" disabled={!ready} onClick={() => setReorder(true)}>
               <Icon name="materials" /> Reorder list{toReorder ? ` (${toReorder})` : ''}
             </button>
@@ -861,6 +874,9 @@ export default function MaterialsPage({
                     {costMethod === 'estimated'
                       ? 'What one unit costs the business. Job costs and profit are estimated from it.'
                       : 'Used for jobs until stock with a supplier price is added.'}
+                    {editing && costSource(editing).source === 'borrowed'
+                      ? ` It now has none of its own and borrows ${currency(Math.round(costSource(editing).kobo ?? 0))} from ${costSource(editing).item}. Once set here, it always uses its own.`
+                      : ''}
                   </small>
                 </label>
                 <label className="material-checkbox">
@@ -979,6 +995,80 @@ export default function MaterialsPage({
           </form>
         </Modal>
       )}
+      {reviewing && (
+        <Modal title="Materials that borrow their cost" wide busy={busy} onClose={() => setReviewing(false)}>
+          <p className="muted">{borrowedHelp}</p>
+          <ResponsiveTable columns={[{ index: 0, label: 'Material', details: [1] }]}>
+            <table aria-label="Materials that borrow their cost">
+              <thead>
+                <tr>
+                  <th>Material</th>
+                  <th>Borrows from</th>
+                  <th className="numeric">Cost per unit</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {borrowed.map((b) => (
+                  <tr key={b.material.id}>
+                    <td>{b.material.name}</td>
+                    <td>{b.item}</td>
+                    <td className="numeric">
+                      {currency(Math.round(b.kobo ?? 0))} per {b.material.measurementUnit}
+                    </td>
+                    <td>
+                      <div className="material-actions">
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() =>
+                            commit('material.updated', {
+                              id: b.material.id,
+                              baseVersion: b.material.version,
+                              name: b.material.name,
+                              available: b.material.available,
+                              measurementUnit: b.material.measurementUnit,
+                              requireSize: b.material.requireSize,
+                              minimumStock: b.material.minimumStock ?? 0,
+                              canSplit: b.material.canSplit ?? false,
+                              // Kobo with up to 2 decimals, as the server keeps it.
+                              costPrice: Math.round((b.kobo ?? 0) * 100) / 100,
+                              modifiedBy: actor.id,
+                              modifiedByLabel: actor.label,
+                              modifiedAt: '',
+                            })
+                          }
+                        >
+                          Keep as its own cost
+                        </button>
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={busy}
+                          onClick={() => {
+                            setReviewing(false);
+                            setEditor(b.material);
+                            setError('');
+                          }}
+                        >
+                          <Icon name="edit" /> Set a different cost
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ResponsiveTable>
+          {!borrowed.length && <p>Every material now has its own cost or none.</p>}
+        </Modal>
+      )}
     </>
   );
 }
+
+const borrowedHelp =
+  'These materials have no cost price of their own, so their cost is taken from an item that uses them ' +
+  '(the oldest with a fixed total cost). Keep that figure as the material’s own cost price, or set a ' +
+  'different one. Once a material has its own cost price it never borrows again. New materials never borrow.';

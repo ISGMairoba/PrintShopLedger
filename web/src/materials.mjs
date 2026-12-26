@@ -255,6 +255,8 @@ export function applyMaterialEvent(input, event) {
       minimumStock: data.minimumStock ?? 0,
       canSplit: data.canSplit ?? false,
       ...(typeof data.costPrice === 'number' ? { costPrice: data.costPrice } : {}),
+      // A new material never borrows a cost from an item (item-cost.mjs; the server does the same).
+      ownCostOnly: true,
       archived: false,
       version: 1,
       createdBy: data.modifiedBy,
@@ -288,8 +290,11 @@ export function applyMaterialEvent(input, event) {
     };
     // Cost price: changed when sent (null clears it), kept otherwise.
     if ('costPrice' in data) {
-      if (typeof data.costPrice === 'number') next.costPrice = data.costPrice;
-      else delete next.costPrice;
+      if (typeof data.costPrice === 'number') {
+        next.costPrice = data.costPrice;
+        // Once it has its own cost it never borrows again, even if the cost is cleared later.
+        next.ownCostOnly = true;
+      } else delete next.costPrice;
     }
   } else if (event.kind === 'material.stock_added' || event.kind === 'material.stock_set') {
     if (existing.archived) throw new Error('Restore this material before changing stock.');

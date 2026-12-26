@@ -104,6 +104,7 @@ test('C2: a new material never borrows a cost; an existing one does until it has
     data: {
       id: 'paper',
       name: 'A4 paper',
+      available: 100,
       measurementUnit: 'sheet',
       requireSize: false,
       costPrice: 1000,
@@ -118,6 +119,7 @@ test('C2: a new material never borrows a cost; an existing one does until it has
     data: {
       id: 'paper',
       name: 'A4 paper',
+      available: 100,
       measurementUnit: 'sheet',
       requireSize: false,
       costPrice: null,

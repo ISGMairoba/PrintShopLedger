@@ -40,13 +40,15 @@ test('a material never takes its cost from an own-part cost', () => {
   const l = ledger();
   l.services = [l.services[0]];
   assert.equal(materialKobo(l, 'paper'), null);
-  assert.deepEqual(itemCostParts(l, l.services[0]), { material: null, own: 1500, total: 1500, basis: 'own' });
+  // The paper's cost is unknown, so the item's total is unknown too, not just its own part (audit C2).
+  assert.deepEqual(itemCostParts(l, l.services[0]), { material: null, own: 1500, total: null, basis: 'own' });
 });
 
 test('a whole cost stays the whole cost', () => {
   const l = ledger();
+  // The paper borrows its cost from this item, so the item sees no material cost of its own (audit C1).
   assert.deepEqual(itemCostParts(l, l.services[1]), {
-    material: 1000,
+    material: null,
     own: null,
     total: 1000,
     basis: 'total',

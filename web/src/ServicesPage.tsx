@@ -2,7 +2,14 @@ import ItemFilters, { useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import ItemLookFields, { blankLook, codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
-import { materialKobo, ownBasis } from './item-cost.mjs';
+import {
+  convertCost,
+  costFields,
+  costMethod,
+  costMethodLabels,
+  costingFromFields,
+  materialCostSource,
+} from './item-cost.mjs';
 import { currency, maskAmounts } from './screen-money';
 import ListPricesDialog from './ListPricesDialog';
 import { activeLists, listName } from './price-lists.mjs';
@@ -81,6 +88,15 @@ const ownerHelp =
   'changed and sold only at that branch (and branches whose catalogue comes from it).';
 const timestamp = (value: string) => new Date(value).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
 /** The material select's value for a choice of materials. */
+const methodHelp = {
+  material: 'follows the material’s cost',
+  own: 'the material’s cost plus what this item adds (printing, labour, ink…)',
+  total: 'one whole cost you set; it does not follow any price',
+} as const;
+const materialCostHelp = (borrowed: string, shared: number) =>
+  `${borrowed}Setting it here gives the material its own cost price, which it then always uses.${
+    shared ? ` It is also the cost for ${shared} other item(s) using this material.` : ''
+  }`;
 const CHOICE = '__choice';
 const CREATE = '__create_material';
 type StockDraft = {
@@ -92,6 +108,8 @@ type StockDraft = {
   mode: 'none' | 'add' | 'set';
   quantity: string;
   reason: string;
+  /** The material's own cost price in kobo (undefined: unchanged; null: cleared). */
+  costPrice?: number | null;
 };
 
 export default function ServicesPage({
@@ -138,7 +156,15 @@ export default function ServicesPage({
   // Cost (item-cost.mjs): the amount, per how many units, and whether it is on top of the material.
   const [costText, setCostText] = useState('');
   const [costPerText, setCostPerText] = useState('1');
-  const [costBasis, setCostBasis] = useState<'own' | 'total'>('own');
+  // How the item is costed (item-cost.mjs): material cost only, material + additional, or fixed total.
+  const [method, setMethod] = useState<'material' | 'own' | 'total'>('total');
+  // A new item's method follows its material until someone picks one.
+  const [methodTouched, setMethodTouched] = useState(false);
+  // A change of method that moves the estimated cost must be confirmed (audit C1).
+  const [costChange, setCostChange] = useState<{ from: number | null; to: number | null } | null>(null);
+  const [costChangeOk, setCostChangeOk] = useState(false);
+  // The material's own cost price, as typed (₦ per unit); '' = none of its own.
+  const [materialCostText, setMaterialCostText] = useState('');
   // Icon, category, code and tags, saved with the item.
   const [look, setLook] = useState<ItemLook>(blankLook());
   const [tagText, setTagText] = useState('');
@@ -199,8 +225,16 @@ export default function ServicesPage({
     setCostKey(s?.costing?.key ?? '');
     setCostText(hasCost(s?.costing) ? (s!.costing!.amount! / 100).toFixed(2) : '');
     setCostPerText(String(s?.costing?.per ?? 1));
-    // Costs set before 26 Dec are whole costs; new ones are on top of the material.
-    setCostBasis(!s || ownBasis(s.costing) || !hasCost(s.costing) ? 'own' : 'total');
+    // An item's method is read from what is stored; a new one starts as Fixed total cost until it
+    // gets a material (then Material cost only). Owner's decision 1, 26 Dec.
+    setMethod(s ? costMethod(s) : 'total');
+    setMethodTouched(!!s);
+    setCostChange(null);
+    setCostChangeOk(false);
+    {
+      const m = s?.materialId ? materials.find((x) => x.id === s.materialId) : null;
+      setMaterialCostText(typeof m?.costPrice === 'number' ? (m.costPrice / 100).toFixed(2) : '');
+    }
     setLook({
       icon: s?.icon ?? '',
       category: s?.category ?? '',
@@ -261,6 +295,11 @@ export default function ServicesPage({
     : [];
   function chooseMaterial(value: string) {
     setMaterialValue(value);
+    if (!methodTouched || (!value && method !== 'total')) setMethod(value ? 'material' : 'total');
+    {
+      const m = materials.find((x) => x.id === value);
+      setMaterialCostText(typeof m?.costPrice === 'number' ? (m.costPrice / 100).toFixed(2) : '');
+    }
     if (value === CREATE || value === CHOICE) setStockOpen(true);
     setStockDraft(
       value === CREATE
@@ -326,78 +365,118 @@ export default function ServicesPage({
       setError(cause instanceof Error ? cause.message : 'Could not save service.');
     }
   }
-  // ---- Cost (item-cost.mjs): the material's part, this item's own part and the estimated total.
-  const materialCost = (() => {
-    if (!materialValue || materialValue === CHOICE || materialValue === CREATE) return null;
-    return materialKobo({ materials, services }, materialValue);
-  })();
+  // ---- Cost (item-cost.mjs): three methods, chosen on purpose; nothing is guessed (audit C1–C3).
+  const realMaterial = !!linkedMaterial && materialValue !== CHOICE && materialValue !== CREATE;
   const materialUnit = linkedMaterial?.measurementUnit ?? 'item';
+  const naira = (k: number) => currency(Math.round(k));
+  /** The material's cost as the form stands: its own cost price as typed, else what it borrows. */
+  const typedMaterialCost = (() => {
+    if (!realMaterial)
+      return { kobo: null as number | null, source: null as string | null, item: null as string | null };
+    const typed = materialCostText.trim();
+    if (typed) {
+      const k = kobo(typed);
+      return { kobo: k, source: 'own', item: null };
+    }
+    // Cleared or never set: what it would borrow (existing materials only; never from this item).
+    const m = linkedMaterial!;
+    const asNow = {
+      ...m,
+      costPrice: undefined,
+      ownCostOnly: m.ownCostOnly || typeof m.costPrice === 'number',
+    };
+    return materialCostSource({ materials: [asNow], services }, m.id, editing?.id ?? null);
+  })();
+  const materialCost = typedMaterialCost.kobo;
   const ownPerUnit = (() => {
     const amount = kobo(costText);
     const per = Number(costPerText) || 1;
     return costText.trim() && amount !== null ? amount / per : null;
   })();
-  const naira = (k: number) => currency(Math.round(k));
+  const estimated =
+    method === 'total'
+      ? ownPerUnit
+      : method === 'material'
+        ? materialValue === CHOICE
+          ? null
+          : materialCost
+        : materialValue === CHOICE
+          ? ownPerUnit
+          : materialCost === null
+            ? null
+            : materialCost + (ownPerUnit ?? 0);
+  const materialLine = !realMaterial
+    ? ''
+    : materialCost === null
+      ? `${shortLabel(linkedMaterial!.name)}: cost unknown (no cost price of its own)`
+      : typedMaterialCost.source === 'borrowed'
+        ? `${shortLabel(linkedMaterial!.name)} ${naira(materialCost)}, borrowed from ${typedMaterialCost.item}`
+        : `${shortLabel(linkedMaterial!.name)} ${naira(materialCost)}`;
   const costLine = (() => {
     if (materialValue === CHOICE)
-      return `The ${w('material')} is confirmed in production; its cost is added to ${
-        ownPerUnit !== null && costBasis === 'own' ? `this item's ${naira(ownPerUnit)}` : 'the job'
-      }.`;
-    if (!linkedMaterial) return ownPerUnit !== null ? `Estimated cost ${naira(ownPerUnit)} per item.` : '';
-    const mat =
-      materialCost === null
-        ? `${shortLabel(linkedMaterial.name)}: no cost price yet (set it on ${w('Materials')} → Edit)`
-        : `${shortLabel(linkedMaterial.name)} ${naira(materialCost)}`;
-    if (costBasis === 'total')
-      return ownPerUnit !== null
-        ? `Estimated cost ${naira(ownPerUnit)} per ${materialUnit} (whole cost).`
-        : mat;
-    const total = (materialCost ?? 0) + (ownPerUnit ?? 0);
-    return `${mat} + this item ${naira(ownPerUnit ?? 0)} = estimated cost ${naira(total)} per ${materialUnit}${
-      sharedMaterialUsers.length
-        ? ` · the ${w('material')}'s price is shared with ${sharedMaterialUsers.length} other item(s)`
-        : ''
-    }.`;
+      return method === 'own' && ownPerUnit !== null
+        ? `The ${w('material')} used is confirmed in production; its cost is added to this item's ${naira(ownPerUnit)}.`
+        : `The ${w('material')} used is confirmed in production; the job's cost follows it.`;
+    const per = realMaterial ? ` per ${materialUnit}` : ' per item';
+    if (method === 'total')
+      return ownPerUnit === null
+        ? 'Estimated cost unknown: enter the cost.'
+        : `Estimated cost ${naira(ownPerUnit)}${per} (fixed).`;
+    if (method === 'material')
+      return estimated === null
+        ? `${materialLine}. Estimated cost unknown.`
+        : `${materialLine} = estimated cost ${naira(estimated)}${per}.`;
+    return estimated === null
+      ? `${materialLine} + this item ${naira(ownPerUnit ?? 0)}: estimated cost unknown until the ${w('material')} has a cost.`
+      : `${materialLine} + this item ${naira(ownPerUnit ?? 0)} = estimated cost ${naira(estimated)}${per}${
+          sharedMaterialUsers.length
+            ? ` · the ${w('material')}'s cost price is shared with ${sharedMaterialUsers.length} other item(s)`
+            : ''
+        }.`;
   })();
-  const totalText =
-    ownPerUnit !== null && materialCost !== null
-      ? (((materialCost + ownPerUnit) * (Number(costPerText) || 1)) / 100).toFixed(2)
-      : '';
-  /** The whole cost typed: this item's own part is the rest after its material. */
-  const typeTotal = (text: string) => {
-    const total = kobo(text);
-    if (total === null || materialCost === null) return;
-    const per = Number(costPerText) || 1;
-    const own = total - materialCost * per;
-    if (own < 0) {
-      setError(`That is less than the ${w('material')} alone (${naira(materialCost * per)}).`);
-      return;
-    }
+  /** Change the method without moving the total by accident (convertCost; audit C1). */
+  const chooseMethod = (next: 'material' | 'own' | 'total') => {
+    setMethodTouched(true);
     setError('');
-    setCostText((Math.round(own) / 100).toFixed(2));
-  };
-  const wholeCostNote = `This is a whole cost, fixed: it does not follow the ${w('material')}'s price.`;
-  /** Keep today's total and make the cost this item's own part on top of its material. */
-  const switchToOwn = () => {
-    const amount = kobo(costText);
-    if (amount === null || materialCost === null) return;
+    if (next === method) return;
     const per = Number(costPerText) || 1;
-    const own = amount - materialCost * per;
-    if (own < 0) {
-      setError(`The ${w('material')} alone now costs more than this whole cost. Check the cost first.`);
+    const amount = kobo(costText);
+    if (!costText.trim() || amount === null || materialValue === CHOICE || !realMaterial) {
+      setMethod(next);
+      setCostChange(null);
       return;
     }
-    setCostText((Math.round(own) / 100).toFixed(2));
-    setCostBasis('own');
+    const m = linkedMaterial!;
+    const asTyped =
+      materialCostText.trim() && kobo(materialCostText) !== null
+        ? { ...m, costPrice: kobo(materialCostText)! }
+        : { ...m, costPrice: undefined, ownCostOnly: m.ownCostOnly || typeof m.costPrice === 'number' };
+    const result = convertCost(
+      { materials: [asTyped], services },
+      {
+        id: editing?.id ?? '',
+        materialId: m.id,
+        costing: {
+          key: costKey || 'item',
+          amount,
+          per,
+          ...(method === 'own' ? { basis: 'own' as const } : {}),
+        },
+      },
+      next,
+    );
+    if ('error' in result && result.error) {
+      setError(result.error);
+      return;
+    }
+    const fields = costFields(result.costing);
+    setCostText(fields.amount);
+    setCostPerText(fields.per);
+    setMethod(next);
+    setCostChange(result.changesTotal ? { from: result.before ?? null, to: result.after ?? null } : null);
+    setCostChangeOk(false);
   };
-  const costSummary =
-    ownPerUnit === null
-      ? materialCost !== null
-        ? `${w('Material')} only: ${naira(materialCost)}`
-        : 'Not set'
-      : costBasis === 'own' && materialCost !== null
-        ? `${naira(materialCost + ownPerUnit)} (${w('material')} + ${naira(ownPerUnit)})`
-        : naira(ownPerUnit);
+  const costSummary = `${costMethodLabels[method]}: ${estimated === null ? 'unknown' : naira(estimated)}`;
   const stockSummary =
     materialValue === CHOICE
       ? `A choice of ${choiceIds.length} ${w('materials')}`
@@ -453,27 +532,53 @@ export default function ServicesPage({
     try {
       const price = privateItem ? 0 : money(String(data.get('price')));
       const id = editing?.id ?? crypto.randomUUID();
-      const typedCost = costText.trim();
+      if (costChange && !costChangeOk) throw Error('Confirm the change to the estimated cost (Cost).');
+      const typedCost = method === 'material' ? '' : costText.trim();
+      if (method === 'own' && materialValue !== CHOICE && !realMaterial && materialValue !== CREATE)
+        throw Error(`Material + additional cost needs a ${w('material')}. Choose Fixed total cost.`);
       // A formula name alone lets templates use the selling price; a cost is optional (needed when
-      // private). A cost without a formula name gets one made from the item's name.
-      const costing =
-        costed || privateItem || typedCost
-          ? {
-              key:
-                String(data.get('costKey') ?? '').trim() ||
-                suggestCostKey(String(data.get('description') ?? ''), services, editing?.id),
-              ...(typedCost
-                ? {
-                    amount: money(typedCost),
-                    per: Number(costPerText || 1),
-                    ...(String(data.get('costUnit') ?? '').trim()
-                      ? { unit: String(data.get('costUnit')).trim() }
-                      : {}),
-                    ...(costBasis === 'own' ? { basis: 'own' as const } : {}),
-                  }
-                : {}),
-            }
+      // private). A cost without a formula name gets one made from the item's name. The amount and
+      // quantity are kept exactly as typed (audit C3).
+      const key =
+        String(data.get('costKey') ?? '').trim() ||
+        (costed || privateItem || typedCost
+          ? suggestCostKey(String(data.get('description') ?? ''), services, editing?.id)
+          : '');
+      const costing = typedCost
+        ? costingFromFields(
+            { amount: costText, per: costPerText },
+            {
+              key,
+              unit: String(data.get('costUnit') ?? '').trim() || undefined,
+              basis: method === 'own' ? 'own' : undefined,
+            },
+          )
+        : costed || privateItem
+          ? { key }
           : null;
+      // The material's own cost price, when it changed here.
+      const typedMaterial = materialCostText.trim();
+      const materialCostPrice = typedMaterial ? kobo(typedMaterial) : null;
+      if (typedMaterial && materialCostPrice === null)
+        throw Error(`Enter ${w('the material')}'s cost price.`);
+      const costDraft: StockDraft | null =
+        realMaterial && materialCostPrice !== (linkedMaterial!.costPrice ?? null)
+          ? {
+              ...(stockDraft ?? {
+                id: linkedMaterial!.id,
+                name: linkedMaterial!.name,
+                unit: linkedMaterial!.measurementUnit,
+                minimum: String(linkedMaterial!.minimumStock ?? 0),
+                requireSize: linkedMaterial!.requireSize,
+                mode: 'none' as const,
+                quantity: '',
+                reason: '',
+              }),
+              costPrice: materialCostPrice,
+            }
+          : materialValue === CREATE && stockDraft && typedMaterial
+            ? { ...stockDraft, costPrice: materialCostPrice }
+            : stockDraft;
       const values = {
         id,
         baseVersion: editing?.version,
@@ -513,7 +618,7 @@ export default function ServicesPage({
         },
       };
       if (materialValue === CREATE && !stockDraft) throw Error('Enter base material details.');
-      await onSaveMany([...itemMaterialEvents(ledgerFor(), event, stockDraft), ...lookEvents(id)]);
+      await onSaveMany([...itemMaterialEvents(ledgerFor(), event, costDraft), ...lookEvents(id)]);
       setError('');
       setEditor(null);
     } catch (cause) {
@@ -1493,93 +1598,106 @@ export default function ServicesPage({
                   <small>{costSummary}</small>
                 </summary>
                 {costLine && <p className="cost-line">{costLine}</p>}
-                {materialValue && materialValue !== CHOICE && (
-                  <div className="form-grid">
-                    <label className="check-label">
-                      <input
-                        type="radio"
-                        name="costBasis"
-                        checked={costBasis === 'own'}
-                        onChange={() => setCostBasis('own')}
+                {(realMaterial || materialValue === CHOICE || materialValue === CREATE) && (
+                  <fieldset className="cost-methods">
+                    <legend>How this item is costed</legend>
+                    {(['material', 'own', 'total'] as const).map((m) => (
+                      <label className="check-label" key={m}>
+                        <input
+                          type="radio"
+                          name="costMethod"
+                          checked={method === m}
+                          onChange={() => chooseMethod(m)}
+                        />
+                        <span>
+                          {costMethodLabels[m]}
+                          <small>{methodHelp[m]}</small>
+                        </span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                {costChange && (
+                  <label className="check-label notice">
+                    <input
+                      type="checkbox"
+                      checked={costChangeOk}
+                      onChange={(e) => setCostChangeOk(e.target.checked)}
+                    />
+                    The estimated cost changes from{' '}
+                    {costChange.from === null ? 'unknown' : naira(costChange.from)} to{' '}
+                    {costChange.to === null ? 'unknown' : naira(costChange.to)}. I want this change.
+                  </label>
+                )}
+                {(realMaterial || materialValue === CREATE) && (
+                  <label>
+                    {w('Material')} cost price per {realMaterial ? materialUnit : stockDraft?.unit || 'unit'}{' '}
+                    (₦, optional)
+                    <CurrencyInput
+                      aria-label="Material cost price"
+                      value={materialCostText}
+                      onValueChange={setMaterialCostText}
+                    />
+                    <small>
+                      {materialCostHelp(
+                        typedMaterialCost.source === 'borrowed' && !materialCostText.trim()
+                          ? `It now borrows ${naira(typedMaterialCost.kobo ?? 0)} from ${typedMaterialCost.item}. `
+                          : '',
+                        sharedMaterialUsers.length,
+                      )}
+                    </small>
+                  </label>
+                )}
+                {method !== 'material' && (
+                  <div className="form-grid hint-grid">
+                    <label>
+                      {privateItem
+                        ? 'Cost (₦)'
+                        : method === 'own'
+                          ? 'Additional cost (₦, optional)'
+                          : 'Fixed total cost (₦, optional)'}
+                      <CurrencyInput
+                        name="costAmount"
+                        aria-label="Cost amount"
+                        value={costText}
+                        onValueChange={(v) => {
+                          setCostText(v);
+                          setCostChange(null);
+                        }}
+                        required={privateItem}
                       />
-                      On top of its {w('material')} (follows the {w('material')}'s price)
+                      <small>
+                        {method === 'own'
+                          ? `What this item adds on top of the ${w('material')}: printing, labour, ink…`
+                          : 'What it costs you in all. It does not follow any price.'}
+                      </small>
                     </label>
-                    <label className="check-label">
+                    <label>
+                      For how many units
                       <input
-                        type="radio"
-                        name="costBasis"
-                        checked={costBasis === 'total'}
-                        onChange={() => setCostBasis('total')}
+                        name="costPer"
+                        type="number"
+                        min="0.001"
+                        step="0.001"
+                        value={costPerText}
+                        onChange={(e) => setCostPerText(e.target.value)}
                       />
-                      Whole cost, fixed
+                      <small>
+                        Units are the {w('material')}'s unit, or items. e.g. ₦5,000 for 500 sheets: enter 500.
+                        Kept exactly as typed.
+                      </small>
+                    </label>
+                    <label>
+                      Bought as (optional)
+                      <input
+                        name="costUnit"
+                        maxLength={40}
+                        defaultValue={source?.costing?.unit ?? ''}
+                        placeholder="e.g. ream"
+                      />
                     </label>
                   </div>
                 )}
-                {costBasis === 'total' &&
-                  source?.costing &&
-                  hasCost(source.costing) &&
-                  materialCost !== null && (
-                    <p className="notice">
-                      {wholeCostNote}{' '}
-                      <button type="button" className="text-button" onClick={switchToOwn}>
-                        Switch to on top of its {w('material')}
-                      </button>
-                    </p>
-                  )}
-                <div className="form-grid hint-grid">
-                  <label>
-                    {privateItem
-                      ? 'Cost (₦)'
-                      : costBasis === 'own' && materialValue
-                        ? "This item's own cost (₦, optional)"
-                        : 'Cost (₦, optional)'}
-                    <CurrencyInput
-                      name="costAmount"
-                      value={costText}
-                      onValueChange={setCostText}
-                      required={privateItem}
-                    />
-                    <small>
-                      {costBasis === 'own' && materialValue
-                        ? `What this item adds on top of the ${w('material')}: printing, labour, ink…`
-                        : 'What one unit costs you.'}
-                    </small>
-                  </label>
-                  {costBasis === 'own' && materialCost !== null && (
-                    <label>
-                      Or the estimated cost in all (₦)
-                      <CurrencyInput
-                        aria-label="Estimated cost in all"
-                        value={totalText}
-                        onValueChange={typeTotal}
-                      />
-                      <small>Type the whole cost and the app works out this item's own part.</small>
-                    </label>
-                  )}
-                  <label>
-                    For how many units
-                    <input
-                      name="costPer"
-                      type="number"
-                      min="0.001"
-                      step="0.001"
-                      value={costPerText}
-                      onChange={(e) => setCostPerText(e.target.value)}
-                    />
-                    <small>
-                      Units are the {w('material')}'s unit, or items. e.g. ₦5,000 for 500 sheets: enter 500.
-                    </small>
-                  </label>
-                  <label>
-                    Bought as (optional)
-                    <input
-                      name="costUnit"
-                      maxLength={40}
-                      defaultValue={source?.costing?.unit ?? ''}
-                      placeholder="e.g. ream"
-                    />
-                  </label>
-                </div>
                 <label className="checkbox">
                   <input
                     type="checkbox"
