@@ -1,3 +1,5 @@
+import ItemFilters, { useItemFilters } from './ItemFilters';
+import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import { currency } from './screen-money';
 import ItemIcon from './ItemIcon';
 import ItemLookDialog from './ItemLookDialog';
@@ -67,6 +69,7 @@ export default function EditProductsPage({
   const [copying, setCopying] = useState<Service | null>(null);
   const [query, setQuery] = useState('');
   const [stockOnly, setStockOnly] = useState(true);
+  const [itemFilters, setItemFilters] = useItemFilters('products');
   const products = useMemo(() => editableProducts(ledger), [ledger]);
   // Stock across all variants of a product, e.g. "1,000 piece in all: Blue 600 · Pink 400".
   const groups = useMemo(() => new Map(variantGroups(ledger).map((g) => [g.id, g])), [ledger]);
@@ -82,7 +85,10 @@ export default function EditProductsPage({
   const shown = products.filter(
     (p) =>
       (!stockOnly || p.material) &&
-      `${p.service.description} ${p.material?.name ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()),
+      passesItemFilters(p.service, itemFilters) &&
+      `${p.service.description} ${p.material?.name ?? ''} ${p.service.code ?? ''} ${categoryAndTags(p.service)}`
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   );
   return (
     <section className="panel">
@@ -97,6 +103,12 @@ export default function EditProductsPage({
           <input type="checkbox" checked={stockOnly} onChange={(e) => setStockOnly(e.target.checked)} />
           {w('Only items with stock')}
         </label>
+        <ItemFilters
+          services={products.map((p) => p.service)}
+          value={itemFilters}
+          onChange={setItemFilters}
+          types={false}
+        />
         {actor && (
           <button type="button" className="secondary" disabled={!ready} onClick={() => setReorder(true)}>
             <Icon name="materials" /> Reorder list{toReorder ? ` (${toReorder})` : ''}
