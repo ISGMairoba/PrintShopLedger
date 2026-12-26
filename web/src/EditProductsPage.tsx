@@ -1,4 +1,4 @@
-import ItemFilters, { useItemFilters } from './ItemFilters';
+import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import { currency } from './screen-money';
 import ItemIcon from './ItemIcon';
@@ -41,7 +41,10 @@ export default function EditProductsPage({
   businessName = '',
   canRecordPurchase = false,
   onSaveExpense,
+  filterScope = '',
 }: {
+  /** Whose filters to remember: user, business and branch. */
+  filterScope?: string;
   ledger: Ledger;
   ready: boolean;
   busy: boolean;
@@ -69,8 +72,9 @@ export default function EditProductsPage({
   const [copying, setCopying] = useState<Service | null>(null);
   const [query, setQuery] = useState('');
   const [stockOnly, setStockOnly] = useState(true);
-  const [itemFilters, setItemFilters] = useItemFilters('products');
   const products = useMemo(() => editableProducts(ledger), [ledger]);
+  const productItems = useMemo(() => products.map((p) => p.service), [products]);
+  const itemFilters = useItemFilters('products', filterScope, productItems, ready);
   // Stock across all variants of a product, e.g. "1,000 piece in all: Blue 600 · Pink 400".
   const groups = useMemo(() => new Map(variantGroups(ledger).map((g) => [g.id, g])), [ledger]);
   const groupLine = (id: string) => {
@@ -85,7 +89,7 @@ export default function EditProductsPage({
   const shown = products.filter(
     (p) =>
       (!stockOnly || p.material) &&
-      passesItemFilters(p.service, itemFilters) &&
+      passesItemFilters(p.service, itemFilters.value) &&
       `${p.service.description} ${p.material?.name ?? ''} ${p.service.code ?? ''} ${categoryAndTags(p.service)}`
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -103,12 +107,7 @@ export default function EditProductsPage({
           <input type="checkbox" checked={stockOnly} onChange={(e) => setStockOnly(e.target.checked)} />
           {w('Only items with stock')}
         </label>
-        <ItemFilters
-          services={products.map((p) => p.service)}
-          value={itemFilters}
-          onChange={setItemFilters}
-          types={false}
-        />
+        <ItemFilters filters={itemFilters} types={false} />
         {actor && (
           <button type="button" className="secondary" disabled={!ready} onClick={() => setReorder(true)}>
             <Icon name="materials" /> Reorder list{toReorder ? ` (${toReorder})` : ''}
@@ -120,6 +119,7 @@ export default function EditProductsPage({
           </button>
         )}
       </div>
+      <ItemTagRow filters={itemFilters} />
       {adding && onSaveMany && actor && (
         <AddProduct
           services={ledger.services}
