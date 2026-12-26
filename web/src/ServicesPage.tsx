@@ -1,3 +1,5 @@
+import ItemFilters, { useItemFilters } from './ItemFilters';
+import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import { currency, maskAmounts } from './screen-money';
 import ListPricesDialog from './ListPricesDialog';
 import { activeLists, listName } from './price-lists.mjs';
@@ -117,6 +119,7 @@ export default function ServicesPage({
   const [product, setProduct] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('active');
+  const [itemFilters, setItemFilters] = useItemFilters('services');
   const [audit, setAudit] = useState(false);
   const [editor, setEditor] = useState<Service | 'new' | null>(null);
   const [confirmation, setConfirmation] = useState<Service | null>(null);
@@ -252,7 +255,9 @@ export default function ServicesPage({
     services.filter(
       (item) =>
         (filter === 'all' || item.archived === (filter === 'archived')) &&
-        serviceMatches(item, materials, services, query),
+        passesItemFilters(item, itemFilters) &&
+        (serviceMatches(item, materials, services, query) ||
+          (!!query.trim() && categoryAndTags(item).toLowerCase().includes(query.trim().toLowerCase()))),
     ),
     {
       id: (item) => serviceCode(item.id, services),
@@ -413,6 +418,7 @@ export default function ServicesPage({
             <option value="archived">Archived</option>
             <option value="all">{w('All services')}</option>
           </select>
+          <ItemFilters services={services} value={itemFilters} onChange={setItemFilters} />
           <ToolbarActions
             more={
               <>
