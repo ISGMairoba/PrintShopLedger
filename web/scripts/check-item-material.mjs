@@ -185,6 +185,59 @@ try {
     l = await costed();
     costing = l.services.find((x) => x.description === 'Inline stock test').costing;
     assert.equal(costing?.amount ?? null, null);
+    const open = async (name) => {
+      await page
+        .getByRole('row')
+        .filter({ hasText: name })
+        .getByRole('button', { name: 'Edit', exact: true })
+        .click();
+      d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+      await d.locator('summary', { hasText: 'Cost' }).click();
+    };
+    const save = async () => {
+      await d.getByRole('button', { name: 'Save service', exact: true }).click();
+      await d.waitFor({ state: 'hidden' });
+      return costed();
+    };
+    // Material cost only → Fixed total starts from the material's cost, with nothing typed here; going
+    // round the methods and back ends where it started.
+    await open('Inline stock test');
+    await d.getByLabel('Fixed total cost').check();
+    assert.equal(await d.getByLabel('Cost amount', { exact: true }).inputValue(), '10.00');
+    await d.getByLabel('Material + additional cost').check();
+    await d.getByLabel('Material cost only').check();
+    assert.equal(await d.getByText(/I want this change/).count(), 0);
+    // A bulk price is kept exactly: ₦5,000 for 1,500, and opening it again shows and keeps the same.
+    await d.getByLabel('Material cost price', { exact: true }).fill('5000');
+    await d.getByLabel('Material cost price for how many units', { exact: true }).fill('1500');
+    l = await save();
+    const bulk = l.materials.find((x) => x.id === materialId).costPrice;
+    assert.ok(Math.abs(bulk * 1500 - 500000) < 1e-4, String(bulk));
+    await open('Inline stock test');
+    assert.match(await d.getByLabel('Material cost price', { exact: true }).inputValue(), /^\d[\d,.]*$/);
+    // The formula name is its own section, apart from the cost: suggested, accepted, then saved alone.
+    assert.equal(await d.getByLabel('Formula name', { exact: true }).count(), 1);
+    await d.locator('summary', { hasText: 'Pricing Templates' }).click();
+    await d.getByRole('button', { name: 'Use inline_stock_test', exact: true }).click();
+    assert.equal(await d.getByLabel('Formula name', { exact: true }).inputValue(), 'inline_stock_test');
+    await page.screenshot({ path: `/tmp/formula-name-${mobile ? 'mobile' : 'desktop'}.png` });
+    l = await save();
+    assert.equal(l.materials.find((x) => x.id === materialId).costPrice, bulk);
+    assert.deepEqual(l.services.find((x) => x.description === 'Inline stock test').costing, {
+      key: 'inline_stock_test',
+    });
+    // A name in use says whose it is, and is not saved.
+    await page.getByRole('button', { name: 'Add service', exact: true }).click();
+    d = page.getByRole('dialog', { name: 'Add service', exact: true });
+    await d.locator('input[name="description"]').fill('Second item');
+    await d.getByLabel('Price (₦)', { exact: true }).fill('100');
+    await d.locator('summary', { hasText: 'Pricing Templates' }).click();
+    await d.getByLabel('Formula name', { exact: true }).fill('inline_stock_test');
+    await d.getByText('already used by Inline stock test').waitFor();
+    await d.getByRole('button', { name: 'Use second_item', exact: true }).click();
+    // A cost that isn't known does not stop the item being saved and sold.
+    l = await save();
+    assert.deepEqual(l.services.find((x) => x.description === 'Second item').costing, { key: 'second_item' });
     assert.deepEqual(errors, []);
     await page.screenshot({
       path: `/tmp/item-material-${mobile ? 'mobile' : 'desktop'}.png`,

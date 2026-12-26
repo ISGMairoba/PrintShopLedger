@@ -6,6 +6,7 @@
 // Jobs with no cost to go on are counted separately, so the profit is never guessed.
 import { moneyMoveTotals } from './money-moves.mjs';
 import { materialKobo, ownBasis } from './item-cost.mjs';
+import { snapshotUnknownCosts } from './pricing-templates.mjs';
 import { actualJobCost } from './actual-cost.mjs';
 import { businessDay } from './dashboard.mjs';
 import { extraMaterialsCost, extraUsages } from './production-materials.mjs';
@@ -91,6 +92,8 @@ function ownJobCost(ledger, job) {
   if (job.templateSnapshot) {
     kobo = Math.round(Number(job.templateSnapshot.price?.cost ?? NaN) * 100);
     if (!Number.isFinite(kobo)) (kobo = 0), (known = false);
+    // A cost it was priced without (an item with no cost) leaves its profit incomplete.
+    if (snapshotUnknownCosts(job.templateSnapshot, job.quantity).length) known = false;
     basis = 'Template estimate';
   } else {
     const service = ledger.services.find((s) => s.id === job.serviceId);

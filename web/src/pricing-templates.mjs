@@ -1,5 +1,5 @@
 import { listTemplate, validListRates } from './price-lists.mjs';
-import { materialRate, ownBasis, templateRate } from './item-cost.mjs';
+import { materialRate, ownBasis, templateCost } from './item-cost.mjs';
 import { validSteps } from './workflow-steps.mjs';
 import {
   floorDiv,
@@ -507,7 +507,7 @@ const costKeyFrom = (text) =>
 export function suggestCostKey(description, services, ownId) {
   const base = costKeyFrom(description);
   const taken = new Set(
-    services.filter((s) => s.id !== ownId && !s.archived && s.costing).map((s) => s.costing.key),
+    services.filter((s) => s.id !== ownId && !s.archived && s.costing?.key).map((s) => s.costing.key),
   );
   let key = reservedNames.has(base) || base === 'quantity' ? base + '_cost' : base,
     n = 2;
@@ -522,7 +522,12 @@ export function validCosting(input) {
   if (input === undefined || input === null) return null;
   if (typeof input !== 'object') throw Error('Enter the formula name.');
   const key = String(input.key ?? '').trim();
-  if (!keyPattern.test(key) || reservedNames.has(key) || key === 'quantity' || key.endsWith('_price'))
+  // A cost needs no formula name (the item is just not named in templates); a name needs no cost.
+  if (!key && (input.amount === undefined || input.amount === null)) return null;
+  if (
+    key &&
+    (!keyPattern.test(key) || reservedNames.has(key) || key === 'quantity' || key.endsWith('_price'))
+  )
     throw Error(
       'Formula name: use lowercase letters, numbers and _ (not quantity, a function name, or ending in _price).',
     );
@@ -535,8 +540,8 @@ export function validCosting(input) {
   const unit = plain(String(input.unit ?? ''), 'Bought as', 40);
   if (input.basis !== undefined && input.basis !== null && input.basis !== 'own')
     throw Error('Choose whether the cost is the whole cost or on top of its material.');
-  /** @type {{ key: string, amount: number, per: number, unit?: string, basis?: 'own' }} */
-  const out = { key, amount: input.amount, per, ...(unit ? { unit } : {}) };
+  /** @type {{ key?: string, amount: number, per: number, unit?: string, basis?: 'own' }} */
+  const out = { ...(key ? { key } : {}), amount: input.amount, per, ...(unit ? { unit } : {}) };
   if (input.basis === 'own') out.basis = 'own';
   return out;
 }
@@ -649,27 +654,36 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
   const values = new Map([['quantity', decimal(quantity)]]);
   for (const [k, n] of Object.entries(inputs)) values.set(k, decimal(n));
   const costed = new Map(
-    ledger.services.filter((s) => !s.archived && s.costing).map((s) => [s.costing.key, s]),
+    ledger.services.filter((s) => !s.archived && s.costing?.key).map((s) => [s.costing.key, s]),
   );
   const used = new Map();
-  const reference = (service) => {
-    if (!used.has(service.costing.key))
-      used.set(service.costing.key, {
+  // An item without a formula name goes by the value that uses it (<variable>_rate).
+  const reference = (service, name) => {
+    const key = service.costing?.key ?? name;
+    if (!used.has(key)) {
+      // Its cost by its method (item-cost.mjs); the server does the same.
+      const { rate, unknown } = templateCost(ledger, service, costRate);
+      used.set(key, {
         serviceId: service.id,
-        key: service.costing.key,
+        key,
         name: service.description,
         version: service.version,
-        amount: service.costing.amount,
-        per: service.costing.per,
-        ...(service.costing.unit ? { purchaseUnit: service.costing.unit } : {}),
+        ...(hasCost(service.costing)
+          ? {
+              amount: service.costing.amount,
+              per: service.costing.per,
+              ...(service.costing.unit ? { purchaseUnit: service.costing.unit } : {}),
+            }
+          : { basis: 'material' }),
         unit: consumptionUnit(service, ledger.materials),
-        // An own-part cost adds its material's cost (item-cost.mjs); the server does the same.
-        rate: canonical(templateRate(ledger, service, costRate)),
+        rate: canonical(rate),
         ...(ownBasis(service.costing)
           ? { basis: 'own', materialRate: canonical(materialRate(ledger, service.materialId)) }
           : {}),
+        ...(unknown ? { unknown: true } : {}),
       });
-    return used.get(service.costing.key);
+    }
+    return used.get(key);
   };
   // Prices counted with PRICE(item, count) also keep the item's packs or quantity ranges.
   const counted = new Set(
@@ -723,8 +737,10 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
           v.key,
         );
       selected.set(v.key, service);
-      // An item without a cost counts as ₦0 (the template editor warns about it).
-      values.set(v.key + '_rate', decimal(hasCost(service.costing) ? reference(service).rate : '0'));
+      // An item with no known cost at all counts as 0, with no reference: the profit is incomplete
+      // (snapshotUnknownCosts), and the template editor warns about it.
+      const nothing = !hasCost(service.costing) && templateCost(ledger, service, costRate).unknown;
+      values.set(v.key + '_rate', decimal(nothing ? '0' : reference(service, v.key + '_rate').rate));
     }
   const formulas = new Map([...template.computed, ...template.expenses].map((x) => [x.key, x]));
   // Every cost a formula names is looked up first (the server does the same), even in unused IF branches.
@@ -733,11 +749,13 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
       if (values.has(name) || formulas.has(name)) continue;
       const service = costed.get(name);
       if (service) {
-        if (!hasCost(service.costing))
+        // Nothing to go on at all: most likely its selling price was meant. An item on a material whose
+        // cost is not known yet still prices (at 0, marked unknown), so sales go on.
+        if (!hasCost(service.costing) && !service.materialId)
           throw Error(
             `${service.description} has no template cost. Use ${name}_price for its selling price.`,
           );
-        values.set(name, decimal(reference(service).rate));
+        values.set(name, decimal(reference(service, name).rate));
         continue;
       }
       const priced = name.endsWith('_price') ? costed.get(name.slice(0, -6)) : null;
@@ -883,6 +901,78 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
     ...(Object.keys(variantPicks).length ? { variantPicks } : {}),
   };
 }
+
+/**
+ * The costs a template job was priced without, which make its profit incomplete: items whose cost was
+ * not known. A part that was not chosen or not used (a "none" option, an unused IF branch, a zero
+ * quantity) does not count, and neither does a cost known to be ₦0. Works on saved snapshots, so jobs
+ * keep the answer they were sold with.
+ * @returns {{ serviceId: string, name: string }[]}
+ */
+export function snapshotUnknownCosts(snapshot, quantity) {
+  const t = snapshot?.template;
+  if (!t?.variables) return [];
+  const refs = (snapshot.references ?? []).filter((r) => r.kind !== 'price');
+  /** @type {{ serviceId: string, name: string, values: string[], chosen: boolean }[]} */
+  const doubtful = refs
+    .filter((r) => r.unknown)
+    .map((r) => ({ serviceId: r.serviceId, name: r.name, values: [r.key], chosen: false }));
+  const chosen = new Map();
+  for (const v of t.variables) {
+    if (v.kind !== 'material') continue;
+    const option = v.options?.find((o) => o.value === snapshot.inputs?.[v.key]);
+    if (!option?.serviceId) continue;
+    chosen.set(v.key + '_rate', option.serviceId);
+    const known = doubtful.find((d) => d.serviceId === option.serviceId);
+    if (known) known.values.push(v.key + '_rate');
+    else if (!refs.some((r) => r.serviceId === option.serviceId))
+      doubtful.push({
+        serviceId: option.serviceId,
+        name: option.label,
+        values: [v.key + '_rate'],
+        chosen: true,
+      });
+  }
+  if (!doubtful.length) return [];
+  const formulas = new Map(
+    [...t.computed, ...t.expenses].map((f) => [f.key, f.expression ?? parseFormula(f.formula)]),
+  );
+  const named = new Set([...formulas.values()].flatMap((x) => formulaNames(x)));
+  /** The cost with some values raised: it moves only when the calculation really used them. */
+  const costWith = (raised) => {
+    const values = new Map([['quantity', decimal(quantity)]]);
+    for (const [k, n] of Object.entries(snapshot.inputs ?? {})) values.set(k, decimal(n));
+    for (const v of t.variables) if (v.kind === 'material') values.set(v.key + '_rate', ZERO);
+    for (const r of snapshot.references ?? []) {
+      values.set(r.key, decimal(r.rate));
+      for (const [name, id] of chosen)
+        if (id === r.serviceId && r.kind !== 'price') values.set(name, decimal(r.rate));
+    }
+    for (const name of raised) values.set(name, add(values.get(name) ?? ZERO, decimal(1000)));
+    /** @type {((name: string) => any) & { priceOf?: (name: string) => any }} */
+    const resolve = (name) => {
+      if (values.has(name)) return values.get(name);
+      if (!formulas.has(name)) throw Error(`Unknown value "${name}".`);
+      const x = evaluate(formulas.get(name), resolve);
+      values.set(name, x);
+      return x;
+    };
+    resolve.priceOf = (name) => snapshot.references?.find((r) => r.key === name && r.kind === 'price');
+    return canonical(t.expenses.reduce((sum, e) => add(sum, resolve(e.key)), ZERO));
+  };
+  const matters = (d) => {
+    // Chosen, but nothing in the template counts its cost (for example it is priced with PRICE()).
+    if (d.chosen && !d.values.some((name) => named.has(name))) return true;
+    try {
+      return costWith(d.values) !== costWith([]);
+    } catch {
+      return true;
+    }
+  };
+  return doubtful.filter(matters).map(({ serviceId, name }) => ({ serviceId, name }));
+}
+/** Whether a template job's cost (so its profit) leaves something out. */
+export const costIncomplete = (snapshot, quantity) => snapshotUnknownCosts(snapshot, quantity).length > 0;
 
 /** Find an active template for a line, or the snapshot's own template when replaying history. */
 function lineTemplate(ledger, line) {
@@ -1191,4 +1281,17 @@ export function suggestQuantities(quantity, limits = {}, services = []) {
     picked.push(n);
   }
   return [q, ...picked.sort((a, b) => a - b)];
+}
+
+/**
+ * An item's cost per unit as formulas get it, for showing: { rate, unknown }. rate is null when nothing
+ * about its cost is known.
+ * @param {any} ledger
+ * @param {any} service
+ * @returns {{ rate: string | null, unknown: boolean }}
+ */
+export function itemTemplateCost(ledger, service) {
+  const { rate, unknown } = templateCost(ledger, service, costRate);
+  const text = canonical(rate);
+  return { rate: unknown && Number(text) === 0 ? null : text, unknown };
 }

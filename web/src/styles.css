@@ -2554,6 +2554,14 @@ span.danger-text {
   padding: 0.25rem 0.75rem;
   margin-top: 0.75rem;
 }
+.formula-name {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.formula-name > label {
+  width: 100%;
+}
 .item-section > summary {
   display: flex;
   flex-wrap: wrap;

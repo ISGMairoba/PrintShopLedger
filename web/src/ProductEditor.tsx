@@ -20,12 +20,18 @@ import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
 import {
   costFields,
   costMethodLabels,
+  costPriceFromFields,
+  materialCostFields,
+  sameCosting,
   costingFromFields,
   itemCostParts,
   materialCostSource,
   ownBasis,
 } from './item-cost.mjs';
-import { suggestCostKey } from './pricing-templates.mjs';
+import FormulaNameSection from './FormulaName';
+import MaterialCostField from './MaterialCostField';
+import { useTemplateAudit } from './TemplateFields';
+import { formulaNameProblem, withFormulaName } from './formula-names.mjs';
 
 /**
  * Edit a product or service in one place: its name (and its stock item's name with it), price
@@ -36,6 +42,7 @@ export default function ProductEditor({
   actor,
   busy,
   initialServiceId = '',
+  templates = [],
   onSave,
   onClose,
 }: {
@@ -43,10 +50,14 @@ export default function ProductEditor({
   actor: { id: string; label: string };
   busy: boolean;
   initialServiceId?: string;
+  /** Every pricing template (each branch's too), to say which use an item's formula name. */
+  templates?: { name: string; archived?: boolean }[];
   onSave: (events: (MaterialEvent | ServiceEvent | FieldEvent)[]) => Promise<void>;
   onClose: () => void;
 }) {
   const { w } = useWords();
+  // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
+  const canSeeCosts = useTemplateAudit();
   const formId = useId();
   const { materialUnits } = useBusinessOptions();
   const products = useMemo(() => editableProducts(ledger), [ledger]);
@@ -65,10 +76,12 @@ export default function ProductEditor({
     tiers: TierDraft;
     pricing: 'single' | 'packs' | 'ranges';
     /** The stock item's cost price per unit (₦), and the item's own cost on top of it (₦). */
-    costPrice: string;
+    costPrice: { amount: string; per: string };
     ownCost: string;
     /** How many units the additional cost is for, kept exactly (audit C3). */
     ownPer: string;
+    /** Its formula name (Pricing Templates section), separate from the cost. */
+    formulaName: string;
     look: ItemLook;
     tagText: string;
   };
@@ -91,7 +104,8 @@ export default function ProductEditor({
       packs: packDraft(p?.service.packPrices),
       tiers: tierDraft(p?.service.priceTiers),
       pricing: p?.service.priceTiers?.length ? 'ranges' : p?.service.packPrices?.length ? 'packs' : 'single',
-      costPrice: typeof p?.material?.costPrice === 'number' ? (p.material.costPrice / 100).toFixed(2) : '',
+      costPrice: materialCostFields(p?.material?.costPrice),
+      formulaName: p?.service.costing?.key ?? '',
       // Only an own-part cost is shown here; a whole cost (set before 26 Dec) is changed on Services.
       ...(() => {
         const f = p && ownBasis(p.service.costing) ? costFields(p.service.costing) : { amount: '', per: '1' };
@@ -135,25 +149,28 @@ export default function ProductEditor({
   }
   // A whole cost set before 26 Dec stays as it is here (Services → Edit → Cost can switch it).
   const wholeCost = !!chosen && !!chosen.service.costing?.amount && !ownBasis(chosen.service.costing);
+  /** The item's costing: its cost as typed here (else as it is), and its formula name, each on its own. */
   const costingFrom = () => {
-    if (!chosen || wholeCost || group) return undefined;
-    const typed = f.ownCost.trim();
+    if (!chosen) return undefined;
     const was = chosen.service.costing;
-    if (!typed) return was && ownBasis(was) ? (was.key ? { key: was.key } : null) : undefined;
-    // Kept exactly as typed: ₦5,000 for 1,500 stays ₦5,000 for 1,500 (audit C3).
-    return costingFromFields(
-      { amount: typed, per: f.ownPer },
-      {
-        key: was?.key ?? suggestCostKey(chosen.service.description, ledger.services, chosen.service.id),
-        basis: 'own',
-        unit: was?.unit,
-      },
-    );
+    // Someone who can't see costs, a whole cost and a variant's cost: left exactly as they are.
+    const cost =
+      !canSeeCosts || wholeCost || group
+        ? was
+        : costingFromFields(
+            { amount: f.ownCost.trim(), per: f.ownPer },
+            // Kept exactly as typed: ₦5,000 for 1,500 stays ₦5,000 for 1,500 (audit C3).
+            { basis: 'own', unit: was?.unit },
+          );
+    const costing = withFormulaName(cost, f.formulaName);
+    return sameCosting(costing, was) ? undefined : costing;
   };
   const changes = () => ({
     name,
     price: money(price || '0'),
-    ...(chosen?.material && !group ? { costPrice: f.costPrice.trim() ? money(f.costPrice) : null } : {}),
+    ...(chosen?.material && !group && canSeeCosts
+      ? { costPrice: costPriceFromFields(f.costPrice, chosen.material.costPrice) }
+      : {}),
     ...(costingFrom() !== undefined ? { costing: costingFrom() } : {}),
     renameStock,
     ...(unit ? { unit } : {}),
@@ -166,6 +183,13 @@ export default function ProductEditor({
     problem = '';
   if (chosen)
     try {
+      const nameProblem = formulaNameProblem(f.formulaName, {
+        services: ledger.services,
+        templates,
+        ownId: chosen.service.id,
+        was: chosen.service.costing?.key,
+      });
+      if (nameProblem) throw Error(nameProblem);
       preview = (group ? variantEditEvents : productEditEvents)(
         ledger,
         chosen.service.id,
@@ -278,8 +302,14 @@ export default function ProductEditor({
       }
     };
     // The stock item's own cost as typed, else what it borrows (existing items only), never from itself.
-    const typedStock = m ? price(f.costPrice) : null;
-    const borrowed = m && !f.costPrice.trim() ? stockSource : null;
+    const typedStock = (() => {
+      try {
+        return m ? costPriceFromFields(f.costPrice, m.costPrice) : null;
+      } catch {
+        return null;
+      }
+    })();
+    const borrowed = m && !f.costPrice.amount.trim() ? stockSource : null;
     const stock = typedStock ?? borrowed?.kobo ?? null;
     const ownTotal = price(f.ownCost);
     const own = ownTotal === null ? null : ownTotal / (Number(f.ownPer) || 1);
@@ -589,31 +619,29 @@ export default function ProductEditor({
               ) : (
                 <p className="muted">{w('This service has no stock item.')}</p>
               )}
-              {!group && (
+              {!group && canSeeCosts && (
                 <details className="item-section">
                   <summary>
                     <strong>Cost</strong>
                     <small>{costSummary}</small>
                   </summary>
                   {m && (
-                    <label>
-                      {w('Cost price')} per {m.measurementUnit} (₦)
-                      <CurrencyInput
-                        aria-label="Cost price"
-                        value={f.costPrice}
-                        onValueChange={(value) => set({ costPrice: value })}
-                      />
-                      <small>
-                        What one {m.measurementUnit} of {m.name} costs you
-                        {chosen.sharedWith.length > 0
+                    <MaterialCostField
+                      label={w('Cost price')}
+                      unit={m.measurementUnit}
+                      amount={f.costPrice.amount}
+                      per={f.costPrice.per}
+                      onChange={(costPrice) => set({ costPrice })}
+                      help={`What ${m.name} costs you${
+                        chosen.sharedWith.length > 0
                           ? `; also the cost for ${chosen.sharedWith.length} other item(s)`
-                          : ''}
-                        .
-                        {stockSource?.source === 'borrowed' && !f.costPrice.trim()
+                          : ''
+                      }.${
+                        stockSource?.source === 'borrowed' && !f.costPrice.amount.trim()
                           ? ` It now borrows ${currency(Math.round(stockSource.kobo ?? 0))} from ${stockSource.item}; setting it here gives it its own cost price for good.`
-                          : ''}
-                      </small>
-                    </label>
+                          : ''
+                      }`}
+                    />
                   )}
                   {wholeCost ? (
                     <p className="muted">{wholeCostHelp}</p>
@@ -649,6 +677,17 @@ export default function ProductEditor({
                   )}
                 </details>
               )}
+              <FormulaNameSection
+                key={chosen.service.id}
+                itemName={chosen.service.variantName ? chosen.service.description : name}
+                value={f.formulaName}
+                onChange={(formulaName) => set({ formulaName })}
+                services={ledger.services}
+                templates={templates}
+                ownId={chosen.service.id}
+                was={chosen.service.costing?.key}
+                privateItem={!!chosen.service.private}
+              />
               {!group && (
                 <details className="item-section">
                   <summary>

@@ -1,5 +1,5 @@
 import ListedCombobox from './ListedCombobox';
-import { currency } from './screen-money';
+import { currency, maskAmounts } from './screen-money';
 import { activeLists } from './price-lists.mjs';
 import { ItemSteps } from './StepBuilder';
 import { Fragment, useEffect, useRef, useState } from 'react';
@@ -8,9 +8,8 @@ import Icon from './Icon';
 import { TemplateAudit } from './TemplateFields';
 import {
   consumptionUnit,
-  costRate,
   hasCost,
-  canonical,
+  itemTemplateCost,
   expenseControls,
   formulaFromControls,
   formulaFunctions,
@@ -121,8 +120,8 @@ function FormulaEditor({
   const custom = c.method === 'custom';
   const rates = [
     ...costs
-      .filter((s) => hasCost(s.costing))
-      .map((s) => [s.costing!.key, `${s.description} · cost · ${s.costing!.key}`]),
+      .filter((s) => hasCost(s.costing) || s.materialId)
+      .map((s) => [s.costing!.key!, `${s.description} · cost · ${s.costing!.key}`]),
     ...costs
       .filter((s) => !s.private && !s.customPrice)
       .map((s) => [`${s.costing!.key}_price`, `${s.description} · selling price · ${s.costing!.key}_price`]),
@@ -544,7 +543,7 @@ export default function TemplateEditor({
     );
   };
   const [error, setError] = useState('');
-  const costs = ledger.services.filter((s) => !s.archived && s.costing);
+  const costs = ledger.services.filter((s) => !s.archived && s.costing?.key);
   // Choice of items: any item, with or without a cost (one without counts as ₦0, with a warning).
   const choosable = ledger.services.filter((s) => !s.archived);
   const stockItems = ledger.services.filter(
@@ -564,7 +563,7 @@ export default function TemplateEditor({
     new Set(
       [...d.variables, ...d.computed, ...d.expenses]
         .map((x) => x.key)
-        .concat(costs.map((s) => s.costing!.key)),
+        .concat(costs.map((s) => s.costing!.key!)),
     );
   const unique = (base: string) => {
     const taken = used();
@@ -1527,7 +1526,12 @@ function ChoiceItems({
     list.splice(to, 0, item);
     onChange(none ? [...list, none] : list);
   };
-  const noCost = chosen.filter((o) => !hasCost(items.find((s) => s.id === o.serviceId)?.costing));
+  // What each item costs a formula, by its method: material cost only counts its material's cost.
+  const costOf = (o: ChoiceOption) => {
+    const s = items.find((x) => x.id === o.serviceId);
+    return s ? itemTemplateCost(ledger, s) : { rate: null, unknown: true };
+  };
+  const noCost = chosen.filter((o) => costOf(o).unknown);
   return (
     <div className="choice-items">
       <SearchSelect
@@ -1552,9 +1556,14 @@ function ChoiceItems({
                   <strong>{s?.description ?? o.label}</strong>
                   <small>
                     {' '}
-                    {s && hasCost(s.costing)
-                      ? `${canonical(costRate(s.costing!))} per ${consumptionUnit(s, ledger.materials)}`
-                      : 'no cost yet, counts as ₦0'}
+                    {s && costOf(o).rate !== null
+                      ? maskAmounts(`₦${costOf(o).rate} per ${consumptionUnit(s, ledger.materials)}`)
+                      : ''}
+                    {costOf(o).unknown
+                      ? costOf(o).rate !== null
+                        ? ' · part of its cost is not known'
+                        : 'cost not known yet'
+                      : ''}
                     {s?.materialId ? ' · stock item' : ''}
                     {s?.private ? ' · private' : ''}
                     {!s ? ' · no longer available' : ''}
@@ -1597,10 +1606,9 @@ function ChoiceItems({
       )}
       {noCost.length > 0 && (
         <p className="notice">
-          {noCost.map((o) => o.label).join(', ')} {noCost.length === 1 ? 'has' : 'have'} no cost. Prices still
-          work if the formulas use PRICE() or a fixed amount, but profit for this template counts{' '}
-          {noCost.length === 1 ? 'it' : 'them'} as ₦0, so profit will look higher than it is. Set a cost on
-          the item's Cost section (or Pricing Templates → Costs).
+          The cost of {noCost.map((o) => o.label).join(', ')} is not fully known. Prices still work and you
+          can sell with this template; until it is set, the profit of those jobs shows as incomplete. Set it
+          on the item's Cost section, or as its material's cost price.
         </p>
       )}
       <label className="check-label">

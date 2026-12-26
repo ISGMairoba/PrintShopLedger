@@ -71,9 +71,10 @@ export function validateMaterial(data) {
       !Number.isFinite(price) ||
       price < 0 ||
       price > 100000000000 ||
-      Math.abs(price * 100 - Math.round(price * 100)) > 0.001)
+      // Up to 10 decimal places of a kobo, so a bulk price (₦5,000 for 1,500) keeps its fraction.
+      Number(price.toFixed(10)) !== price)
   )
-    throw new Error('Cost price must be zero or more, to the kobo.');
+    throw new Error('Cost price must be zero or more.');
   const minimum = data.minimumStock ?? 0;
   if (
     typeof minimum !== 'number' ||
@@ -294,7 +295,10 @@ export function applyMaterialEvent(input, event) {
         next.costPrice = data.costPrice;
         // Once it has its own cost it never borrows again, even if the cost is cleared later.
         next.ownCostOnly = true;
-      } else delete next.costPrice;
+      } else {
+        if (typeof existing.costPrice === 'number') next.ownCostOnly = true;
+        delete next.costPrice;
+      }
     }
   } else if (event.kind === 'material.stock_added' || event.kind === 'material.stock_set') {
     if (existing.archived) throw new Error('Restore this material before changing stock.');

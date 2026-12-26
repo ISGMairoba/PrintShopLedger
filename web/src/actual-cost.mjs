@@ -8,6 +8,7 @@
 // per unit (Pricing Templates → Costs), as agreed for go-live.
 import { jobCost, linkedExpenseShares, materialUnitCost, ownPartKobo } from './profit.mjs';
 import { businessDay } from './dashboard.mjs';
+import { snapshotUnknownCosts } from './pricing-templates.mjs';
 import { materialPending } from './material-choice.mjs';
 
 const MAX_KOBO = 100_000_000_000;
@@ -286,6 +287,13 @@ export function actualJobCost(ledger, job) {
     }
     kobo += taken * rate;
     if (!m.actual.has(h.id)) actual = false;
+  }
+  // A template item with no cost is covered when its stock was taken above; anything else it was priced
+  // without leaves the actual profit incomplete too.
+  if (job.templateSnapshot) {
+    const taken = new Set((job.templateSnapshot.stock ?? []).map((s) => s.serviceId));
+    if (snapshotUnknownCosts(job.templateSnapshot, job.quantity).some((u) => !taken.has(u.serviceId)))
+      known = false;
   }
   // An own-part item cost (printing, labour…) is on top of the stock taken (item-cost.mjs).
   const own = ownPartKobo(ledger, job);

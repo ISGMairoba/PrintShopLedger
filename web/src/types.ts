@@ -105,12 +105,18 @@ export type TemplateReference = {
   key: string;
   name: string;
   version: number;
-  amount: number;
-  per: number;
+  /** Left out for an item costed by its material only. */
+  amount?: number;
+  per?: number;
   purchaseUnit?: string;
   unit: string;
   /** Naira per unit, exact decimal text. */
   rate: string;
+  /** 'own': its material's rate is added; 'material': only its material's cost (item-cost.mjs). */
+  basis?: 'own' | 'material';
+  materialRate?: string;
+  /** Part of this cost was not known when it was priced (snapshotUnknownCosts). */
+  unknown?: true;
   /** 'price' when the formula used the selling price (name_price) rather than the cost. */
   kind?: 'price';
 };
@@ -553,7 +559,8 @@ export interface Service {
 }
 /** Template use: a formula name, and optionally a cost (amount in kobo for `per` units). */
 export type ServiceCosting = {
-  key: string;
+  /** Left out when the item has a cost but is not named in pricing templates. */
+  key?: string;
   amount?: number;
   per?: number;
   unit?: string;

@@ -11,7 +11,7 @@
 // from the oldest item on it with a fixed total cost, so today's figures don't move. A new material
 // never borrows (ownCostOnly), and once a material has had its own cost price it never borrows again.
 // An item never borrows from itself. The server does the same (tpl_material_rate, cost_rates_for).
-import { HUNDRED, add, canonical, decimal, div, round12 } from './pricing-formulas.mjs';
+import { HUNDRED, add, decimal, div, mul, round12, sub } from './pricing-formulas.mjs';
 
 /** Whether an item's cost is its own part on top of its material. */
 export const ownBasis = (costing) => costing?.basis === 'own';
@@ -84,20 +84,21 @@ export const materialKobo = (ledger, materialId, exceptId = null) =>
   materialId ? materialCostSource(ledger, materialId, exceptId).kobo : null;
 
 /**
- * The same in naira, exactly (12 places), for pricing templates; 0 when unknown.
+ * The same in naira, exactly (12 places), for pricing templates; null when unknown.
  * @param {{ materials?: any[], services?: any[] }} ledger
  * @param {string | null | undefined} materialId
  * @param {string | null} [exceptId]
  */
-export function materialRate(ledger, materialId, exceptId = null) {
-  if (!materialId) return decimal('0');
+export function knownMaterialRate(ledger, materialId, exceptId = null) {
+  if (!materialId) return null;
   const own = ledger.materials?.find((m) => m.id === materialId)?.costPrice;
   if (typeof own === 'number') return round12(div(decimal(own), HUNDRED));
   const item = materialCostItem(ledger, materialId, exceptId);
-  return item
-    ? round12(div({ n: BigInt(item.costing.amount), d: 100n }, decimal(item.costing.per)))
-    : decimal('0');
+  return item ? round12(div({ n: BigInt(item.costing.amount), d: 100n }, decimal(item.costing.per))) : null;
 }
+/** As knownMaterialRate, with 0 while unknown. */
+export const materialRate = (ledger, materialId, exceptId = null) =>
+  knownMaterialRate(ledger, materialId, exceptId) ?? decimal('0');
 
 /**
  * An item's cost per unit, in kobo: { material, own, total, basis }. The material part never comes
@@ -108,7 +109,8 @@ export function itemCostParts(ledger, service) {
   const ownKobo = hasAmount(costing) ? costing.amount / (costing.per || 1) : null;
   const material = service?.materialId ? materialKobo(ledger, service.materialId, service.id) : null;
   if (ownKobo !== null && !ownBasis(costing)) return { material, own: null, total: ownKobo, basis: 'total' };
-  const needsMaterial = !!service?.materialId;
+  // A choice of materials: its cost is known once the material used is confirmed.
+  const needsMaterial = !!service?.materialId || !!service?.materialOptions?.length;
   if (ownKobo !== null)
     return {
       material,
@@ -119,71 +121,180 @@ export function itemCostParts(ledger, service) {
   return { material, own: null, total: material, basis: 'material' };
 }
 
+// ---- Changing the method, exactly. Unit costs are fractions (₦5,000 for 1,500 sheets has no exact
+// decimal), so conversions work in fractions and pick an amount and quantity that keep them.
+const MAX_AMOUNT = 100000000000n;
+const gcd = (a, b) => (b ? gcd(b, a % b) : a < 0n ? -a : a);
+const reduce = (x) => {
+  const g = gcd(x.n, x.d) || 1n;
+  return { n: x.n / g, d: x.d / g };
+};
+const toFloat = (x) => {
+  const whole = x.n / x.d;
+  return Number(whole) + Number(x.n - whole * x.d) / Number(x.d);
+};
+const costingFraction = (costing) =>
+  reduce(div({ n: BigInt(costing.amount), d: 1n }, decimal(costing.per || 1)));
+/**
+ * A cost price in kobo per unit as an amount and quantity: 333.3333333333 → 1000 kobo for 3. Cost
+ * prices keep 10 decimal places, so a bulk price comes back as the fraction it was.
+ * @returns {{ amount: number, per: number } | null} null when no small quantity gives a whole amount
+ */
+export function costPriceParts(costPrice) {
+  for (let per = 1; per <= 10000; per++) {
+    const amount = costPrice * per;
+    // What rounding to 10 places can account for, and no more.
+    if (Math.abs(amount - Math.round(amount)) <= per * 6e-11 + amount * 1e-15)
+      return { amount: Math.round(amount), per };
+  }
+  return null;
+}
+/** Kobo per unit for an amount and quantity, to the 10 decimal places a cost price keeps. */
+export const unitCostPrice = (amount, per) => Number((amount / (per || 1)).toFixed(10));
+const materialFraction = (ledger, materialId, exceptId) => {
+  const source = materialCostSource(ledger, materialId, exceptId);
+  if (source.kobo === null) return null;
+  if (source.source === 'borrowed')
+    return costingFraction(materialCostItem(ledger, materialId, exceptId).costing);
+  const parts = costPriceParts(source.kobo);
+  return parts
+    ? reduce({ n: BigInt(parts.amount), d: BigInt(parts.per) })
+    : reduce(decimal(source.kobo.toFixed(10)));
+};
+/** An amount (whole kobo) and quantity for a unit cost: exact when one exists, else the nearest. */
+function amountFor(rate, pers) {
+  const fits = (n) => n <= MAX_AMOUNT;
+  for (const per of pers) {
+    const total = mul(rate, decimal(per));
+    if (total.n % total.d === 0n && fits(total.n / total.d))
+      return { amount: Number(total.n / total.d), per };
+  }
+  const exact = reduce(rate);
+  if (exact.d <= 1000000n && fits(exact.n)) return { amount: Number(exact.n), per: Number(exact.d) };
+  return { amount: Math.round(toFloat(mul(rate, decimal(pers[0])))), per: pers[0] };
+}
+
 /**
  * Change an item's cost method without changing its total by accident:
  * * to 'own' from a fixed total: the additional part is the total less the material's own cost, so the
  *   total stays; refused when the material's cost is unknown (or would come from this item);
- * * to 'material': drops the amount; changesTotal says the estimated cost moves;
- * * to 'total' from 'own': the amount becomes today's total, so the total stays (but stops following
- *   the material).
- * Returns { costing, before, after, changesTotal } or { error }.
- */
-/**
+ * * to 'total': the amount becomes today's total (from 'material' too, so the form starts from the
+ *   material's cost); from 'own' it is refused while the material's cost is unknown;
+ * * to 'material': drops the amount.
+ * changesTotal: the estimated cost moves at all (even by a fraction of a kobo, when no exact amount
+ * exists), or an additional cost is dropped: it needs a confirmation. difference: by how much a unit.
  * @param {{ materials?: any[], services?: any[] }} ledger
  * @param {{ id: string, materialId?: string | null, materialOptions?: string[], costing?: any }} service
  * @param {'material' | 'own' | 'total'} to
- * @returns {{ costing?: any, before?: number | null, after?: number | null, changesTotal?: boolean, error?: string }}
+ * @returns {{ costing?: any, before?: number | null, after?: number | null, difference?: number | null, dropped?: number, changesTotal?: boolean, error?: string }}
  */
 export function convertCost(ledger, service, to) {
   const from = costMethod(service);
-  const parts = itemCostParts(ledger, service);
-  const before = parts.total;
   const costing = service.costing ?? null;
-  const key = costing?.key;
-  const withKey = (extra) => ({ ...(key ? { key } : {}), ...extra });
-  if (from === to) return { costing, before, after: before, changesTotal: false };
+  const own = hasAmount(costing) ? costingFraction(costing) : null;
+  const material = service.materialId ? materialFraction(ledger, service.materialId, service.id) : null;
+  const total = (method, amount) =>
+    method === 'total'
+      ? amount
+      : material === null
+        ? null
+        : method === 'own'
+          ? add(material, amount)
+          : material;
+  const before = total(from, own);
+  const done = (next, dropped = 0) => {
+    const after = total(to, next && hasAmount(next) ? costingFraction(next) : null);
+    const difference = before && after ? reduce(sub(after, before)) : null;
+    return {
+      costing: next,
+      before: before && toFloat(before),
+      after: after && toFloat(after),
+      difference: difference && toFloat(difference),
+      ...(dropped ? { dropped } : {}),
+      changesTotal: !!dropped || (difference ? difference.n !== 0n : !!before !== !!after),
+    };
+  };
+  const make = (rate, extra = {}) => {
+    const lender = material && materialCostItem(ledger, service.materialId, service.id);
+    const pers = [costing?.per || 1, ...(lender ? [lender.costing.per || 1] : [])];
+    const { amount, per } = amountFor(rate, pers);
+    return {
+      ...(costing?.key ? { key: costing.key } : {}),
+      amount,
+      per,
+      // "Bought as" names the quantity, so it goes when the quantity changes.
+      ...(costing?.unit && per === costing.per ? { unit: costing.unit } : {}),
+      ...extra,
+    };
+  };
+  if (from === to)
+    return {
+      costing,
+      before: before && toFloat(before),
+      after: before && toFloat(before),
+      changesTotal: false,
+    };
   const materialName = ledger.materials?.find((m) => m.id === service.materialId)?.name ?? 'The material';
   if (to === 'own') {
     if (!service.materialId) return { error: 'This item has no material: use a fixed total cost.' };
-    if (parts.material === null)
+    if (from === 'material') return done(make({ n: 0n, d: 1n }, { basis: 'own' }));
+    if (material === null)
       return {
         error: `Set ${materialName}'s cost price first. It has no cost of its own, so this item's total can't be split.`,
       };
-    if (from === 'material')
-      return {
-        costing: withKey({ amount: 0, per: 1, basis: 'own' }),
-        before,
-        after: before,
-        changesTotal: false,
-      };
-    const per = costing.per || 1;
-    const amount = Math.round(costing.amount - parts.material * per);
-    if (amount < 0)
+    const part = sub(own, material);
+    if (part.n < 0n)
       return {
         error: `${materialName} alone now costs more than this item's whole cost. Check the cost first.`,
       };
-    const next = withKey({ amount, per, ...(costing.unit ? { unit: costing.unit } : {}), basis: 'own' });
-    return {
-      costing: next,
-      before,
-      after: itemCostParts(ledger, { ...service, costing: next }).total,
-      changesTotal: false,
-    };
+    return done(make(part, { basis: 'own' }));
   }
-  if (to === 'material') {
-    const next = key ? { key } : null;
-    const after = itemCostParts(ledger, { ...service, costing: next }).total;
-    return { costing: next, before, after, changesTotal: after !== before };
-  }
+  if (to === 'material')
+    return done(costing?.key ? { key: costing.key } : null, from === 'own' && own.n > 0n ? toFloat(own) : 0);
   // to 'total'
-  if (before === null) return { costing: key ? { key } : null, before, after: null, changesTotal: false };
-  const per = costing?.per || 1;
-  const next = withKey({
-    amount: Math.round(before * per),
-    per,
-    ...(costing?.unit ? { unit: costing.unit } : {}),
-  });
-  return { costing: next, before, after: next.amount / per, changesTotal: false };
+  if (before === null) {
+    if (from === 'own' && own.n > 0n)
+      return {
+        error: `Set ${materialName}'s cost price first. Without it this item's whole cost is not known.`,
+      };
+    return done(costing?.key ? { key: costing.key } : null);
+  }
+  return done(make(before));
+}
+
+/** Whether two costings say the same (whatever order their parts are kept in). */
+export const sameCosting = (a, b) =>
+  ['key', 'amount', 'per', 'unit', 'basis'].every((k) => (a?.[k] ?? null) === (b?.[k] ?? null));
+
+/** A material's cost price as the form shows it: an amount for a quantity, exactly when possible. */
+export function materialCostFields(costPrice) {
+  if (typeof costPrice !== 'number') return { amount: '', per: '1' };
+  const parts = costPriceParts(costPrice) ?? { amount: Math.round(costPrice), per: 1 };
+  return { amount: (parts.amount / 100).toFixed(2), per: String(parts.per) };
+}
+/**
+ * The cost price (kobo per unit) from the form: null when empty, and the one it had when nothing was
+ * typed, so opening and saving never rounds it.
+ * @param {{ amount: string, per: string }} fields
+ * @param {number | null | undefined} current
+ * @returns {number | null}
+ */
+export function costPriceFromFields(fields, current) {
+  const text = String(fields.amount ?? '').trim();
+  if (!text) return null;
+  const amount = Math.round(Number(text.replace(/,/g, '')) * 100);
+  const per = Number(fields.per || 1);
+  if (!Number.isSafeInteger(amount) || amount < 0)
+    throw Error('Enter the cost price, with at most two decimal places.');
+  if (!Number.isFinite(per) || per <= 0) throw Error('Enter how many units the cost price is for.');
+  const shown = materialCostFields(current);
+  if (
+    typeof current === 'number' &&
+    amount === Math.round(Number(shown.amount) * 100) &&
+    per === Number(shown.per)
+  )
+    return current;
+  return unitCostPrice(amount, per);
 }
 
 /** A cost's amount and quantity as the form shows them, exactly (₦5,000 for 1,500 units). */
@@ -194,8 +305,8 @@ export const costFields = (costing) =>
 /**
  * The cost from the form, kept exactly as typed (no per-unit rounding). Returns null when no amount.
  * @param {{ amount: string, per: string }} fields
- * @param {{ key: string, basis?: 'own', unit?: string }} keep
- * @returns {{ key: string, amount: number, per: number, unit?: string, basis?: 'own' } | null}
+ * @param {{ key?: string, basis?: 'own', unit?: string }} keep
+ * @returns {{ key?: string, amount: number, per: number, unit?: string, basis?: 'own' } | null}
  */
 export function costingFromFields(fields, keep) {
   const text = String(fields.amount ?? '').trim();
@@ -206,21 +317,30 @@ export function costingFromFields(fields, keep) {
     throw Error('Enter the cost, with at most two decimal places.');
   if (!Number.isFinite(per) || per <= 0 || Math.round(per * 1000) / 1000 !== per)
     throw Error('Units per cost must be more than 0, with up to 3 decimal places.');
-  /** @type {{ key: string, amount: number, per: number, unit?: string, basis?: 'own' }} */
-  const out = { key: keep.key, amount, per };
+  /** @type {{ key?: string, amount: number, per: number, unit?: string, basis?: 'own' }} */
+  const out = { ...(keep.key ? { key: keep.key } : {}), amount, per };
   if (keep.unit) out.unit = keep.unit;
   if (keep.basis === 'own') out.basis = 'own';
   return out;
 }
 
-/** Naira per unit (for pricing templates): own part + material for an own-part cost. */
-export function templateRate(ledger, service, costRate) {
-  const rate = costRate(service.costing);
-  return ownBasis(service.costing)
-    ? round12(add(rate, materialRate(ledger, service.materialId, service.id)))
-    : rate;
+/**
+ * What a formula gets for an item's cost, in naira per unit: { rate, unknown }. Material cost only is
+ * its material's cost; Material + additional adds it. A part that is not known counts as 0 so prices
+ * can still be worked out, and unknown says so (the profit is incomplete). The server's tpl_ref does
+ * the same.
+ */
+export function templateCost(ledger, service, costRate) {
+  const costing = service.costing;
+  if (hasAmount(costing) && !ownBasis(costing)) return { rate: costRate(costing), unknown: false };
+  const material = knownMaterialRate(ledger, service.materialId, service.id);
+  const own = hasAmount(costing) ? costRate(costing) : decimal('0');
+  return {
+    rate: material ? round12(add(own, material)) : own,
+    unknown:
+      material === null && (!hasAmount(costing) || !!service.materialId || !!service.materialOptions?.length),
+  };
 }
-export const rateText = (x) => canonical(x);
 
 /**
  * Existing materials that still borrow their cost from an item, for review (Materials page).

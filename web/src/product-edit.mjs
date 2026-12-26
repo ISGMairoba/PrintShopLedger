@@ -1,6 +1,7 @@
 // Edit a product in one place: its name (and its stock item's name), price, minimum stock and stock
 // level. The changes become the usual service and material events, in order, each checked against
 // the ledger as it will be after the one before, so they save, sync and audit like any other edit.
+import { sameCosting } from './item-cost.mjs';
 import { applyEvent } from './domain.mjs';
 import { validPackPrices } from './pack-prices.mjs';
 import { validPriceTiers } from './price-tiers.mjs';
@@ -54,7 +55,7 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
   const tiersChanged = JSON.stringify(tiers) !== JSON.stringify(validPriceTiers(service.priceTiers ?? []));
   // The item's own cost on top of its stock item (item-cost.mjs); undefined leaves it as it is.
   const costing = changes.costing === undefined ? (service.costing ?? null) : changes.costing;
-  const costingChanged = JSON.stringify(costing) !== JSON.stringify(service.costing ?? null);
+  const costingChanged = !sameCosting(costing, service.costing);
   const audit = { modifiedBy: actor.id, modifiedByLabel: actor.label, modifiedAt: now };
   const events = [],
     summary = [];
@@ -92,7 +93,11 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
     if (packsChanged) summary.push(packs.length ? 'Change the pack prices' : 'Remove the pack prices');
     if (tiersChanged)
       summary.push(tiers.length ? 'Change the quantity ranges' : 'Remove the quantity ranges');
-    if (costingChanged)
+    const keyBefore = service.costing?.key ?? '',
+      keyAfter = costing?.key ?? '';
+    if (keyBefore !== keyAfter)
+      summary.push(keyAfter ? `Set the formula name to ${keyAfter}` : `Remove the formula name ${keyBefore}`);
+    if (!sameCosting({ ...service.costing, key: '' }, { ...costing, key: '' }))
       summary.push(costing?.amount != null ? "Set the item's own cost" : "Remove the item's own cost");
   }
   if (!material) {

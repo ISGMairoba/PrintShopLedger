@@ -65,11 +65,13 @@ test('5: known zero, unknown and not chosen are told apart in a template', () =>
 
 test('5: an unknown cost in a part that is not used leaves the profit complete', () => {
   const { ledger } = fixture();
+  // Film's material has no cost of its own and never borrows.
+  ledger.materials.push({ ...ledger.materials[0], id: id(78), name: 'Film roll', ownCostOnly: true });
   const film = {
     ...paperItem(ledger),
     id: id(77),
     description: 'Film',
-    materialId: null,
+    materialId: id(78),
     costing: { key: 'film' },
   };
   ledger.services.push(film);
@@ -84,7 +86,7 @@ test('5: an unknown cost in a part that is not used leaves the profit complete',
     max: 1,
     integer: true,
   });
-  t.expenses.push({ key: 'film_cost', label: 'Film', formula: 'IF(laminate = 1, quantity * film, 0)' });
+  t.expenses.push({ key: 'film_cost', label: 'Film', formula: 'IF(laminate, quantity * film, 0)' });
   const template = validateTemplate(t);
   const off = priceTemplate(ledger, template, { ...INPUTS, laminate: 0 }, 50);
   const on = priceTemplate(ledger, template, { ...INPUTS, laminate: 1 }, 50);
@@ -174,12 +176,14 @@ test('3: conversions keep fractional unit costs exactly', () => {
   assert.equal(back.costing.amount / back.costing.per, 2000);
 });
 
-test('3: a total that really moves is said to move', () => {
-  // A price with no exact amount and quantity to store: one part in a million million.
-  const l = { materials: [{ ...paper, costPrice: 333.3333333333 }], services: [] };
-  const own = convertCost(l, item({ key: 'p', amount: 2000, per: 0.001 }), 'own');
+test('3: a total that really moves is said to move, and by how much', () => {
+  // A cost price no small quantity makes whole: the nearest amount moves the total by a fraction.
+  const l = { materials: [{ ...paper, costPrice: 0.1234567891 }], services: [] };
+  const own = convertCost(l, item({ key: 'p', amount: 2000, per: 1 }), 'own');
   const after = itemCostParts(l, item(own.costing)).total;
-  assert.equal(own.changesTotal, Math.abs(after - 2000 / 0.001) > 1e-6);
+  assert.notEqual(after, 2000);
+  assert.equal(own.changesTotal, true);
+  assert.ok(Math.abs(own.difference - (after - 2000)) < 1e-9);
 });
 
 test('4: Material cost only to Fixed total starts from the material cost', () => {
