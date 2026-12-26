@@ -28,6 +28,7 @@ export const actionLabels = {
   'business.removal_asked': 'Asked to remove the business',
   'business.removal_cancelled': 'Cancelled the removal',
   'business.removed': 'Removed the business',
+  'business.recovered': 'Brought the business back from its removal backup',
   'device.sign-out': 'Asked a device to sign out',
   'device.cancel-sign-out': 'Cancelled a device sign-out',
   'device.forget': 'Removed a device from the list',

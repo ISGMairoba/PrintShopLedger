@@ -342,6 +342,13 @@ export type RemovedBusiness = {
   bytes: number;
 };
 export const removedBusinesses = () => call<RemovedBusiness[]>('console_removed_businesses');
+/** Console owners only: bring a removed business back from its removal backup (audit K2). */
+export const recoverBusiness = (backupId: string, name: string, reason: string) =>
+  call<{ shop: string; rows: number }>('console_recover_business', {
+    p_backup: backupId,
+    p_name: name,
+    p_reason: reason,
+  });
 export const businessBackup = (shopId: string) =>
   call<Record<string, unknown>>('console_business_backup', { p_shop: shopId });
 
