@@ -46,6 +46,7 @@ import {
   type ServerBackup,
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
+import { ConsoleDashboard, ConsoleBilling } from './ConsoleDashboard';
 import ConsoleConfirm from './ConsoleConfirm';
 import NewPassword from './NewPassword';
 import { deviceState, sortDevices } from './device-status.mjs';
@@ -82,8 +83,10 @@ const failureText = (d: DeviceRow) => {
 };
 
 type View =
+  | { page: 'dashboard' }
+  | { page: 'billing'; tab?: 'payments' | 'subscriptions'; state?: string }
   | { page: 'businesses' }
-  | { page: 'business'; id: string }
+  | { page: 'business'; id: string; section?: 'subscription' }
   | { page: 'plans' }
   | { page: 'problems' }
   | { page: 'activity' }
@@ -92,14 +95,34 @@ const readView = (): View => {
   const params = new URLSearchParams(window.location.search);
   const id = params.get('business');
   const page = params.get('page');
-  if (id) return { page: 'business', id };
+  if (id)
+    return {
+      page: 'business',
+      id,
+      section: params.get('section') === 'subscription' ? 'subscription' : undefined,
+    };
+  if (page === 'billing')
+    return {
+      page,
+      tab: params.get('tab') === 'payments' ? 'payments' : 'subscriptions',
+      state: params.get('state') ?? undefined,
+    };
+  if (page === 'businesses') return { page };
   if (page === 'activity' || page === 'team' || page === 'plans' || page === 'problems') return { page };
-  return { page: 'businesses' };
+  return { page: 'dashboard' };
 };
 const writeView = (view: View) => {
   const params = new URLSearchParams();
-  if (view.page === 'business') params.set('business', view.id);
-  else if (view.page !== 'businesses') params.set('page', view.page);
+  if (view.page === 'business') {
+    params.set('business', view.id);
+    if (view.section) params.set('section', view.section);
+  } else if (view.page !== 'dashboard') {
+    params.set('page', view.page);
+    if (view.page === 'billing') {
+      if (view.tab) params.set('tab', view.tab);
+      if (view.state) params.set('state', view.state);
+    }
+  }
   const query = params.toString();
   window.history.pushState(null, '', `/console${query ? `?${query}` : ''}`);
 };
@@ -138,9 +161,11 @@ export default function ConsoleApp() {
         <nav className="console-nav" aria-label="Console">
           {(
             [
+              ['dashboard', 'Dashboard', 'dashboard'],
               ['businesses', 'Businesses', 'customers'],
+              ['billing', 'Billing', 'payments'],
               ['problems', 'Problems', 'audit'],
-              ['plans', 'Plans', 'payments'],
+              ['plans', 'Plans', 'settings'],
               ['activity', 'Activity log', 'history'],
               ['team', 'Team', 'users'],
             ] as const
@@ -178,11 +203,38 @@ export default function ConsoleApp() {
         </div>
       </header>
       <main className="console-main">
+        {view.page === 'dashboard' && (
+          <ConsoleDashboard
+            onBusinesses={(show) => {
+              Object.assign(filters.current, {
+                query: '',
+                show,
+                sort: show === 'renewing' ? 'renews' : 'name',
+                scroll: 0,
+              });
+              go({ page: 'businesses' });
+            }}
+            onBilling={(tab, state) => go({ page: 'billing', tab, state })}
+          />
+        )}
+        {view.page === 'billing' && (
+          <ConsoleBilling
+            tab={view.tab ?? 'subscriptions'}
+            state={view.state ?? ''}
+            onTab={(tab, state) => go({ page: 'billing', tab, state })}
+            onOpen={(id) => go({ page: 'business', id, section: 'subscription' })}
+          />
+        )}
         {view.page === 'businesses' && (
           <Businesses filters={filters.current} onOpen={(id) => go({ page: 'business', id })} />
         )}
         {view.page === 'business' && (
-          <Business id={view.id} owner={me.role === 'owner'} onBack={() => go({ page: 'businesses' })} />
+          <Business
+            key={view.id}
+            id={view.id}
+            owner={me.role === 'owner'}
+            onBack={() => go({ page: 'businesses' })}
+          />
         )}
         {view.page === 'plans' && <ConsolePlans owner={me.role === 'owner'} />}
         {view.page === 'problems' && <AllProblems />}
@@ -284,26 +336,8 @@ function Businesses({
     () => findBusinesses(data ?? [], { query, show, sort }) as BusinessRow[],
     [data, query, show, sort],
   );
-  const total = (key: keyof BusinessRow) => (data ?? []).reduce((n, b) => n + Number(b[key] ?? 0), 0);
   return (
     <>
-      <section className="stats console-kpis">
-        <article>
-          <span>Businesses</span>
-          <strong>{data?.length ?? '…'}</strong>
-          <small>{(data ?? []).filter((b) => b.events7 > 0).length} active in the last 7 days</small>
-        </article>
-        <article>
-          <span>Jobs recorded</span>
-          <strong>{data ? total('jobs').toLocaleString() : '…'}</strong>
-          <small>{data ? total('customers').toLocaleString() : '…'} customers</small>
-        </article>
-        <article>
-          <span>Sales, last 30 days</span>
-          <strong>{data ? currency(total('sales30')) : '…'}</strong>
-          <small>All businesses</small>
-        </article>
-      </section>
       <section className="panel">
         <div className="toolbar">
           <h2>Businesses</h2>

@@ -396,3 +396,14 @@ export const usage = (shopId: string, from: string, to: string) =>
 export const usageWeights = () => call<UsageWeight[]>('console_usage_weights');
 export const saveUsageWeights = (weights: UsageWeight[]) =>
   call<null>('console_save_usage_weights', { p_weights: weights });
+
+export type LedgerPayment = Payment & { shopId: string; business: string };
+export type PaymentLedger = { rows: LedgerPayment[]; count: number; collected: number; validCount: number };
+export const paymentLedger = (from: string, to: string, query = '', offset = 0, limit = 50) =>
+  call<PaymentLedger>('console_payment_ledger', {
+    p_from: from,
+    p_to: to,
+    p_query: query,
+    p_offset: offset,
+    p_limit: limit,
+  });

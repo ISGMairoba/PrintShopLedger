@@ -63,7 +63,27 @@ try {
       else if (path === '/auth/v1/user') result = user;
       else if (path === '/auth/v1/logout') result = {};
       else if (path.endsWith('/console_whoami')) result = member;
-      else if (path.endsWith('/console_businesses'))
+      else if (path.endsWith('/console_payment_ledger')) {
+        const body = route.request().postDataJSON();
+        const rows = [
+          {
+            id: 'p1',
+            shopId: shop,
+            business: 'Mairoba Studios',
+            receiptNo: 12,
+            amount: 250000,
+            paidOn: now.slice(0, 10),
+            method: 'Transfer',
+            reference: 'BANK-12',
+            planName: 'Standard',
+            extendedTo: null,
+            note: '',
+            recordedAt: now,
+            recordedBy: 'Owner',
+          },
+        ];
+        result = { rows: rows.slice(0, body.p_limit), count: 1, validCount: 1, collected: 250000 };
+      } else if (path.endsWith('/console_businesses'))
         result = [
           {
             id: shop,
@@ -422,6 +442,20 @@ try {
     await page.getByRole('alert').filter({ hasText: 'not on the console team' }).waitFor();
     member = { userId: id, role: 'owner', name: 'Owner', email: 'team@example.invalid' };
     await signIn();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    await page.getByRole('button', { name: /Subscription collections.*₦2,500.00/ }).click();
+    await page.getByRole('table', { name: 'Subscription payments' }).waitFor();
+    assert.match(await page.getByRole('table', { name: 'Subscription payments' }).innerText(), /PSL-000012/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.getByRole('tab', { name: 'Subscriptions', exact: true }).click();
+    await page.getByLabel('Subscription status').selectOption('active');
+    assert.match(await page.getByRole('table', { name: 'Subscriptions' }).innerText(), /Mairoba Studios/);
+    await page
+      .getByRole('navigation', { name: 'Console' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
+      .click();
+    await page.getByRole('button', { name: /Open problems.*Businesses affected/ }).click();
+    await page.getByLabel('Show', { exact: true }).selectOption('');
     const list = page.getByRole('table', { name: 'Businesses', exact: true });
     await list.waitFor();
     assert.match(
