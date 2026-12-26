@@ -98,6 +98,16 @@ begin
   set local role authenticated;
   third := (public.console_remove_business(shop, 'Comes and goes')->>'backup')::uuid;
   reset role;
+  update private.business_backups set row_count = row_count + 1 where id = third;
+  set local role authenticated;
+  begin
+    perform public.console_recover_business(third, 'Comes and goes', 'Incomplete backup check');
+    raise exception 'Incomplete backup accepted';
+  exception when others then
+    if sqlerrm not like 'Recovery stopped: the backup is incomplete%' then raise; end if;
+  end;
+  reset role;
+  update private.business_backups set row_count = row_count - 1 where id = third;
   delete from private.business_backup_rows where backup_id = third and tbl = 'public.shops';
   update private.business_backups set removed_shop = null, row_count = row_count - 1 where id = third;
   set local role authenticated;
