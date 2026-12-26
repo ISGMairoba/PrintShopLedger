@@ -102,6 +102,7 @@ try {
     const row = page.getByRole('row').filter({ hasText: 'Inline stock test' });
     await row.getByRole('button', { name: 'Edit', exact: true }).click();
     d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+    await d.locator('summary', { hasText: 'Stock & materials' }).click();
     await d.getByRole('button', { name: 'Edit base material', exact: true }).click();
     await d.getByLabel('Material name', { exact: true }).fill('Inline material updated');
     await d.getByLabel('Material stock change', { exact: true }).selectOption('add');
@@ -119,6 +120,7 @@ try {
     await page.getByRole('row').filter({ hasText: 'Inline stock test' }).waitFor();
     await row.getByRole('button', { name: 'Edit', exact: true }).click();
     d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+    await d.locator('summary', { hasText: 'Stock & materials' }).click();
     await d.getByRole('button', { name: 'Edit base material', exact: true }).click();
     await d.getByLabel('Material name', { exact: true }).fill('Must not save');
     await d.getByRole('button', { name: 'Cancel', exact: true }).click();

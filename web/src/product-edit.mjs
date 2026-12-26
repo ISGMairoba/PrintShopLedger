@@ -52,6 +52,9 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
   const tiers =
     changes.priceTiers === undefined ? (service.priceTiers ?? []) : validPriceTiers(changes.priceTiers);
   const tiersChanged = JSON.stringify(tiers) !== JSON.stringify(validPriceTiers(service.priceTiers ?? []));
+  // The item's own cost on top of its stock item (item-cost.mjs); undefined leaves it as it is.
+  const costing = changes.costing === undefined ? (service.costing ?? null) : changes.costing;
+  const costingChanged = JSON.stringify(costing) !== JSON.stringify(service.costing ?? null);
   const audit = { modifiedBy: actor.id, modifiedByLabel: actor.label, modifiedAt: now };
   const events = [],
     summary = [];
@@ -60,7 +63,13 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
     working = applyEvent(working, event); // checks it exactly as saving will
     events.push(event);
   };
-  if (name !== service.description || changes.price !== service.price || packsChanged || tiersChanged) {
+  if (
+    name !== service.description ||
+    changes.price !== service.price ||
+    packsChanged ||
+    tiersChanged ||
+    costingChanged
+  ) {
     push({
       id: crypto.randomUUID(),
       kind: 'service.updated',
@@ -72,7 +81,7 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
         price: changes.price,
         shelfItem: service.shelfItem ?? false,
         private: service.private ?? false,
-        costing: service.costing ?? null,
+        costing,
         packPrices: packs,
         priceTiers: tiers,
         ...audit,
@@ -83,6 +92,8 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
     if (packsChanged) summary.push(packs.length ? 'Change the pack prices' : 'Remove the pack prices');
     if (tiersChanged)
       summary.push(tiers.length ? 'Change the quantity ranges' : 'Remove the quantity ranges');
+    if (costingChanged)
+      summary.push(costing?.amount != null ? "Set the item's own cost" : "Remove the item's own cost");
   }
   if (!material) {
     if (changes.stock && changes.stock.mode !== 'none') throw Error('This service has no stock item.');
@@ -94,10 +105,16 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
   if (!unit || unit.length > 40) throw Error('Choose a unit.');
   const minimum = changes.minimumStock ?? material.minimumStock ?? 0;
   if (!Number.isFinite(minimum) || minimum < 0) throw Error('Minimum stock must be zero or more.');
+  // The stock item's cost price (kobo per unit; null clears it; undefined leaves it).
+  const costPrice = changes.costPrice === undefined ? (material.costPrice ?? null) : changes.costPrice;
+  if (costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0 || costPrice > 100000000000))
+    throw Error('Enter the cost price, zero or more.');
+  const costPriceChanged = costPrice !== (material.costPrice ?? null);
   if (
     stockName !== material.name ||
     unit !== material.measurementUnit ||
-    round3(minimum) !== (material.minimumStock ?? 0)
+    round3(minimum) !== (material.minimumStock ?? 0) ||
+    costPriceChanged
   ) {
     const current = working.materials.find((m) => m.id === material.id);
     push({
@@ -111,9 +128,12 @@ export function productEditEvents(ledger, serviceId, changes, actor, now = new D
         measurementUnit: unit,
         requireSize: material.requireSize,
         minimumStock: round3(minimum),
+        ...(costPriceChanged ? { costPrice } : {}),
         ...audit,
       },
     });
+    if (costPriceChanged)
+      summary.push(costPrice === null ? 'Clear the cost price' : 'Set the stock item’s cost price');
     if (stockName !== material.name)
       summary.push(`Rename the stock item “${material.name}” to “${stockName}”`);
     if (unit !== material.measurementUnit)

@@ -14,7 +14,11 @@ import { useBusinessOptions } from './BusinessOptionsContext';
 import { useWords } from './Words';
 import { editableProducts, productEditEvents } from './product-edit.mjs';
 import { addVariantEvents, variantBase, variantEditEvents, variantGroupOf } from './variants.mjs';
-import type { Ledger, MaterialEvent, ServiceEvent } from './types';
+import type { FieldEvent, Ledger, MaterialEvent, ServiceEvent } from './types';
+import ItemLookFields, { codeTaken, type ItemLook } from './ItemLookFields';
+import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
+import { itemCostParts, ownBasis } from './item-cost.mjs';
+import { suggestCostKey } from './pricing-templates.mjs';
 
 /**
  * Edit a product or service in one place: its name (and its stock item's name with it), price
@@ -32,7 +36,7 @@ export default function ProductEditor({
   actor: { id: string; label: string };
   busy: boolean;
   initialServiceId?: string;
-  onSave: (events: (MaterialEvent | ServiceEvent)[]) => Promise<void>;
+  onSave: (events: (MaterialEvent | ServiceEvent | FieldEvent)[]) => Promise<void>;
   onClose: () => void;
 }) {
   const { w } = useWords();
@@ -53,6 +57,11 @@ export default function ProductEditor({
     packs: PackDraft;
     tiers: TierDraft;
     pricing: 'single' | 'packs' | 'ranges';
+    /** The stock item's cost price per unit (₦), and the item's own cost on top of it (₦). */
+    costPrice: string;
+    ownCost: string;
+    look: ItemLook;
+    tagText: string;
   };
   const fieldsFor = (id: string): Fields => {
     const found = products.find((x) => x.service.id === id);
@@ -73,6 +82,20 @@ export default function ProductEditor({
       packs: packDraft(p?.service.packPrices),
       tiers: tierDraft(p?.service.priceTiers),
       pricing: p?.service.priceTiers?.length ? 'ranges' : p?.service.packPrices?.length ? 'packs' : 'single',
+      costPrice: typeof p?.material?.costPrice === 'number' ? (p.material.costPrice / 100).toFixed(2) : '',
+      // Only an own-part cost is shown here; a whole cost (set before 26 Dec) is changed on Services.
+      ownCost:
+        p && ownBasis(p.service.costing) && p.service.costing?.amount != null
+          ? (p.service.costing.amount / (p.service.costing.per || 1) / 100).toFixed(2)
+          : '',
+      look: {
+        icon: p?.service.icon ?? '',
+        category: p?.service.category ?? '',
+        code: p?.service.code ?? '',
+        tags: p?.service.tags ?? [],
+        minQuantity: p?.service.minQuantity ? String(p.service.minQuantity) : '',
+      },
+      tagText: '',
     };
   };
   const [f, setF] = useState<Fields>(() => fieldsFor(initialServiceId));
@@ -101,9 +124,25 @@ export default function ProductEditor({
     setError('');
     setDone('');
   }
+  // A whole cost set before 26 Dec stays as it is here (Services → Edit → Cost can switch it).
+  const wholeCost = !!chosen && !!chosen.service.costing?.amount && !ownBasis(chosen.service.costing);
+  const costingFrom = () => {
+    if (!chosen || wholeCost || group) return undefined;
+    const typed = f.ownCost.trim();
+    const was = chosen.service.costing;
+    if (!typed) return was && ownBasis(was) ? (was.key ? { key: was.key } : null) : undefined;
+    return {
+      key: was?.key ?? suggestCostKey(chosen.service.description, ledger.services, chosen.service.id),
+      amount: money(typed),
+      per: 1,
+      basis: 'own' as const,
+    };
+  };
   const changes = () => ({
     name,
     price: money(price || '0'),
+    ...(chosen?.material && !group ? { costPrice: f.costPrice.trim() ? money(f.costPrice) : null } : {}),
+    ...(costingFrom() !== undefined ? { costing: costingFrom() } : {}),
     renameStock,
     ...(unit ? { unit } : {}),
     minimumStock: minimum === '' ? 0 : Number(minimum),
@@ -124,19 +163,52 @@ export default function ProductEditor({
     } catch (cause) {
       problem = cause instanceof Error ? cause.message : String(cause);
     }
+  // Icon, category, code & tags (not for products with variants: Icon, category, code & tags on each).
+  const lookTags = () => (f.tagText.trim() ? cleanTags([...f.look.tags, f.tagText]) : f.look.tags);
+  const lookChanged = () =>
+    !!chosen &&
+    !group &&
+    (f.look.icon !== (chosen.service.icon ?? '') ||
+      f.look.category.trim() !== (chosen.service.category ?? '') ||
+      f.look.code.trim() !== (chosen.service.code ?? '') ||
+      JSON.stringify(lookTags()) !== JSON.stringify(chosen.service.tags ?? []) ||
+      (f.look.minQuantity ?? '') !== (chosen.service.minQuantity ? String(chosen.service.minQuantity) : ''));
+  const lookEvent = (version: number): FieldEvent[] => {
+    if (!chosen || !lookChanged()) return [];
+    if (codeTaken(ledger.services, f.look.code, chosen.service.id))
+      throw Error(`Another item already has the code ${f.look.code.trim()}.`);
+    return [
+      displayEvent(
+        { id: chosen.service.id, version },
+        {
+          icon: f.look.icon,
+          category: f.look.category,
+          tags: lookTags(),
+          minQuantity: f.look.minQuantity ?? '',
+          code: cleanCode(f.look.code),
+        },
+        actor,
+      ) as FieldEvent,
+    ];
+  };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!chosen || busy) return;
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const editAnother = submitter instanceof HTMLButtonElement && submitter.value === 'edit-another';
     try {
-      const { events, summary } = (group ? variantEditEvents : productEditEvents)(
-        ledger,
-        chosen.service.id,
-        changes(),
-        actor,
-      );
-      await onSave(events);
+      const { events, summary } = (() => {
+        try {
+          return (group ? variantEditEvents : productEditEvents)(ledger, chosen.service.id, changes(), actor);
+        } catch (cause) {
+          // Only the look changed: save just that.
+          if (cause instanceof Error && cause.message === 'Nothing has changed.' && lookChanged())
+            return { events: [], summary: ['Change the icon, category, code or tags'] };
+          throw cause;
+        }
+      })();
+      const updated = events.some((e) => e.kind === 'service.updated' && e.data.id === chosen.service.id);
+      await onSave([...events, ...lookEvent(updated ? chosen.service.version + 1 : chosen.service.version)]);
       if (editAnother) {
         pick('');
         setQuery('');
@@ -166,6 +238,26 @@ export default function ProductEditor({
     }
   }
   const m = chosen?.material;
+  const costSummary = (() => {
+    if (!chosen) return '';
+    if (wholeCost) {
+      const parts = itemCostParts(ledger, chosen.service);
+      return `${currency(Math.round(parts.total ?? 0))} (whole cost)`;
+    }
+    const price = (text: string) => {
+      try {
+        return text.trim() ? money(text) : null;
+      } catch {
+        return null;
+      }
+    };
+    const stock = m ? price(f.costPrice) : null;
+    const own = price(f.ownCost);
+    if (stock === null && own === null) return 'Not set';
+    return `${currency((stock ?? 0) + (own ?? 0))}${stock !== null && own !== null ? ` (${currency(stock)} + ${currency(own)})` : ''}`;
+  })();
+  const wholeCostHelp =
+    'This item has a whole cost set before. Change it on Services → Edit → Cost, where you can switch it to on top of its stock item.';
   return (
     <Modal
       title={w('Edit product')}
@@ -177,7 +269,7 @@ export default function ProductEditor({
           <DialogActions
             form={formId}
             busy={busy}
-            disabled={!!problem}
+            disabled={!!problem && !(problem === 'Nothing has changed.' && lookChanged())}
             onCancel={onClose}
             extra={
               <button
@@ -185,7 +277,7 @@ export default function ProductEditor({
                 form={formId}
                 className="secondary"
                 value="edit-another"
-                disabled={busy || !!problem}
+                disabled={busy || (!!problem && !(problem === 'Nothing has changed.' && lookChanged()))}
               >
                 {w('Save and edit another')}
               </button>
@@ -410,10 +502,16 @@ export default function ProductEditor({
                 />
               )}
               {m ? (
-                <>
-                  <h4>
-                    {group ? `Stock of ${chosen.service.variantName}` : `${w('Stock item')}: ${m.name}`}
-                  </h4>
+                // The stock item's own settings stay open, as before; the new sections start closed.
+                <details className="item-section" open>
+                  <summary>
+                    <strong>
+                      {group ? `Stock of ${chosen.service.variantName}` : `${w('Stock item')}: ${m.name}`}
+                    </strong>
+                    <small>
+                      {m.available} {m.measurementUnit} in stock · minimum {minimum || 0}
+                    </small>
+                  </summary>
                   <p className="muted">
                     {m.available} {m.measurementUnit} in stock now
                     {chosen.sharedWith.length > 0 &&
@@ -452,11 +550,76 @@ export default function ProductEditor({
                       'Stock changes are on the Products page: Add stock, Set quantity and Split on each row.',
                     )}
                   </small>
-                </>
+                </details>
               ) : (
-                <p className="muted">
-                  {w('This service has no stock item, so only its name and price can change.')}
-                </p>
+                <p className="muted">{w('This service has no stock item.')}</p>
+              )}
+              {!group && (
+                <details className="item-section">
+                  <summary>
+                    <strong>Cost</strong>
+                    <small>{costSummary}</small>
+                  </summary>
+                  {m && (
+                    <label>
+                      {w('Cost price')} per {m.measurementUnit} (₦)
+                      <CurrencyInput
+                        aria-label="Cost price"
+                        value={f.costPrice}
+                        onValueChange={(value) => set({ costPrice: value })}
+                      />
+                      <small>
+                        What one {m.measurementUnit} of {m.name} costs you
+                        {chosen.sharedWith.length > 0
+                          ? `; also the cost for ${chosen.sharedWith.length} other item(s)`
+                          : ''}
+                        .
+                      </small>
+                    </label>
+                  )}
+                  {wholeCost ? (
+                    <p className="muted">{wholeCostHelp}</p>
+                  ) : (
+                    <label>
+                      {m ? 'Extra cost per item (₦, optional)' : 'Cost per item (₦, optional)'}
+                      <CurrencyInput
+                        aria-label="Item's own cost"
+                        value={f.ownCost}
+                        onValueChange={(value) => set({ ownCost: value })}
+                      />
+                      <small>
+                        {m ? 'On top of the stock item: packaging, labour, printing…' : 'What one costs you.'}
+                      </small>
+                    </label>
+                  )}
+                </details>
+              )}
+              {!group && (
+                <details className="item-section">
+                  <summary>
+                    <strong>Look: icon, category, code & tags</strong>
+                    <small>
+                      {[
+                        f.look.icon && 'icon',
+                        f.look.category,
+                        f.look.code,
+                        f.look.tags.length && `${f.look.tags.length} tag(s)`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || 'None set'}
+                    </small>
+                  </summary>
+                  <ItemLookFields
+                    look={f.look}
+                    onChange={(look) => set({ look })}
+                    services={ledger.services}
+                    serviceId={chosen.service.id}
+                    name={name}
+                    onError={setError}
+                    tagText={f.tagText}
+                    setTagText={(tagText) => set({ tagText })}
+                  />
+                </details>
               )}
               {preview.length > 0 && (
                 <div className="notice" role="status">

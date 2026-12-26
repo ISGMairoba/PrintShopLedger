@@ -535,13 +535,10 @@ export function validCosting(input) {
   const unit = plain(String(input.unit ?? ''), 'Bought as', 40);
   if (input.basis !== undefined && input.basis !== null && input.basis !== 'own')
     throw Error('Choose whether the cost is the whole cost or on top of its material.');
-  return {
-    key,
-    amount: input.amount,
-    per,
-    ...(unit ? { unit } : {}),
-    ...(input.basis === 'own' ? { basis: 'own' } : {}),
-  };
+  /** @type {{ key: string, amount: number, per: number, unit?: string, basis?: 'own' }} */
+  const out = { key, amount: input.amount, per, ...(unit ? { unit } : {}) };
+  if (input.basis === 'own') out.basis = 'own';
+  return out;
 }
 /** Whether a service's template use includes a cost (not only a formula name). */
 export const hasCost = (costing) => !!costing && costing.amount !== undefined && costing.amount !== null;
