@@ -1,4 +1,5 @@
 import { listTemplate, validListRates } from './price-lists.mjs';
+import { materialRate, ownBasis, templateRate } from './item-cost.mjs';
 import { validSteps } from './workflow-steps.mjs';
 import {
   floorDiv,
@@ -532,7 +533,15 @@ export function validCosting(input) {
   if (!Number.isFinite(per) || per <= 0 || per > 1000000 || Math.round(per * 1000) / 1000 !== per)
     throw Error('Units per cost must be more than 0, with up to 3 decimal places.');
   const unit = plain(String(input.unit ?? ''), 'Bought as', 40);
-  return { key, amount: input.amount, per, ...(unit ? { unit } : {}) };
+  if (input.basis !== undefined && input.basis !== null && input.basis !== 'own')
+    throw Error('Choose whether the cost is the whole cost or on top of its material.');
+  return {
+    key,
+    amount: input.amount,
+    per,
+    ...(unit ? { unit } : {}),
+    ...(input.basis === 'own' ? { basis: 'own' } : {}),
+  };
 }
 /** Whether a service's template use includes a cost (not only a formula name). */
 export const hasCost = (costing) => !!costing && costing.amount !== undefined && costing.amount !== null;
@@ -657,7 +666,11 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
         per: service.costing.per,
         ...(service.costing.unit ? { purchaseUnit: service.costing.unit } : {}),
         unit: consumptionUnit(service, ledger.materials),
-        rate: canonical(costRate(service.costing)),
+        // An own-part cost adds its material's cost (item-cost.mjs); the server does the same.
+        rate: canonical(templateRate(ledger, service, costRate)),
+        ...(ownBasis(service.costing)
+          ? { basis: 'own', materialRate: canonical(materialRate(ledger, service.materialId)) }
+          : {}),
       });
     return used.get(service.costing.key);
   };

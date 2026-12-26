@@ -550,7 +550,14 @@ export interface Service {
   branchPriced?: boolean;
 }
 /** Template use: a formula name, and optionally a cost (amount in kobo for `per` units). */
-export type ServiceCosting = { key: string; amount?: number; per?: number; unit?: string };
+export type ServiceCosting = {
+  key: string;
+  amount?: number;
+  per?: number;
+  unit?: string;
+  /** 'own': the amount is the item's own part, on top of its material's cost (item-cost.mjs). */
+  basis?: 'own';
+};
 export type ServiceProduction = {
   extraMaterials?: boolean;
   costCovered?: boolean;

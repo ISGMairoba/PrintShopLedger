@@ -6,7 +6,7 @@
 // what earlier use cost. Stock added without a price (returns, gifts, counts) comes in at the current
 // average and is counted as "no cost". Stock held before the first restock starts at the estimated cost
 // per unit (Pricing Templates → Costs), as agreed for go-live.
-import { jobCost, linkedExpenseShares, materialUnitCost } from './profit.mjs';
+import { jobCost, linkedExpenseShares, materialUnitCost, ownPartKobo } from './profit.mjs';
 import { businessDay } from './dashboard.mjs';
 import { materialPending } from './material-choice.mjs';
 
@@ -287,11 +287,13 @@ export function actualJobCost(ledger, job) {
     kobo += taken * rate;
     if (!m.actual.has(h.id)) actual = false;
   }
+  // An own-part item cost (printing, labour…) is on top of the stock taken (item-cost.mjs).
+  const own = ownPartKobo(ledger, job);
   return {
-    kobo: Math.round(kobo + linked),
+    kobo: Math.round(kobo + linked + own),
     known,
     provisional,
-    basis: actual ? 'Actual' : 'Estimated (no restock with a price yet)',
+    basis: `${actual ? 'Actual' : 'Estimated (no restock with a price yet)'}${own ? ' + item cost' : ''}`,
   };
 }
 
