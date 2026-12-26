@@ -441,6 +441,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: `/tmp/console-${mobile ? 'mobile' : 'desktop'}.png`, fullPage: true });
     // A business's overview.
+    await page.getByLabel('Search businesses').fill('Mairoba');
     await list.getByRole('button', { name: 'Mairoba Studios', exact: true }).click();
     await page.getByRole('heading', { name: 'Mairoba Studios', exact: true }).waitFor();
     // A full backup downloads as one file.
@@ -552,6 +553,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     // Devices: who uses each device, its sync and History check; sign one out.
     await page.getByRole('tab', { name: 'Devices', exact: true }).click();
+    await page.waitForURL(/section=devices/);
     const deviceTable = page.getByRole('table', { name: 'Devices' });
     await deviceTable.waitFor();
     await page.screenshot({
@@ -665,6 +667,7 @@ try {
     // Back, the activity log and the team.
     await page.goBack();
     await list.waitFor();
+    assert.equal(await page.getByLabel('Search businesses').inputValue(), 'Mairoba');
     assert.match(await list.innerText(), /Active[\s\S]*Standard/);
     assert.match(await list.innerText(), /1 open problem/);
     assert.match(await list.innerText(), /1,830/);

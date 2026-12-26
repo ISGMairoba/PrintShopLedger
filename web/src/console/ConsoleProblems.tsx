@@ -39,6 +39,7 @@ export default function ConsoleProblems({
     [kind, setKind] = useState<'' | 'error' | 'sync'>('');
   useEffect(() => {
     let live = true;
+    setProblem('');
     setList(null);
     loadProblems(business || null, open)
       .then((p) => live && setList(p))
@@ -133,8 +134,16 @@ export default function ConsoleProblems({
       {!list && !problem && <p className="muted">Loading…</p>}
       {shown && !shown.length && (
         <p className="console-empty">
-          <Icon name="complete" /> {open ? 'No open problems.' : 'No problems reported yet.'}
+          <Icon name="complete" />{' '}
+          {list?.length === 300
+            ? 'No matches in the latest 300 reports. Narrow the business filter.'
+            : open
+              ? 'No open problems.'
+              : 'No problems reported yet.'}
         </p>
+      )}
+      {list?.length === 300 && (
+        <p className="muted">Showing the latest 300 reports. Choose a business to narrow the results.</p>
       )}
       {shown && shown.length > 0 && (
         <ResponsiveTable
@@ -204,7 +213,7 @@ export default function ConsoleProblems({
                       </button>
                     ) : (
                       p.device || 'Unknown device'
-                    )}
+                    )}{' '}
                     <small>{p.userLabel || 'No staff signed in'}</small>
                   </td>
                   <td>
