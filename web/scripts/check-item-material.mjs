@@ -243,6 +243,23 @@ try {
       path: `/tmp/item-material-${mobile ? 'mobile' : 'desktop'}.png`,
       fullPage: true,
     });
+    // Hidden amounts also hide the cost editor. Saving an unrelated edit must keep the bulk cost.
+    await page.getByRole('button', { name: 'Hide amounts', exact: true }).click();
+    await page
+      .getByRole('row')
+      .filter({ hasText: 'Inline stock test' })
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+    await d.waitFor();
+    assert.equal(await d.getByLabel('Material cost price', { exact: true }).count(), 0);
+    assert.equal(await d.locator('summary strong', { hasText: /^Cost$/ }).count(), 0);
+    await d.locator('input[name="description"]').fill('Inline stock renamed');
+    l = await save();
+    assert.equal(l.materials.find((x) => x.id === materialId).costPrice, bulk);
+    assert.deepEqual(l.services.find((x) => x.description === 'Inline stock renamed').costing, {
+      key: 'inline_stock_test',
+    });
     await context.close();
     console.log(`Item material passed: ${mobile ? 'phone, dark theme' : 'desktop, light theme'}`);
   }

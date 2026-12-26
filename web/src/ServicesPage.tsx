@@ -2,7 +2,7 @@ import FormulaNameSection from './FormulaName';
 import MaterialCostField from './MaterialCostField';
 import { useTemplateAudit } from './TemplateFields';
 import { formulaNameProblem, withFormulaName } from './formula-names.mjs';
-import ItemFilters, { useItemFilters } from './ItemFilters';
+import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import ItemLookFields, { blankLook, codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
@@ -17,7 +17,7 @@ import {
   materialCostSource,
   ownBasis,
 } from './item-cost.mjs';
-import { currency, maskAmounts } from './screen-money';
+import { currency, maskAmounts, useAmountsHidden } from './screen-money';
 import ListPricesDialog from './ListPricesDialog';
 import { activeLists, listName } from './price-lists.mjs';
 import { baseService } from './branches.mjs';
@@ -50,6 +50,7 @@ import { useWords } from './Words';
 import { useBusinessOptions } from './BusinessOptionsContext';
 type Props = {
   services: Service[];
+  filterScope?: string;
   /** Every pricing template (each branch's too), to say which use an item's formula name. */
   templates?: { name: string; archived?: boolean }[];
   materials: Material[];
@@ -133,6 +134,7 @@ export default function ServicesPage({
   branchPrice,
   soldAt,
   owners,
+  filterScope = '',
   templates = [],
 }: Props) {
   const [priceHere, setPriceHere] = useState<Service | null>(null);
@@ -150,7 +152,7 @@ export default function ServicesPage({
   const [product, setProduct] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('active');
-  const [itemFilters, setItemFilters] = useItemFilters('services');
+  const itemFilters = useItemFilters('services', filterScope, services, ready);
   const [audit, setAudit] = useState(false);
   const [editor, setEditor] = useState<Service | 'new' | null>(null);
   const [confirmation, setConfirmation] = useState<Service | null>(null);
@@ -182,7 +184,8 @@ export default function ServicesPage({
   // The material's own cost price, as typed: an amount for a quantity; '' = none of its own.
   const [materialCostTyped, setMaterialCostTyped] = useState({ amount: '', per: '1' });
   // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
-  const canSeeCosts = useTemplateAudit();
+  const hiddenAmounts = useAmountsHidden();
+  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
   // Icon, category, code and tags, saved with the item.
   const [look, setLook] = useState<ItemLook>(blankLook());
   const [tagText, setTagText] = useState('');
@@ -351,7 +354,7 @@ export default function ServicesPage({
     services.filter(
       (item) =>
         (filter === 'all' || item.archived === (filter === 'archived')) &&
-        passesItemFilters(item, itemFilters) &&
+        passesItemFilters(item, itemFilters.value) &&
         (serviceMatches(item, materials, services, query) ||
           (!!query.trim() && categoryAndTags(item).toLowerCase().includes(query.trim().toLowerCase()))),
     ),
@@ -755,7 +758,7 @@ export default function ServicesPage({
             <option value="archived">Archived</option>
             <option value="all">{w('All services')}</option>
           </select>
-          <ItemFilters services={services} value={itemFilters} onChange={setItemFilters} />
+          <ItemFilters filters={itemFilters} />
           <ToolbarActions
             more={
               <>
@@ -795,6 +798,7 @@ export default function ServicesPage({
             </button>
           </ToolbarActions>
         </div>
+        <ItemTagRow filters={itemFilters} />
         {!ready ? (
           <div className="empty">{w('Loading services.')}</div>
         ) : !visible.length ? (

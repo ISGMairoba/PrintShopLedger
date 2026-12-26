@@ -1,5 +1,5 @@
 import ListedCombobox from './ListedCombobox';
-import { currency } from './screen-money';
+import { currency, useAmountsHidden } from './screen-money';
 import DialogActions from './DialogActions';
 import { lowAtOtherLocations } from './low-stock-locations.mjs';
 import { useFeedbackMessage } from './Feedback';
@@ -109,7 +109,8 @@ export default function MaterialsPage({
 }: Props) {
   const costMethod = useCostMethod();
   // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
-  const canSeeCosts = useTemplateAudit();
+  const hiddenAmounts = useAmountsHidden();
+  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
   // Existing materials that still borrow their cost from an item (owner's decision 2, 26 Dec).
   const borrowed = borrowedMaterials({ materials, services });
   const [reviewing, setReviewing] = useState(false);

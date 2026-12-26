@@ -48,10 +48,14 @@ const linkedCache = new WeakMap();
  */
 export function linkedExpenseShares(ledger) {
   const key = ledger.expenses ?? [];
+  // A filtered report (by price list, by whose items…) keeps every order in allJobs: a shared expense
+  // is split across all the orders it is linked to, then the report shows only its orders' parts
+  // (audit 26 Dec 2026, R1).
+  const all = ledger.allJobs ?? ledger.jobs;
   const cached = linkedCache.get(key);
-  if (cached && cached.jobs === ledger.jobs) return cached.shares;
+  if (cached && cached.jobs === all) return cached.shares;
   const shares = new Map();
-  const jobs = new Map((ledger.jobs ?? []).map((j) => [j.id, j]));
+  const jobs = new Map((all ?? []).map((j) => [j.id, j]));
   for (const e of key) {
     if (e.voided || !e.jobIds?.length) continue;
     const linked = e.jobIds.map((id) => jobs.get(id)).filter((j) => j && j.productionStatus !== 'Cancelled');
@@ -64,7 +68,7 @@ export function linkedExpenseShares(ledger) {
           (total > 0 ? (e.amount * Math.max(0, j.amount)) / total : e.amount / linked.length),
       );
   }
-  linkedCache.set(key, { jobs: ledger.jobs, shares });
+  linkedCache.set(key, { jobs: all, shares });
   return shares;
 }
 

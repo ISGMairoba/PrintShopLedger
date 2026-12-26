@@ -959,6 +959,8 @@ export type ReminderEvent = {
   };
 };
 export interface Ledger {
+  /** A report filtered by price list or by whose items: every order, for splitting shared expenses (profit.mjs). */
+  allJobs?: Job[];
   unassignedPayouts?: unknown[];
   /** The owner's view with branches: every location's stock quantity. */
   locationStock?: { id: string; materialId: string; location: string; available: number }[];

@@ -1,5 +1,5 @@
 import { money } from './domain.mjs';
-import { currency } from './screen-money';
+import { currency, useAmountsHidden } from './screen-money';
 import { baseService } from './branches.mjs';
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import VariantTools from './VariantTools';
@@ -57,7 +57,8 @@ export default function ProductEditor({
 }) {
   const { w } = useWords();
   // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
-  const canSeeCosts = useTemplateAudit();
+  const hiddenAmounts = useAmountsHidden();
+  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
   const formId = useId();
   const { materialUnits } = useBusinessOptions();
   const products = useMemo(() => editableProducts(ledger), [ledger]);
