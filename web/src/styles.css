@@ -2516,3 +2516,32 @@ span.danger-text {
 .account-settings [hidden] {
   display: none !important;
 }
+
+/* Choice of items in a pricing template: the added items, each with ↑ ↓ and × */
+.choice-items {
+  display: grid;
+  gap: 8px;
+}
+.choice-item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.choice-item-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.choice-item-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.choice-item-list .material-actions {
+  flex: none;
+}

@@ -165,9 +165,20 @@ try {
     section = d0.locator('.template-section').nth(2);
     await section.getByLabel('Label', { exact: true }).fill('Inner paper');
     await section.getByLabel('Variable type', { exact: true }).selectOption('material');
-    await section.getByLabel(/^Paper 70gsm/).check();
-    await section.getByLabel(/^Paper 80gsm/).check();
-    assert.equal(await section.getByLabel(/^Art card/).isDisabled(), true); // cards are not sheets
+    await pick(section, 'Add an item', { text: 'Paper 70gsm' });
+    await pick(section, 'Add an item', { text: 'Paper 80gsm' });
+    // A chosen item has × to remove it; "Can be none" adds a none option, and unticking removes it.
+    await section.getByRole('button', { name: /^Remove Paper 80gsm/ }).click();
+    await pick(section, 'Add an item', { text: 'Paper 80gsm' });
+    await section.getByLabel('Can be none', { exact: true }).check();
+    await section.getByLabel('Name for "none"', { exact: true }).fill('No inner paper');
+    await section.getByLabel('Can be none', { exact: true }).uncheck();
+    // Cards are not sheets: offered, but greyed out with the reason.
+    assert.ok(
+      (await pickOptions(section, 'Add an item')).some((t) =>
+        /^Art card.*uses card, this choice uses sheet/.test(t),
+      ),
+    );
     await d0.getByRole('tab', { name: /Computed variables/ }).click();
     await add('Add computed variable');
     section = d0.locator('.template-section').first();
