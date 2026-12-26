@@ -32,7 +32,15 @@ create trigger material_own_cost_only before insert or update on public.material
   for each row execute function private.material_own_cost_only();
 
 -- Existing materials that already have a cost price of their own.
-update public.materials set own_cost_only = true where cost_price is not null and not own_cost_only;
+-- This metadata backfill reuses the previous last_event_id. Recording it as a
+-- stock change would duplicate that event. Hold the table lock through both
+-- trigger changes and the update so concurrent stock writes remain audited.
+do $backfill$
+begin
+  alter table public.materials disable trigger material_change_history;
+  update public.materials set own_cost_only = true where cost_price is not null and not own_cost_only;
+  alter table public.materials enable trigger material_change_history;
+end $backfill$;
 
 do $mig$
 declare fn text; src text; out text;
