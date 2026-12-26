@@ -95,6 +95,13 @@ begin
   if shop is null then raise exception 'This backup has no records to bring back.'; end if;
   if exists (select 1 from public.shops where id = shop) then raise exception 'This business is already back.'; end if;
 
+  -- Refuse a partial or mixed backup before disabling triggers or writing any rows.
+  if (select count(*) from private.business_backup_rows where backup_id = p_backup) <> saved.row_count
+     or (saved.removed_shop is not null and saved.removed_shop <> shop)
+     or exists (select 1 from private.business_backup_rows r where r.backup_id = p_backup
+        and (case when r.tbl = 'public.shops' then r.row->>'id' else r.row->>'shop_id' end) is distinct from shop::text) then
+    raise exception 'Recovery stopped: the backup is incomplete or contains records for another business.';
+  end if;
   set local session_replication_role = replica;
   insert into public.shops(id, name, currency, created_at)
   values (shop, saved.shop_name, coalesce(own->>'currency', 'NGN'), coalesce((own->>'created_at')::timestamptz,
