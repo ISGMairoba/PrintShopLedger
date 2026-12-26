@@ -9,7 +9,8 @@ begin
   insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data,created_at)
     values(dev,'investigation@example.invalid',now(),'{}',now());
   perform set_config('request.jwt.claim.sub',stranger::text,true);
-  shop:=test.new_shop('Investigation first'); other_shop:=test.new_shop('Investigation second');
+  shop:=test.new_shop('Investigation first'); other_shop:=test.new_shop('Investigation second',gen_random_uuid());
+  if shop=other_shop then raise exception 'Expected two separate businesses'; end if;
   insert into private.console_members(user_id,name,role) values(dev,'Investigation owner','owner');
   insert into public.devices(shop_id,id,name,pending,held,sync_failures,last_seen)
     values(shop,device,'Device old incident',2,1,3,now()-interval '2 days'),
