@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useRef, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Notice from './Notice';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
@@ -107,6 +107,7 @@ const writeView = (view: View) => {
 /** The PrintShopLedger developer console: every business, for the platform team only. */
 export default function ConsoleApp() {
   const [me, setMe] = useState<ConsoleMember | null | undefined>(undefined);
+  const filters = useRef({ query: '', show: '' as BusinessShow, sort: 'name' as BusinessSort, scroll: 0 });
   const [view, setView] = useState<View>(readView);
   useEffect(() => {
     document.title = 'PrintShopLedger console';
@@ -147,12 +148,14 @@ export default function ConsoleApp() {
             <button
               key={page}
               type="button"
+              aria-label={label}
               aria-current={
                 view.page === page || (page === 'businesses' && view.page === 'business') ? 'page' : undefined
               }
               onClick={() => go({ page } as View)}
             >
-              <Icon name={icon} /> {label}
+              <Icon name={icon} />
+              {label}
             </button>
           ))}
         </nav>
@@ -166,6 +169,7 @@ export default function ConsoleApp() {
             className="secondary"
             onClick={async () => {
               await signOut();
+              filters.current = { query: '', show: '', sort: 'name', scroll: 0 };
               setMe(null);
             }}
           >
@@ -174,11 +178,13 @@ export default function ConsoleApp() {
         </div>
       </header>
       <main className="console-main">
-        {view.page === 'businesses' && <Businesses onOpen={(id) => go({ page: 'business', id })} />}
+        {view.page === 'businesses' && (
+          <Businesses filters={filters.current} onOpen={(id) => go({ page: 'business', id })} />
+        )}
         {view.page === 'business' && (
           <Business id={view.id} owner={me.role === 'owner'} onBack={() => go({ page: 'businesses' })} />
         )}
-        {view.page === 'plans' && <ConsolePlans />}
+        {view.page === 'plans' && <ConsolePlans owner={me.role === 'owner'} />}
         {view.page === 'problems' && <AllProblems />}
         {view.page === 'activity' && <Activity />}
         {view.page === 'team' && <Team me={me} />}
@@ -254,11 +260,26 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   return { data, error, reload: () => setTick((n) => n + 1) };
 }
 
-function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
+function Businesses({
+  onOpen,
+  filters,
+}: {
+  filters: { query: string; show: BusinessShow; sort: BusinessSort; scroll: number };
+  onOpen: (id: string) => void;
+}) {
   const { data, error } = useLoad(businesses, []);
-  const [query, setQuery] = useState(''),
-    [show, setShow] = useState<BusinessShow>(''),
-    [sort, setSort] = useState<BusinessSort>('name');
+  const [query, setQuery] = useState(filters.query),
+    [show, setShow] = useState<BusinessShow>(filters.show),
+    [sort, setSort] = useState<BusinessSort>(filters.sort);
+  useEffect(() => {
+    Object.assign(filters, { query, show, sort });
+  }, [filters, query, show, sort]);
+  useEffect(() => {
+    if (data && filters.scroll) {
+      window.scrollTo(0, filters.scroll);
+      filters.scroll = 0;
+    }
+  }, [data, filters]);
   const shown = useMemo(
     () => findBusinesses(data ?? [], { query, show, sort }) as BusinessRow[],
     [data, query, show, sort],
@@ -266,7 +287,7 @@ function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
   const total = (key: keyof BusinessRow) => (data ?? []).reduce((n, b) => n + Number(b[key] ?? 0), 0);
   return (
     <>
-      <section className="stats">
+      <section className="stats console-kpis">
         <article>
           <span>Businesses</span>
           <strong>{data?.length ?? '…'}</strong>
@@ -334,7 +355,14 @@ function Businesses({ onOpen }: { onOpen: (id: string) => void }) {
                 {shown.map((b) => (
                   <tr key={b.id}>
                     <td>
-                      <button type="button" className="link-button" onClick={() => onOpen(b.id)}>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => {
+                          filters.scroll = window.scrollY;
+                          onOpen(b.id);
+                        }}
+                      >
                         {b.name}
                       </button>
                       <small>{b.ownerEmail ?? 'No business account'}</small>
@@ -422,7 +450,25 @@ function BusinessView({
 }) {
   const [tab, setTab] = useState<
     'overview' | 'settings' | 'staff' | 'devices' | 'subscription' | 'usage' | 'problems'
-  >('overview');
+  >(() => {
+    const section = new URLSearchParams(location.search).get('section');
+    return (
+      (['settings', 'staff', 'devices', 'subscription', 'usage', 'problems'].find((k) => k === section) as
+        | 'settings'
+        | 'staff'
+        | 'devices'
+        | 'subscription'
+        | 'usage'
+        | 'problems'
+        | undefined) ?? 'overview'
+    );
+  });
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (tab === 'overview') url.searchParams.delete('section');
+    else url.searchParams.set('section', tab);
+    history.replaceState(history.state, '', url);
+  }, [tab]);
   // A device opened from a problem, or problems opened from a device (console audit C-7).
   const [deviceFocus, setDeviceFocus] = useState<string | null>(null);
   const storage = Object.values(data.storageBytes).reduce((n, b) => n + b, 0);
@@ -443,7 +489,31 @@ function BusinessView({
           {data.settingsVersion ?? '—'} ({when(data.settingsChangedAt)})
         </p>
       </section>
-      <div className="settings-tabs" role="tablist" aria-label="Business sections">
+      <div
+        className="settings-tabs"
+        role="tablist"
+        aria-label="Business sections"
+        onKeyDown={(event) => {
+          const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+          const index = buttons.indexOf(event.target as HTMLButtonElement);
+          if (index < 0) return;
+          const next =
+            event.key === 'ArrowRight'
+              ? (index + 1) % buttons.length
+              : event.key === 'ArrowLeft'
+                ? (index + buttons.length - 1) % buttons.length
+                : event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? buttons.length - 1
+                    : -1;
+          if (next >= 0) {
+            event.preventDefault();
+            buttons[next].focus();
+            buttons[next].click();
+          }
+        }}
+      >
         {(
           [
             ['overview', 'Overview', 'dashboard'],
@@ -460,10 +530,16 @@ function BusinessView({
             type="button"
             role="tab"
             aria-selected={tab === key}
+            tabIndex={tab === key ? 0 : -1}
+            aria-label={label}
             className={tab === key ? 'active' : 'secondary'}
-            onClick={() => setTab(key)}
+            onClick={() => {
+              setDeviceFocus(null);
+              setTab(key);
+            }}
           >
-            <Icon name={icon} /> {label}
+            <Icon name={icon} />
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -1119,8 +1195,9 @@ function Team({ me }: { me: ConsoleMember }) {
       <section className="panel">
         <h2>Console team</h2>
         <p className="muted">
-          Owners can do everything, including managing the team. Support members can do everything except
-          manage the team. Each person signs in with their own console email.
+          Owners can do everything, including managing the team. Support can assist businesses and manage
+          billing. Only owners control the team, recovery, receipt settings and token values. Each person
+          signs in with their own console email.
         </p>
         {error && <p role="alert">{error}</p>}
         <Notice text={message} />
@@ -1380,12 +1457,13 @@ function ConsoleDevices({
   return (
     <section className="panel">
       <h2>Devices</h2>
-      <p className="muted">
-        Each phone or computer reports itself when it syncs, at most every few minutes, and when a sync fails.
-        What it shows is what the device said last time: one that has gone quiet is marked, with any work it
-        has not sent. Signing out and fresh copies happen the next time the device syncs; unsent work always
-        stays on it and sends first.
-      </p>
+      <details className="console-details">
+        <summary>How syncing and remote actions work</summary>
+        <p>
+          Each device shows its last report. Sign-out and fresh copy requests wait until it reconnects. Unsent
+          changes stay on the device.
+        </p>
+      </details>
       <Notice text={message} />
       {(problem || error) && (
         <p role="alert">
@@ -1442,7 +1520,7 @@ function ConsoleDevices({
                     </td>
                     <td>
                       {d.pending ? `${d.pending} unsent` : 'All sent'}
-                      {d.held > 0 && <small className="danger-text">{d.held} waiting for review</small>}
+                      {d.held > 0 && <small className="danger-text">{d.held} waiting for review</small>}{' '}
                       {!!d.syncFailures && <small className="danger-text">{failureText(d)}</small>}
                       <small>Last good sync {ago(d.lastSynced)}</small>
                       {freshAsked(d) && <small>Fresh copy asked {ago(d.freshCopyRequestedAt ?? null)}</small>}

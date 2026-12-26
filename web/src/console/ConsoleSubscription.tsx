@@ -802,7 +802,7 @@ const slug = (name: string) =>
     .slice(0, 40);
 
 /** The plans businesses can be put on. */
-export function ConsolePlans() {
+export function ConsolePlans({ owner }: { owner: boolean }) {
   const [list, setList] = useState<Plan[] | null>(null),
     [editing, setEditing] = useState<{ plan: Plan; price: string; isNew: boolean } | null>(null),
     [busy, setBusy] = useState(false),
@@ -1044,8 +1044,14 @@ export function ConsolePlans() {
         </section>
       )}
       {list && <TrialPanel plans={list} />}
-      <UsageWeightsPanel />
-      <IssuerPanel />
+      {owner ? (
+        <>
+          <UsageWeightsPanel />
+          <IssuerPanel />
+        </>
+      ) : (
+        <p className="muted">Only owners can change token values and receipt details.</p>
+      )}
     </>
   );
 }
