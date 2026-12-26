@@ -37,6 +37,7 @@ import type {
 } from './types';
 import { useWords } from './Words';
 import { alphabetical } from './alphabetical.mjs';
+import SearchSelect, { type SearchOption } from './SearchSelect';
 
 type Draft = Omit<PricingTemplate, 'variables' | 'computed' | 'expenses'> & {
   variables: (Omit<TemplateVariable, 'default' | 'min' | 'max'> & {
@@ -544,6 +545,8 @@ export default function TemplateEditor({
   };
   const [error, setError] = useState('');
   const costs = ledger.services.filter((s) => !s.archived && s.costing);
+  // Choice of items: any item, with or without a cost (one without counts as ₦0, with a warning).
+  const choosable = ledger.services.filter((s) => !s.archived);
   const stockItems = ledger.services.filter(
     (s) => !s.archived && (s.materialId || s.materialOptions?.length),
   );
@@ -765,12 +768,11 @@ export default function TemplateEditor({
             <p className="muted">What staff enter for each order. Quantity is always there.</p>
             {d.variables.map((v, i) => {
               const quantity = v.key === 'quantity';
-              const materialUnit = v.options?.length
-                ? (() => {
-                    const first = costs.find((s) => s.id === v.options![0].serviceId);
-                    return first ? consumptionUnit(first, ledger.materials) : '';
-                  })()
-                : '';
+              const materialUnit = (() => {
+                const firstId = v.options?.find((o) => o.serviceId)?.serviceId;
+                const first = choosable.find((s) => s.id === firstId);
+                return first ? consumptionUnit(first, ledger.materials) : '';
+              })();
               return (
                 <div className="template-section template-editable-variable" key={i}>
                   <div className="form-grid">
@@ -975,60 +977,26 @@ export default function TemplateEditor({
                   {v.kind === 'material' && (
                     <div className="template-options">
                       <p className="muted">
-                        Staff pick one of these when pricing (e.g. Basic, Premium or Luxury shirt). Any{' '}
-                        {w('service')}, product or private cost with a template cost can be a choice. In
-                        formulas, <code>{v.key}_rate</code> is the chosen item's cost per{' '}
-                        {materialUnit || 'unit'}. All choices must use the same unit. To take the chosen item
-                        out of stock, link a computed variable to this choice.
+                        Staff pick one of these when pricing (e.g. Glossy, Matte or No lamination). Any{' '}
+                        {w('service')}, product or private cost can be a choice. In formulas,{' '}
+                        <code>{v.key}_rate</code> is the chosen item's cost per {materialUnit || 'unit'} (₦0
+                        for an item without a cost, or for &quot;none&quot;). All choices must use the same
+                        unit. To take the chosen item out of stock, link a computed variable to this choice.
                       </p>
-                      {!costs.some((s) => hasCost(s.costing)) && (
-                        <p className="notice">
-                          Give {w('services')} a template cost first (on the {w('Services')} page or with Add
-                          private cost).
-                        </p>
-                      )}
-                      {costs
-                        .filter((s) => hasCost(s.costing))
-                        .map((s) => {
-                          const unit = consumptionUnit(s, ledger.materials);
-                          const chosen = v.options?.find((o) => o.serviceId === s.id);
-                          return (
-                            <label className="check-label" key={s.id}>
-                              <input
-                                type="checkbox"
-                                checked={!!chosen}
-                                disabled={!chosen && !!materialUnit && unit !== materialUnit}
-                                onChange={(e) => {
-                                  const options = e.target.checked
-                                    ? [
-                                        ...(v.options ?? []),
-                                        {
-                                          value:
-                                            Math.max(0, ...(v.options ?? []).map((o) => Number(o.value))) + 1,
-                                          label: s.description.slice(0, 80),
-                                          serviceId: s.id,
-                                        },
-                                      ]
-                                    : (v.options ?? []).filter((o) => o.serviceId !== s.id);
-                                  setVariable(i, {
-                                    options,
-                                    default: options.some((o) => o.value === Number(v.default))
-                                      ? v.default
-                                      : (options[0]?.value ?? 1),
-                                  });
-                                }}
-                              />
-                              {s.description}
-                              <small>
-                                {' '}
-                                {canonical(costRate(s.costing!))} per {unit}
-                                {s.materialId ? ' · stock item' : ''}
-                                {s.materialOptions?.length ? ' · choice of materials' : ''}
-                                {s.private ? ' · private' : ''}
-                              </small>
-                            </label>
-                          );
-                        })}
+                      <ChoiceItems
+                        variable={v}
+                        items={choosable}
+                        ledger={ledger}
+                        unit={materialUnit}
+                        onChange={(options) =>
+                          setVariable(i, {
+                            options,
+                            default: options.some((o) => o.value === Number(v.default))
+                              ? v.default
+                              : (options[0]?.value ?? 1),
+                          })
+                        }
+                      />
                     </div>
                   )}
                   <div className="material-actions template-variable-flags">
@@ -1517,5 +1485,145 @@ export default function TemplateEditor({
         </Modal>
       )}
     </Modal>
+  );
+}
+
+type ChoiceOption = NonNullable<TemplateVariable['options']>[number];
+const noneHelp =
+  'For example "No lamination": it costs nothing, takes nothing from stock and shows its label on the quote.';
+/** Choice of items: search to add, × to remove, ↑↓ to order, and an optional "none" option. */
+function ChoiceItems({
+  variable,
+  items,
+  ledger,
+  unit,
+  onChange,
+}: {
+  variable: { key: string; options?: ChoiceOption[] };
+  items: Service[];
+  ledger: Ledger;
+  unit: string;
+  onChange: (options: ChoiceOption[]) => void;
+}) {
+  const options = variable.options ?? [];
+  const none = options.find((o) => !o.serviceId);
+  const chosen = options.filter((o) => o.serviceId);
+  const nextValue = () => Math.max(0, ...options.map((o) => Number(o.value) || 0)) + 1;
+  const picks: SearchOption[] = items
+    .filter((s) => !chosen.some((o) => o.serviceId === s.id))
+    .map((s) => {
+      const itemUnit = consumptionUnit(s, ledger.materials);
+      const wrongUnit = !!unit && itemUnit !== unit;
+      return {
+        value: s.id,
+        label: wrongUnit ? `${s.description} (uses ${itemUnit}, this choice uses ${unit})` : s.description,
+        keywords: `${s.category ?? ''} ${(s.tags ?? []).join(' ')}`,
+        disabled: wrongUnit,
+      };
+    });
+  const move = (from: number, to: number) => {
+    const list = [...chosen];
+    const [item] = list.splice(from, 1);
+    list.splice(to, 0, item);
+    onChange(none ? [...list, none] : list);
+  };
+  const noCost = chosen.filter((o) => !hasCost(items.find((s) => s.id === o.serviceId)?.costing));
+  return (
+    <div className="choice-items">
+      <SearchSelect
+        label="Add an item"
+        value=""
+        placeholder="Type to search"
+        options={picks}
+        onChange={(id) => {
+          const s = items.find((x) => x.id === id);
+          if (!s) return;
+          const added = { value: nextValue(), label: s.description.slice(0, 80), serviceId: s.id };
+          onChange(none ? [...chosen, added, none] : [...chosen, added]);
+        }}
+      />
+      {chosen.length ? (
+        <ul className="choice-item-list">
+          {chosen.map((o, n) => {
+            const s = items.find((x) => x.id === o.serviceId);
+            return (
+              <li key={o.serviceId}>
+                <span>
+                  <strong>{s?.description ?? o.label}</strong>
+                  <small>
+                    {' '}
+                    {s && hasCost(s.costing)
+                      ? `${canonical(costRate(s.costing!))} per ${consumptionUnit(s, ledger.materials)}`
+                      : 'no cost yet, counts as ₦0'}
+                    {s?.materialId ? ' · stock item' : ''}
+                    {s?.private ? ' · private' : ''}
+                    {!s ? ' · no longer available' : ''}
+                  </small>
+                </span>
+                <span className="material-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Move ${o.label} up`}
+                    disabled={n === 0}
+                    onClick={() => move(n, n - 1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Move ${o.label} down`}
+                    disabled={n === chosen.length - 1}
+                    onClick={() => move(n, n + 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Remove ${o.label}`}
+                    onClick={() => onChange(options.filter((x) => x !== o))}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="muted">No items yet. Search above to add the first one.</p>
+      )}
+      {noCost.length > 0 && (
+        <p className="notice">
+          {noCost.map((o) => o.label).join(', ')} {noCost.length === 1 ? 'has' : 'have'} no cost. Prices still
+          work if the formulas use PRICE() or a fixed amount, but profit for this template counts{' '}
+          {noCost.length === 1 ? 'it' : 'them'} as ₦0, so profit will look higher than it is. Set a cost on
+          the item's Cost section (or Pricing Templates → Costs).
+        </p>
+      )}
+      <label className="check-label">
+        <input
+          type="checkbox"
+          checked={!!none}
+          onChange={(e) =>
+            onChange(e.target.checked ? [...chosen, { value: nextValue(), label: 'None' }] : chosen)
+          }
+        />
+        Can be none
+      </label>
+      {none && (
+        <label>
+          Name for "none"
+          <input
+            maxLength={80}
+            value={none.label}
+            onChange={(e) => onChange([...chosen, { ...none, label: e.target.value }])}
+          />
+          <small>{noneHelp}</small>
+        </label>
+      )}
+    </div>
   );
 }

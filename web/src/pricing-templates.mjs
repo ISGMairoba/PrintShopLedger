@@ -259,12 +259,18 @@ export function validateTemplate(t) {
         throw Error(label + ': add 1 to 100 options.');
       const seen = new Set(),
         services = new Set();
+      let none = 0;
       options = v.options.map((o) => {
         const value = amountOf(o.value, label + ' option value');
         if (seen.has(value)) throw Error(label + ': each option needs its own value.');
         seen.add(value);
         const option = { value, label: required(o.label, label + ' option label', 80) };
-        if (v.kind === 'material') {
+        if (v.kind === 'material' && o.serviceId == null) {
+          // "None" (e.g. No lamination): costs nothing and takes nothing from stock.
+          if (++none > 1) throw Error(label + ': only one option can be "none".');
+          if (!Number.isInteger(value) || value < 1)
+            throw Error(label + ': option values must be whole numbers.');
+        } else if (v.kind === 'material') {
           if (!uuid.test(o.serviceId ?? '') || services.has(o.serviceId))
             throw Error(label + ': choose a different costed item for each option.');
           if (!Number.isInteger(value) || value < 1)
@@ -695,16 +701,20 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
   for (const v of template.variables)
     if (v.kind === 'material') {
       const option = v.options.find((o) => o.value === inputs[v.key]);
-      const service = ledger.services.find(
-        (s) => s.id === option.serviceId && !s.archived && hasCost(s.costing),
-      );
+      // "None": no cost and no stock (the server does the same).
+      if (option.serviceId == null) {
+        values.set(v.key + '_rate', decimal('0'));
+        continue;
+      }
+      const service = ledger.services.find((s) => s.id === option.serviceId && !s.archived);
       if (!service)
         throw new FieldError(
           `${v.label}: ${option.label} is no longer available. Review the template.`,
           v.key,
         );
       selected.set(v.key, service);
-      values.set(v.key + '_rate', decimal(reference(service).rate));
+      // An item without a cost counts as ₦0 (the template editor warns about it).
+      values.set(v.key + '_rate', decimal(hasCost(service.costing) ? reference(service).rate : '0'));
     }
   const formulas = new Map([...template.computed, ...template.expenses].map((x) => [x.key, x]));
   // Every cost a formula names is looked up first (the server does the same), even in unused IF branches.
@@ -799,7 +809,8 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
         });
         continue;
       }
-    } else
+    } else if (c.stock.variable && !selected.has(c.stock.variable)) continue;
+    else
       service = c.stock.variable
         ? selected.get(c.stock.variable)
         : ledger.services.find((s) => s.id === c.stock.serviceId && !s.archived);
@@ -1033,6 +1044,7 @@ export function snapshotValue(snapshot, quantity, name) {
     const option = v?.options?.find((o) => o.value === snapshot.inputs[v.key]);
     const ref = snapshot.references.find((r) => r.serviceId === option?.serviceId);
     if (ref) return ref.rate;
+    if (option) return '0';
   }
   return name;
 }

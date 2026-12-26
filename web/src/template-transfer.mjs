@@ -37,7 +37,12 @@ function dependencies(templates, items) {
     for (const v of t.variables)
       if (v.kind === 'material')
         for (const option of v.options) {
-          add(option.serviceId, 'cost');
+          if (option.serviceId == null) continue; // "none" (e.g. No lamination)
+          // A choice without a cost counts as ₦0, so the matching item needs no cost either.
+          const choice = items.find((x) => x.id === option.serviceId);
+          // Catalogue items carry their costing; a template file's items say how they were used.
+          const noCost = choice?.uses ? choice.uses.includes('choice') : !!choice && !hasCost(choice.costing);
+          add(option.serviceId, noCost ? 'choice' : 'cost');
           if (t.computed.some((c) => c.stock?.variable === v.key)) add(option.serviceId, 'stock');
         }
     for (const c of t.computed) if (c.stock?.serviceId) add(c.stock.serviceId, 'stock');
@@ -143,7 +148,7 @@ export function readTemplateFile(text) {
       s.unit.length > 80 ||
       !Array.isArray(s.uses) ||
       !s.uses.length ||
-      s.uses.some((u) => !['cost', 'price', 'stock', 'variants'].includes(u)) ||
+      s.uses.some((u) => !['cost', 'choice', 'price', 'stock', 'variants'].includes(u)) ||
       (s.uses.includes('variants') && s.uses.length > 1)
     )
       throw Error('Invalid catalogue references in template file.');
@@ -158,6 +163,7 @@ export function readTemplateFile(text) {
       id: s.id,
       description: s.name,
       costing: s.key ? { key: s.key } : null,
+      uses: s.uses,
       variantsRef: s.uses.includes('variants'),
     })),
   );
@@ -289,7 +295,11 @@ export function importTemplateFile(
       variables: source.variables.map((v) => ({
         ...v,
         ...(v.kind === 'material'
-          ? { options: v.options.map((o) => ({ ...o, serviceId: targets.get(o.serviceId).id })) }
+          ? {
+              options: v.options.map((o) =>
+                o.serviceId == null ? o : { ...o, serviceId: targets.get(o.serviceId).id },
+              ),
+            }
           : {}),
       })),
       computed: source.computed.map((c) => ({
