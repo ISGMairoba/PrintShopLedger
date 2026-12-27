@@ -1187,6 +1187,8 @@ export interface LocalState {
   cacheBranch?: string;
   syncConflicts?: Record<string, string>;
   /** Changes the server keeps refusing, held for review after a while (sync-refusals.mjs). */
+  /** When the server last accepted a change from this device (sync-refusals.mjs). */
+  syncAcceptedAt?: string;
   syncRefusals?: Record<string, { count: number; firstAt: string; message: string }>;
   ledger: Ledger;
   pending: LedgerEvent[];

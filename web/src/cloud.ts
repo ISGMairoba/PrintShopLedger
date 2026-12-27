@@ -3,7 +3,7 @@ import { indexLedger, recoverLedger } from './ledger-verification.mjs';
 import { readLedger } from './ledger-download.mjs';
 import { sameEvent } from './sale-adjustments.mjs';
 import { acknowledgeReviews, blockedWork, projectPending } from './sync-dependencies.mjs';
-import { isRefusal, keepRefusals, noteRefusal } from './sync-refusals.mjs';
+import { sendPending, staysHeldHere } from './sync-send.mjs';
 import {
   mergeChanges,
   needsFullSync,
@@ -210,9 +210,9 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
         .rpc('submit_sync_conflict', { p_shop: shopId, p_event: event, p_message: state.syncConflicts![id] })
         .setHeader('x-psl-branch', branch)
         .abortSignal(AbortSignal.timeout(30000));
-      // A kind of change the remote review cannot take yet stays held on this device (it is shown
-      // there for review) and does not stop the rest of the work from syncing.
-      if (uploadError && /Invalid conflict operation/.test(uploadError.message)) continue;
+      // A change the remote review will not take stays held on this device (it is shown there for
+      // review) and does not stop the rest of the work from syncing.
+      if (uploadError && staysHeldHere(uploadError)) continue;
       if (uploadError)
         throw Error('Could not send the held operation for remote review: ' + uploadError.message);
       await check();
@@ -232,90 +232,53 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       );
     }
   }
-  for (const event of state.pending) {
-    await check();
-    const current = await readState(scope);
-    if (!current.pending.some((item) => item.id === event.id) || blockedWork(current).eventIds.has(event.id))
-      continue;
-    const { error } = await db
-      .rpc(rpcFor(event.kind), { p_shop: shopId, p_event: event })
-      .setHeader('x-psl-branch', branch)
-      .abortSignal(AbortSignal.timeout(30000));
-    // A team work record the server refuses (Team work switched off meanwhile, a rule it breaks) is
-    // set aside with its reason so the rest still syncs: it records who did work, not money or stock.
-    if (
-      error &&
-      event.kind.startsWith('team.') &&
-      !event.kind.startsWith('team.payout') &&
-      /^(P0001|PT409|42501)$/.test(error.code ?? '')
-    ) {
-      await check();
-      await mutateState(scope, (current) => ({
-        ...current,
-        pending: current.pending.filter((item) => item.id !== event.id),
-        teamRefused: [
-          ...(current.teamRefused ?? []).slice(-49),
-          {
-            kind: event.kind,
-            jobId: (event.data as { jobId?: string }).jobId,
-            message: error.message,
-            at: new Date().toISOString(),
-          },
-        ],
-      }));
-      continue;
-    }
-    // A change the server keeps refusing (not the network, not access) is held for review after
-    // 5 refusals over 30 minutes, so it no longer stops everything else (sync-refusals.mjs).
-    const refused = { tooOften: false };
-    if (error && !['PT409', '40001', 'P0002'].includes(error.code) && isRefusal(error)) {
-      await check();
-      await mutateState(scope, (current) => {
-        const noted = noteRefusal(current.syncRefusals, event.id, error.message);
-        refused.tooOften = noted.hold;
-        return { ...current, syncRefusals: noted.refusals };
-      });
-    }
-    if (error && (['PT409', '40001', 'P0002'].includes(error.code) || refused.tooOften)) {
-      // Upload only after the server rejects an operation, and persist the hold before proceeding.
-      await check();
-      await mutateState(scope, (current) => ({
-        ...current,
-        syncConflicts: { ...current.syncConflicts, [event.id]: error.message },
-      }));
-      const { error: uploadError } = await db
-        .rpc('submit_sync_conflict', { p_shop: shopId, p_event: event, p_message: error.message })
+  // Work refused because this person's access changed keeps waiting (it goes if access comes back), but
+  // their copy must still be brought down to what they may see now. The refusal is reported after.
+  let accessChanged: Error | null = null;
+  const { sent, waiting } = await sendPending({
+    read: () => readState(scope),
+    mutate: (change) => mutateState(scope, change),
+    check,
+    send: async (event: LedgerEvent) => {
+      const { error } = await db
+        .rpc(rpcFor(event.kind), { p_shop: shopId, p_event: event })
         .setHeader('x-psl-branch', branch)
         .abortSignal(AbortSignal.timeout(30000));
-      // A kind remote review cannot take stays held on this device, as above.
-      if (uploadError && /Invalid conflict operation/.test(uploadError.message)) continue;
-      if (uploadError)
-        throw Error(
-          'Could not send the conflict for remote review: ' +
-            uploadError.message +
-            '. Pending work is saved locally.',
-        );
-      await check();
-      continue;
-    }
-    if (error) throw Error('Sync paused: ' + error.message + '. Your pending work is still saved locally.');
-    await check();
-    await mutateState(scope, (current) => {
-      const pending = current.pending.filter((item) => item.id !== event.id);
-      return {
-        ...current,
-        pending,
-        syncRefusals: keepRefusals(
-          current.syncRefusals,
-          pending.map((item) => item.id),
-        ),
-      };
-    });
-  }
+      return error;
+    },
+    upload: async (event: LedgerEvent, message: string) => {
+      const { error } = await db
+        .rpc('submit_sync_conflict', { p_shop: shopId, p_event: event, p_message: message })
+        .setHeader('x-psl-branch', branch)
+        .abortSignal(AbortSignal.timeout(30000));
+      return error;
+    },
+  }).catch((error) => {
+    if (!error?.access) throw error;
+    accessChanged = error;
+    return { sent: 0, waiting: [] as { id: string }[] };
+  });
   await check();
   // Download only what changed since the last sync when this device's copy is exactly the
   // business copy; otherwise (first sync, unsent or held work) everything.
   const before = await readState(scope);
+  if (accessChanged && Date.now() - Date.parse(before.fullSyncAt ?? '') < 10 * 60000) throw accessChanged;
+  // Only refused changes are left, and nothing was sent: they need the whole copy each time, so take it
+  // every 10 minutes rather than on every check.
+  if (
+    waiting.length &&
+    !sent &&
+    before.cacheBranch === branch &&
+    !Object.keys(before.syncConflicts ?? {}).length &&
+    before.pending.every((event) =>
+      blockedWork(
+        before,
+        waiting.map((w) => w.id),
+      ).eventIds.has(event.id),
+    ) &&
+    Date.now() - Date.parse(before.fullSyncAt ?? '') < 10 * 60000
+  )
+    return before;
   // A device keeping recent history only (My Account → This device) downloads its full copy
   // trimmed by the server; switching between that and Everything downloads everything again.
   const history = keepChoice(scope);
@@ -345,7 +308,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   const now = new Date().toISOString();
   const result = data as { cursor: string; full: boolean; ledger: Partial<Ledger> };
   validateDownload(result, full, before.syncCursor);
-  return mutateState(scope, (current) => {
+  const next = await mutateState(scope, (current) => {
     if (!sameCheckpoint(before, current) || history !== keepChoice(scope))
       throw Error('The saved workspace changed during download. Retry sync.');
     if (current.pending.length && current.cacheBranch && current.cacheBranch !== branch)
@@ -383,6 +346,8 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       lastSynced: now,
     };
   });
+  if (accessChanged) throw accessChanged;
+  return next;
 }
 /** Stock between locations (Materials → Stock requests): each a server function, synced after. */
 async function stockCall(name: string, args: Record<string, unknown>) {
