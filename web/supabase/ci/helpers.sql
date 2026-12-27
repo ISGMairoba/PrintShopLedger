@@ -136,9 +136,11 @@ begin
           a := jsonb_set(a, '{materials}', (select coalesce(jsonb_agg(x - 'costPrice' - 'ownCostOnly' order by i), '[]'::jsonb)
             from jsonb_array_elements(a->'materials') with ordinality m(x, i)));
           a := jsonb_set(a, '{materialHistory}', (select coalesce(jsonb_agg(x - 'unitCost' - 'costActual' order by i), '[]'::jsonb)
-            from jsonb_array_elements(a->'materialHistory') with ordinality m(x, i))) - 'stockValues' - 'lateCosts' - 'teamPeople' - 'jobAssignments' - 'workRecords' - 'workCorrections' - 'teamTerms' - 'teamPayouts' - 'stockCounts' - 'materialShelves' - 'partnerItems' - 'partnerPrices';
+            from jsonb_array_elements(a->'materialHistory') with ordinality m(x, i))) - 'stockValues' - 'lateCosts' - 'teamPeople' - 'jobAssignments' - 'workRecords' - 'workCorrections' - 'teamTerms' - 'teamPayouts' - 'stockCounts' - 'materialShelves' - 'partnerItems' - 'partnerPrices'
+            -- Limited to the branch since 28 Dec 2026 (filtered_downloads.sql checks it); the old one is not.
+            - 'operationHistory';
         end if;
-        begin o := private.get_ledger_layered(s.id); exception when others then o := to_jsonb('refused: ' || sqlerrm); end;
+        begin o := private.get_ledger_layered(s.id) - 'operationHistory'; exception when others then o := to_jsonb('refused: ' || sqlerrm); end;
         if a::text is distinct from o::text then
           if jsonb_typeof(a) = 'object' and jsonb_typeof(o) = 'object' then
             select string_agg(key, ', ') into k from (select key from jsonb_each(a) union select key from jsonb_each(o)) x

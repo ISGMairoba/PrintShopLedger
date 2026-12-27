@@ -31,5 +31,8 @@ export function storeBranch(scope: string, id: string) {
 export const branchFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
   if (!headers.has('x-psl-branch') && current !== MAIN) headers.set('x-psl-branch', current);
+  // This version reads a copy without costs (hidden-costs.mjs); an older one is asked to update.
+  const url = input instanceof Request ? input.url : String(input);
+  if (url.includes('/rest/v1/rpc/')) headers.set('x-psl-costs', '1');
   return fetch(input, { ...init, headers });
 };

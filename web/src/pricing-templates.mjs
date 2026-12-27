@@ -1,3 +1,4 @@
+import { HIDDEN_COST, costIsHidden } from './hidden-costs.mjs';
 import { moneyPermissions } from './money-rights.mjs';
 import { listTemplate, validListRates } from './price-lists.mjs';
 import { materialRate, ownBasis, templateCost } from './item-cost.mjs';
@@ -669,6 +670,7 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
   // An item without a formula name goes by the value that uses it (<variable>_rate).
   const reference = (service, name) => {
     const key = service.costing?.key ?? name;
+    if (costIsHidden(ledger, service)) throw Error(HIDDEN_COST);
     if (!used.has(key)) {
       // Its cost by its method (item-cost.mjs); the server does the same.
       const { rate, unknown } = templateCost(ledger, service, costRate);
@@ -748,6 +750,7 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
       selected.set(v.key, service);
       // An item with no known cost at all counts as 0, with no reference: the profit is incomplete
       // (snapshotUnknownCosts), and the template editor warns about it.
+      if (costIsHidden(ledger, service)) throw Error(HIDDEN_COST);
       const nothing = !hasCost(service.costing) && templateCost(ledger, service, costRate).unknown;
       values.set(v.key + '_rate', decimal(nothing ? '0' : reference(service, v.key + '_rate').rate));
     }
@@ -760,6 +763,7 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
       if (service) {
         // Nothing to go on at all: most likely its selling price was meant. An item on a material whose
         // cost is not known yet still prices (at 0, marked unknown), so sales go on.
+        if (costIsHidden(ledger, service)) throw Error(HIDDEN_COST);
         if (!hasCost(service.costing) && !service.materialId)
           throw Error(
             `${service.description} has no template cost. Use ${name}_price for its selling price.`,

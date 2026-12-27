@@ -96,6 +96,7 @@ export function readLedger(
       await check();
       const request = client.rpc('get_ledger_changes', { p_shop: shopId, p_since: since, p_slim: true });
       if (branch) request.setHeader('x-psl-branch', branch);
+      request.setHeader('x-psl-costs', '1');
       if (part) request.setHeader('x-psl-part', part);
       if (page) request.setHeader('x-psl-page', page);
       const { data, error } = await request.abortSignal(AbortSignal.timeout(60000));

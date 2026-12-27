@@ -4911,7 +4911,11 @@ export default function App() {
   // template (people who may change templates).
   const pricingNow: typeof businessBranding.settings.pricing = branding.settings.pricing;
   const customPrice: CustomPriceAccess = {
-    canBuild: !!pricingNow?.enabled && (demo ? 5 : (shop?.accessLevel ?? 0)) >= customRankOf(pricingNow),
+    // A one-time template shows its costs.
+    canBuild:
+      rights.seeCosts &&
+      !!pricingNow?.enabled &&
+      (demo ? 5 : (shop?.accessLevel ?? 0)) >= customRankOf(pricingNow),
     saveAsTemplate:
       pricingNow?.enabled && canManageTemplates && !inheritedTemplates
         ? async (template) => {

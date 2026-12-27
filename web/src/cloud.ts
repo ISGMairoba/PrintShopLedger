@@ -358,7 +358,8 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       return {
         ...current,
         cacheBranch: branch,
-        ledger: projectPending(copy, current),
+        // (Again after waiting work is put back: it may bring rows from the older copy.)
+        ledger: normalizeLedger(projectPending(copy, current) as Ledger),
         syncCursor: result.cursor,
         fullSyncAt: verified ? current.fullSyncAt : now,
         lastVerifiedAt: now,
