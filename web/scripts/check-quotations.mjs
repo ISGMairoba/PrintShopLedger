@@ -170,6 +170,7 @@ try {
   await review.getByRole('button', { name: 'Cancel', exact: true }).click();
   assert.equal(await order.getByLabel('Quantity', { exact: true }).inputValue(), '4');
   await asQuote.click();
+  assert.equal(await review.getByLabel('Phone').inputValue(), '');
   await review.getByLabel('Customer', { exact: true }).fill('Quote only buyer');
   await review.getByRole('button', { name: 'Save quotation', exact: true }).click();
   await review.waitFor({ state: 'detached' });

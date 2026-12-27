@@ -60,7 +60,7 @@ import { packList, packSummary } from './pack-prices.mjs';
 import { tierList } from './price-tiers.mjs';
 import { useWords } from './Words';
 import { alphabetical } from './alphabetical.mjs';
-import { WALK_IN_NAME, walkInCustomer, walkInEvent } from './quick-sale.mjs';
+import { WALK_IN_NAME, WALK_IN_PHONE, walkInCustomer, walkInEvent } from './quick-sale.mjs';
 type JobSettings = ReturnType<typeof jobSettingsDefaults>;
 type Props = {
   ledger: Ledger;
@@ -885,11 +885,12 @@ export default function CheckoutEditor({
   const [reviewQuote, setReviewQuote] = useState(false);
   const canQuote = renderQuote && !paymentOnly && !initialCheckout && !fromQuotation;
   if (reviewQuote && canQuote) {
+    const anonymous = customer?.name === WALK_IN_NAME && customer.phone === WALK_IN_PHONE;
     return renderQuote(
       {
-        customerId: customer?.id ?? '',
-        customerName: customer?.name ?? query.trim(),
-        customerPhone: customer?.phone ?? '',
+        customerId: anonymous ? '' : (customer?.id ?? ''),
+        customerName: anonymous ? '' : (customer?.name ?? query.trim()),
+        customerPhone: anonymous ? '' : (customer?.phone ?? ''),
         priceList: saleList,
         orderDiscount,
         lines: lines.map((line) => ({
