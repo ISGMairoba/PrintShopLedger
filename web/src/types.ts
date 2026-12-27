@@ -205,6 +205,8 @@ export interface Job {
     changedAt: string;
   }[];
   templateInputs?: Record<string, number | string>;
+  /** Who owned its item when it was sold: a branch, or 'main' for the business (branches.mjs itemOwnerAtSale). */
+  itemOwner?: string;
   /** Costs per unit when the job was sold (kobo), stamped by the business; see profit.mjs. */
   costRates?: { service: number | null; materials: Record<string, number | null>; at?: string };
   templateSnapshot?: TemplateSnapshot;
