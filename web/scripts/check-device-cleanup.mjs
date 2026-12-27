@@ -257,6 +257,7 @@ try {
   await delay(300);
   assert.ok((await copies()).includes(scope('tunde')), 'Kept for less than he chose');
   await page.clock.fastForward(2 * 86400_000);
+  await page.clock.runFor(3600_000 + 5000); // (looked at once an hour)
   await until('tunde', false, 'Kept for longer than he chose');
   assert.deepEqual(errors, []);
   console.log('Device cleanup passed');
