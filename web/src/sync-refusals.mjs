@@ -1,12 +1,16 @@
-// One change the server keeps refusing must not stop everything else on the device (sync audit,
-// 25 Dec 2026). Before, any refusal paused the whole queue until someone fixed the server or the
-// change; one bad change could hold a day's sales on a phone.
-//
-// A refusal counts when the server answered with a database error code and it is not about access
-// (signed out, access removed, subscription ended): those stop the queue on purpose, so the work
-// sends by itself once access is back. A change refused 5 times over at least 30 minutes is held for
-// review like a conflict: it stays on the device, the owner sees it in the Conflict Inbox, and
-// changes that depend on it wait with it (sync-dependencies.mjs).
+// What a server error means for one waiting change, and when a refused change is held for review (sync
+// audit, 25 and 27 Dec 2026). A refused change never stops unrelated work (sync-send.mjs): it waits,
+// what depends on it waits with it, and it is tried again on every sync. Kinds of error:
+// * review: the record changed elsewhere (PT409, 40001, P0002). Held for review at once.
+// * refused: the server answered no to this change. A rule (P0001) may pass later (a customer added, a
+//   setting changed), so it is held only after 5 refusals over at least 30 minutes. Data it can never
+//   take (malformed, or breaking a constraint) is held at the second refusal.
+// * busy: a passing server problem (a timeout, a lock, a function being updated). Never held.
+// * access: signed out, access removed, subscription ended. Stops the queue on purpose, so the work
+//   sends by itself once access is back.
+// * offline: no answer. Stops the queue; nothing else would get through either.
+// A held change stays on the device, the owner sees it in the Conflict Inbox, and changes that depend
+// on it wait with it (sync-dependencies.mjs).
 
 export const HOLD_AFTER = 5;
 export const HOLD_MINUTES = 30;
@@ -14,24 +18,35 @@ export const HOLD_MINUTES = 30;
 const ACCESS = /access denied|subscription has ended|sign in|not a member|permission denied/i;
 
 /**
- * Whether a server error is the server refusing this change (not the network or access).
  * @param {{ code?: string, message?: string } | null | undefined} error
+ * @returns {'review' | 'refused' | 'busy' | 'access' | 'offline'}
  */
-export function isRefusal(error) {
+export function refusalKind(error) {
   const code = error?.code ?? '';
-  if (!/^[0-9A-Z]{5}$/.test(code)) return false;
-  if (code === '42501' || code === 'PSLSB' || code === '57014' || code.startsWith('08')) return false;
-  if (code.startsWith('PGRST')) return false;
-  return !ACCESS.test(error?.message ?? '');
+  const message = error?.message ?? '';
+  if (['PT409', '40001', 'P0002'].includes(code)) return 'review';
+  if (code === '42501' || code === 'PSLSB' || code.startsWith('PGRST3') || ACCESS.test(message))
+    return 'access';
+  if (!/^[0-9A-Z]{5}$/.test(code)) {
+    // A function the server does not have yet (mid-update), or a request that took too long.
+    return code === 'PGRST202' || /timed? ?out/i.test(message) ? 'busy' : 'offline';
+  }
+  if (code.startsWith('08')) return 'offline';
+  return code === 'P0001' || code.startsWith('22') || code.startsWith('23') ? 'refused' : 'busy';
 }
+/** Whether a server error is the server refusing this change (not the network, access or a passing problem). */
+export const isRefusal = (error) => !!error && refusalKind(error) === 'refused';
 
 /**
- * Count a refusal of one change. Returns the new refusal record and whether to hold the change now.
+ * Count a refusal of one change. Returns the new refusal record and whether it has been refused enough
+ * to hold for review.
  * @param {Record<string, { count: number, firstAt: string, message: string }> | undefined} refusals
  * @param {string} eventId
  * @param {string} message
+ * @param {Date} [now]
+ * @param {string} [code] the server's error code
  */
-export function noteRefusal(refusals, eventId, message, now = new Date()) {
+export function noteRefusal(refusals, eventId, message, now = new Date(), code = 'P0001') {
   const before = refusals?.[eventId];
   const entry = {
     count: (before?.count ?? 0) + 1,
@@ -39,7 +54,8 @@ export function noteRefusal(refusals, eventId, message, now = new Date()) {
     message,
   };
   const waited = now.getTime() - Date.parse(entry.firstAt) >= HOLD_MINUTES * 60000;
-  return { refusals: { ...refusals, [eventId]: entry }, hold: entry.count >= HOLD_AFTER && waited };
+  const hold = code === 'P0001' ? entry.count >= HOLD_AFTER && waited : entry.count >= 2;
+  return { refusals: { ...refusals, [eventId]: entry }, hold };
 }
 
 /** Forget refusals of changes no longer waiting (sent, held or discarded). */
@@ -48,3 +64,13 @@ export function keepRefusals(refusals, pendingIds) {
   const ids = new Set(pendingIds);
   return Object.fromEntries(Object.entries(refusals).filter(([id]) => ids.has(id)));
 }
+
+/**
+ * The changes refused so far and still waiting here (not yet held for review), oldest first.
+ * @param {any} state
+ * @returns {{ id: string, message: string }[]}
+ */
+export const refusedChanges = (state) =>
+  state.pending
+    .filter((e) => state.syncRefusals?.[e.id] && !state.syncConflicts?.[e.id])
+    .map((e) => ({ id: e.id, message: state.syncRefusals[e.id].message }));
