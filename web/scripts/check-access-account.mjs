@@ -95,7 +95,7 @@ try {
         else if (path.endsWith('/list_correction_requests')) result = [];
         else if (path.endsWith('/business_settings'))
           result = customSettings ? [{ settings: customSettings, version: 1 }] : [];
-        else if (path.endsWith('/report_problems')) result = null;
+        else if (path.endsWith('/report_problems') || path.endsWith('/get_business_settings')) result = null;
         else if (path.endsWith('/my_subscription')) result = { state: 'none' };
         else if (path.endsWith('/get_notices')) result = [];
         else if (path.endsWith('/my_pin')) result = null;
