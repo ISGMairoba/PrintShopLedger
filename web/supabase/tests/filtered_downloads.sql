@@ -16,6 +16,10 @@ begin
   return out;
 exception when others then reset role; raise;
 end $f$;
+-- A reply as text, without ids and times: a random one could have 8765 in it too.
+create function pg_temp.seen(j jsonb) returns text language sql immutable as $f$
+  select regexp_replace(j::text, '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\d[T ][\d:.+]+', 'x', 'g')
+$f$;
 do $test$
 declare owner uuid := gen_random_uuid(); shop uuid; r text; b text; way text; got jsonb; txt text; kind text; since text; want boolean;
   svc uuid := gen_random_uuid(); used uuid := gen_random_uuid(); mat uuid := gen_random_uuid(); cust uuid := gen_random_uuid();
@@ -75,7 +79,7 @@ begin
   end loop;
 
   -- Off: everyone receives what they did, and an older version still works.
-  if pg_temp.ask('cashier', 'main', ways->>'whole', '{}')::text not like '%8765%' then raise exception 'Hidden although it is off'; end if;
+  if pg_temp.seen(pg_temp.ask('cashier', 'main', ways->>'whole', '{}')) not like '%8765%' then raise exception 'Hidden although it is off'; end if;
   insert into private.hidden_costs(shop_id) values (shop);
 
   -- On, for a new business's permissions: each person at each branch, by every download and section.
@@ -84,8 +88,8 @@ begin
     foreach b in array array['main', 'b-zoo0001'] loop
       for way, txt in select * from jsonb_each_text(ways) loop
         got := pg_temp.ask(r, b, txt);
-        if (got::text like '%8765%') <> want then
-          raise exception '% at % by %: costs %', r, b, way, case when want then 'missing' else 'given: ' || substring(got::text from '.{60}8765.{20}') end;
+        if (pg_temp.seen(got) like '%8765%') <> want then
+          raise exception '% at % by %: costs %', r, b, way, case when want then 'missing' else 'given: ' || substring(pg_temp.seen(got) from '.{60}8765.{20}') end;
         end if;
         if (coalesce(got->'ledger', got)->'services')::text not like '%5000%' then raise exception '% by %: prices are missing', r, way; end if;
         n := n + 1;
@@ -94,8 +98,8 @@ begin
         foreach way in array array['', 'start'] loop
           continue when kind = 'core' and way = 'start';
           got := pg_temp.ask(r, b, ways->>'slim', jsonb_build_object('x-psl-costs', '1', 'x-psl-part', kind) || case when way = 'start' then '{"x-psl-page":"start"}'::jsonb else '{}' end);
-          if not want and got::text like '%8765%' then raise exception '% at %: section % % gives costs', r, b, kind, way; end if;
-          if want and b = 'main' and kind in ('core', 'jobs', 'checkouts', 'materialHistory') and got::text not like '%8765%' then raise exception '%: section % lost its costs', r, kind; end if;
+          if not want and pg_temp.seen(got) like '%8765%' then raise exception '% at %: section % % gives costs', r, b, kind, way; end if;
+          if want and b = 'main' and kind in ('core', 'jobs', 'checkouts', 'materialHistory') and pg_temp.seen(got) not like '%8765%' then raise exception '%: section % lost its costs', r, kind; end if;
           n := n + 1;
         end loop;
       end loop;
@@ -116,15 +120,15 @@ begin
   set local session_replication_role = replica;
   update public.business_settings set settings = settings || '{"pageAccess":{"1":["Expenses"]}}' where shop_id = shop;
   got := pg_temp.ask('cashier', 'main', ways->>'whole')->'ledger';
-  if (got->'expenses')::text not like '%87650%' or (got->'materials')::text like '%8765%' then raise exception 'Expenses page'; end if;
+  if pg_temp.seen((got->'expenses')) not like '%87650%' or pg_temp.seen((got->'materials')) like '%8765%' then raise exception 'Expenses page'; end if;
 
   -- Each permission on its own.
   update public.business_settings set settings = jsonb_set(settings, '{pricing}', (settings->'pricing') || '{"auditRanks":[2,3],"profitRanks":[3]}') where shop_id = shop;
   got := pg_temp.ask('admin', 'main', ways->>'whole')->'ledger';
-  if (got->'services')::text not like '%87651%' or (got->'jobs')::text like '%8765%' or (got->'quotations')::text like '%8765%' then raise exception 'Costs without profit'; end if;
+  if pg_temp.seen((got->'services')) not like '%87651%' or pg_temp.seen((got->'jobs')) like '%8765%' or pg_temp.seen((got->'quotations')) like '%8765%' then raise exception 'Costs without profit'; end if;
   update public.business_settings set settings = jsonb_set(settings, '{pricing}', (settings->'pricing') || '{"auditRanks":[3],"profitRanks":[2,3]}') where shop_id = shop;
   got := pg_temp.ask('admin', 'main', ways->>'whole')->'ledger';
-  if (got->'services')::text like '%87651%' or (got->'materials')::text like '%8765%' or (got->'stockCounts')::text like '%8765%' or (got->'jobs')::text not like '%87655%' then raise exception 'Profit without costs'; end if;
+  if pg_temp.seen((got->'services')) like '%87651%' or pg_temp.seen((got->'materials')) like '%8765%' or pg_temp.seen((got->'stockCounts')) like '%8765%' or pg_temp.seen((got->'jobs')) not like '%87655%' then raise exception 'Profit without costs'; end if;
   set local session_replication_role = origin;
 
   -- An older version of the app is asked to update; it is not given costs, and not told there are none.
