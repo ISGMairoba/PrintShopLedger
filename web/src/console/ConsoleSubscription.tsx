@@ -127,6 +127,7 @@ export function ConsoleSubscription({
     [voiding, setVoiding] = useState<Payment | null>(null);
   // AUD-26: one id per payment being recorded, kept across retries, so a retry after a lost reply
   // returns the payment already recorded instead of recording it twice. A new one after each success.
+  const [refreshing, setRefreshing] = useState(false);
   const intent = useRef(crypto.randomUUID());
   useEffect(() => {
     let live = true;
@@ -136,6 +137,7 @@ export function ConsoleSubscription({
         setDetail(d);
         setPlanList(p);
         setDraft(toDraft(d.subscription));
+        setRefreshing(false);
       })
       .catch((cause) => live && setProblem(errorText(cause)));
     return () => {
@@ -153,6 +155,7 @@ export function ConsoleSubscription({
     try {
       await work();
       setMessage(done);
+      setRefreshing(true);
       setTick((n) => n + 1);
       onChanged();
     } catch (cause) {
@@ -196,7 +199,9 @@ export function ConsoleSubscription({
   const graceEnds = sub?.expiresAt
     ? new Date(Date.parse(sub.expiresAt) + sub.graceDays * 86400000).toISOString()
     : null;
-  const lastPaidTo = detail.payments.find((p) => p.extendedTo)?.extendedTo;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(sub));
+  const savedPlan = planList.find((p) => p.id === sub?.planId);
+  const lastPaidTo = detail.payments.find((p) => !p.voidedAt && p.extendedTo)?.extendedTo;
   const extendFrom = [day(sub?.expiresAt), today()].sort().pop() as string;
   return (
     <>
@@ -231,10 +236,21 @@ export function ConsoleSubscription({
         <p className="muted">
           A business without a subscription works without limits. Changes reach its devices within 30 minutes.
         </p>
-        <Notice text={message} />
+        <Notice text={message.startsWith('Payment') ? '' : message} />
+        {refreshing && problem && (
+          <button
+            type="button"
+            onClick={() => {
+              setProblem('');
+              setTick((n) => n + 1);
+            }}
+          >
+            Reload subscription
+          </button>
+        )}
         {problem && <p role="alert">{problem}</p>}
         <form onSubmit={save}>
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || refreshing}>
             <h3 className="console-subhead">Plan and dates</h3>
             <div className="form-grid console-grid-3">
               <label>
@@ -393,12 +409,21 @@ export function ConsoleSubscription({
       </section>
       <section className="panel">
         <h2>Record a payment</h2>
+        {dirty && (
+          <p role="status">
+            Save or discard subscription changes before recording or voiding payments.{' '}
+            <button className="link-button" type="button" onClick={() => setDraft(toDraft(sub))}>
+              Discard changes
+            </button>
+          </p>
+        )}
         <p className="muted">
           Payments are recorded by hand. Extending the date also makes the subscription active.
         </p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (dirty || busy || refreshing) return;
             const form = e.currentTarget;
             const f = new FormData(form);
             let amount: number;
@@ -419,6 +444,7 @@ export function ConsoleSubscription({
                   extendedTo: extendTo ? endOf(extendTo) : null,
                   note: String(f.get('note') ?? '').trim(),
                   intentId: intent.current,
+                  expectedPlan: sub?.planId ?? null,
                 }).then((saved) => {
                   intent.current = crypto.randomUUID();
                   form.reset();
@@ -430,7 +456,7 @@ export function ConsoleSubscription({
             );
           }}
         >
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || dirty || refreshing}>
             <div className="form-grid console-grid-3">
               <label>
                 Amount (₦)
@@ -438,8 +464,8 @@ export function ConsoleSubscription({
                   name="amount"
                   inputMode="decimal"
                   required
-                  defaultValue={plan ? String(plan.price / 100) : ''}
-                  key={`amount-${plan?.id ?? ''}-${tick}`}
+                  defaultValue={savedPlan ? String(savedPlan.price / 100) : ''}
+                  key={`amount-${savedPlan?.id ?? ''}-${tick}`}
                 />
               </label>
               <label>
@@ -459,9 +485,9 @@ export function ConsoleSubscription({
                 <input
                   name="extendTo"
                   type="date"
-                  min={addDays(today(), 1)}
-                  defaultValue={plan ? addDays(extendFrom, plan.periodDays) : ''}
-                  key={`extend-${plan?.id ?? ''}-${tick}`}
+                  min={addDays(extendFrom, 1)}
+                  defaultValue={savedPlan ? addDays(extendFrom, savedPlan.periodDays) : ''}
+                  key={`extend-${savedPlan?.id ?? ''}-${tick}`}
                 />
                 <small>Leave empty to record the payment without changing the dates.</small>
               </label>
@@ -471,7 +497,10 @@ export function ConsoleSubscription({
               </label>
             </div>
             <div className="console-form-footer">
-              <span />
+              <span>
+                {savedPlan?.name ?? 'No saved plan'} ·{' '}
+                {sub?.expiresAt ? `Ends ${shown(sub.expiresAt)}` : 'No end date'}
+              </span>
               <button type="submit">
                 <Icon name="payments" /> Record payment
               </button>
@@ -481,6 +510,7 @@ export function ConsoleSubscription({
       </section>
       <section className="panel">
         <h2>Payment history</h2>
+        {message.startsWith('Payment') && <p role="status">{message}</p>}
         {lastPaidTo && <p className="muted">Last payment extended it to {shown(lastPaidTo)}.</p>}
         {detail.payments.length === 0 ? (
           <p className="muted">No payments recorded yet.</p>
@@ -529,13 +559,20 @@ export function ConsoleSubscription({
                           className={
                             lastReceipt && lastReceipt === receiptRef(p.receiptNo) ? '' : 'secondary'
                           }
-                          disabled={busy || !p.receiptNo}
+                          disabled={busy || refreshing || !p.receiptNo}
                           aria-label={`Download receipt ${receiptRef(p.receiptNo)}`}
                           onClick={async () => {
                             setProblem('');
                             try {
                               const { downloadPaymentReceipt } = await import('./payment-receipt');
-                              downloadPaymentReceipt(await loadIssuer(), business, p);
+                              const [issuer, current] = await Promise.all([
+                                loadIssuer(),
+                                loadSubscription(shopId),
+                              ]);
+                              const latest = current.payments.find((item) => item.id === p.id);
+                              if (!latest)
+                                throw Error('Reload payment history before downloading this receipt.');
+                              downloadPaymentReceipt(issuer, business, latest);
                             } catch (cause) {
                               setProblem(errorText(cause));
                             }
@@ -547,7 +584,7 @@ export function ConsoleSubscription({
                           <button
                             type="button"
                             className="secondary"
-                            disabled={busy}
+                            disabled={busy || refreshing || dirty}
                             onClick={() => setVoiding(p)}
                           >
                             <Icon name="undo" /> Void
@@ -569,13 +606,14 @@ export function ConsoleSubscription({
             onCancel={() => setVoiding(null)}
             onConfirm={async (reason) => {
               const result = await voidPayment(shopId, voiding.id, reason);
-              const end = result.expiresAt ? `on ${shown(result.expiresAt)}` : 'with no end date';
+
               setVoiding(null);
               setMessage(
                 result.endDateRestored
-                  ? `Payment voided. The subscription now ends ${end}.`
+                  ? 'Payment voided. Previous subscription terms restored.'
                   : 'Payment voided. The end date stays as it is.',
               );
+              setRefreshing(true);
               setTick((n) => n + 1);
               onChanged();
             }}
@@ -590,7 +628,9 @@ export function ConsoleSubscription({
 
 const voidText = (p: Payment) =>
   `${currency(p.amount)} paid on ${shown(p.paidOn)} stays in the history, marked void with your reason. ` +
-  (p.extendedTo ? 'If it set the current end date, the end date goes back to what it was before. ' : '') +
+  (p.extendedTo
+    ? 'A linked extension restores the previous valid terms. Review older payments and manual changes separately. '
+    : '') +
   'Record the correct payment afterwards if needed.';
 
 function PagesOff({
