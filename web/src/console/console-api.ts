@@ -186,6 +186,7 @@ export type DeviceRow = {
   syncError?: string | null;
   freshCopyRequestedAt?: string | null;
   freshCopyDoneAt?: string | null;
+  openProblems?: number;
 };
 export const devices = (shopId: string) => call<DeviceRow[]>('console_devices', { p_shop: shopId });
 export const deviceAction = (
@@ -247,7 +248,12 @@ export const plans = () => call<Plan[]>('console_plans');
 export const savePlan = (plan: Plan) => call<null>('console_save_plan', { p_plan: plan });
 export const subscription = (shopId: string) =>
   call<SubscriptionDetail>('console_subscription', { p_shop: shopId });
-export const saveSubscription = (shopId: string, sub: Subscription & { reason: string }) =>
+type ExpectedTerms = {
+  expectedStatus: Subscription['status'] | null;
+  expectedExpiry: string | null;
+  expectedPlan: string | null;
+};
+export const saveSubscription = (shopId: string, sub: Subscription & { reason: string } & ExpectedTerms) =>
   call<null>('console_save_subscription', { p_shop: shopId, p_sub: sub });
 export const recordPayment = (
   shopId: string,
@@ -260,7 +266,7 @@ export const recordPayment = (
     note: string;
     /** The same for every try of one payment (AUD-26): a retry returns the payment already recorded. */
     intentId?: string;
-  },
+  } & ExpectedTerms,
 ) =>
   call<{ id: string; receiptNo: number; repeated?: boolean }>('console_record_payment', {
     p_shop: shopId,
@@ -403,3 +409,68 @@ export const usage = (shopId: string, from: string, to: string) =>
 export const usageWeights = () => call<UsageWeight[]>('console_usage_weights');
 export const saveUsageWeights = (weights: UsageWeight[]) =>
   call<null>('console_save_usage_weights', { p_weights: weights });
+
+export type LedgerPayment = Payment & { shopId: string; business: string };
+export type PaymentLedger = { rows: LedgerPayment[]; count: number; collected: number; validCount: number };
+export const paymentLedger = (from: string, to: string, query = '', offset = 0, limit = 50) =>
+  call<PaymentLedger>('console_payment_ledger', {
+    p_from: from,
+    p_to: to,
+    p_query: query,
+    p_offset: offset,
+    p_limit: limit,
+  });
+
+export type Page<T> = { rows: T[]; count: number };
+export type DirectoryDevice = DeviceRow & { shopId: string; business: string; openProblems: number };
+export const devicesPage = (shop: string, state: string, query: string, offset: number, limit = 50) =>
+  call<Page<DirectoryDevice>>('console_devices_page', {
+    p_shop: shop || null,
+    p_state: state,
+    p_query: query,
+    p_offset: offset,
+    p_limit: limit,
+  });
+export const problemsPage = (
+  shop: string | null,
+  device: string | null,
+  open: boolean,
+  kind: string,
+  query: string,
+  offset: number,
+  limit = 50,
+) =>
+  call<Page<Problem>>('console_problems_page', {
+    p_shop: shop,
+    p_device: device,
+    p_open: open,
+    p_kind: kind,
+    p_query: query,
+    p_offset: offset,
+    p_limit: limit,
+  });
+export type ActivityPage = Page<ConsoleAction> & { actors: string[]; kinds: string[] };
+export const activityPage = (
+  shop: string,
+  device: string,
+  actor: string,
+  kind: string,
+  query: string,
+  labels: Record<string, string>,
+  from: string,
+  to: string,
+  offset: number,
+  limit = 50,
+) =>
+  call<ActivityPage>('console_activity_page', {
+    p_shop: shop || null,
+    p_device: device || null,
+    p_actor: actor,
+    p_kind: kind,
+    p_query: query,
+    p_labels: labels,
+    p_from: from || null,
+    p_to: to || null,
+    p_offset: offset,
+    p_limit: limit,
+  });
