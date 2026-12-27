@@ -252,6 +252,11 @@ try {
   await page.getByLabel('When I sign out of this device').selectOption({ label: 'Keep it for 7 days' });
   await logout.click();
   await page.getByLabel('Username', { exact: true }).waitFor();
+  // (The sign-out is noted before the days are let pass.)
+  for (let i = 0; i < 100; i++) {
+    if (await page.evaluate((key) => localStorage.getItem(key), `psl-signed-out:${scope('tunde')}`)) break;
+    await delay(50);
+  }
   await page.clock.fastForward(6 * 86400_000);
   await page.clock.runFor(5000);
   await delay(300);
