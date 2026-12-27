@@ -42,7 +42,7 @@ test('every sale is in exactly one group', () => {
   const groups = itemOwnerPicks(ledger);
   assert.deepEqual(groups, [SHARED_ITEMS, 'b-zoo0001', NOT_RECORDED]);
   assert.equal(groups.flatMap((g) => ids(ledger, g)).length, jobs.length);
-  assert.match(itemOwnerNote('b-zoo0001', { 'b-zoo0001': 'Zoo Road' }), /Zoo Road.*when it was sold/);
+  assert.match(itemOwnerNote('b-zoo0001', { 'b-zoo0001': 'Zoo Road' }), /Zoo Road.*when they were sold/);
   assert.match(itemOwnerNote(NOT_RECORDED), /not recorded/);
   // Nothing to choose while every sale is of a shared item.
   assert.deepEqual(itemOwnerPicks({ services: [{ id: 's' }], jobs: [jobs[0]] }), []);
@@ -56,7 +56,10 @@ test('a sale made offline is marked with the owner at that moment', () => {
     assert.equal(itemOwnerAtSale(sell([card], { id: 'j', serviceId: 's1' })), 'b-zoo0001');
     assert.equal(sell([{ id: 's2' }], { id: 'j', serviceId: 's2' }).itemOwner, 'main');
     // A correction to another item follows the new item; any other change keeps it.
-    const before = { services: [card, { id: 's2' }], jobs: [{ id: 'j', serviceId: 's1', itemOwner: 'main' }] };
+    const before = {
+      services: [card, { id: 's2' }],
+      jobs: [{ id: 'j', serviceId: 's1', itemOwner: 'main' }],
+    };
     const change = (serviceId) =>
       tagNewRecords(before, { ...before, jobs: [{ ...before.jobs[0], serviceId, version: 2 }] }).jobs[0];
     assert.equal(change('s2').itemOwner, 'main');

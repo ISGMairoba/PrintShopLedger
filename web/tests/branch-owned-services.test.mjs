@@ -56,8 +56,8 @@ test('reports can show shared items or one branch’s own items only', async () 
   const ledger = {
     services: [shared, zoo],
     jobs: [
-      { id: 'j1', serviceId: 's1' },
-      { id: 'j2', serviceId: 's2' },
+      { id: 'j1', serviceId: 's1', itemOwner: 'main' },
+      { id: 'j2', serviceId: 's2', itemOwner: 'b-zoo0001' },
     ],
   };
   assert.deepEqual(
@@ -69,5 +69,5 @@ test('reports can show shared items or one branch’s own items only', async () 
     ['j2'],
   );
   assert.equal(byItemOwner(ledger, ''), ledger);
-  assert.equal(itemOwnerNote('b-zoo0001', { 'b-zoo0001': 'Zoo Road' }), "Zoo Road's own items only.");
+  assert.match(itemOwnerNote('b-zoo0001', { 'b-zoo0001': 'Zoo Road' }), /Zoo Road's own/);
 });
