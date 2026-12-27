@@ -21,6 +21,7 @@ import {
   quoteTemplate,
   scenarioInputs,
   suggestQuantities,
+  snapshotUnknownCosts,
   snapshotValue,
   templateDefaults,
   valueLabel,
@@ -348,6 +349,8 @@ export function TemplateAudit({
   const profit = total / 100 - cost;
   const markup = cost ? (profit / cost) * 100 : null;
   const margin = total ? (profit / (total / 100)) * 100 : null;
+  // Items whose cost was not known when this was priced: the profit leaves them out.
+  const missing = snapshotUnknownCosts(s, quantity);
   return (
     <section className="template-audit" aria-label="Internal job and calculation report">
       <div className="row-between">
@@ -357,6 +360,12 @@ export function TemplateAudit({
       <p className="muted">
         {t.name} · Template version {t.version}
       </p>
+      {missing.length > 0 && (
+        <p className="notice notice-warning">
+          Profit is incomplete: the cost of {missing.map((m) => m.name).join(', ')} was not known when this
+          was priced, so the figures below leave it out.
+        </p>
+      )}
       <h5>Job specifications</h5>
       <dl className="template-specs">
         {t.variables.map((v) => (
@@ -475,14 +484,14 @@ export function TemplateAudit({
           </dd>
         </div>
         <div>
-          <dt>Estimated profit · price less expense</dt>
+          <dt>{missing.length ? 'Price less the known expense' : 'Estimated profit · price less expense'}</dt>
           <dd>{naira(profit)}</dd>
         </div>
         <div>
           <dt>Effective markup / margin</dt>
           <dd>
-            {markup === null ? 'N/A' : markup.toFixed(2) + '%'} /{' '}
-            {margin === null ? 'N/A' : margin.toFixed(2) + '%'}
+            {missing.length || markup === null ? 'N/A' : markup.toFixed(2) + '%'} /{' '}
+            {missing.length || margin === null ? 'N/A' : margin.toFixed(2) + '%'}
           </dd>
         </div>
         <div>
@@ -515,7 +524,12 @@ export function TemplateAudit({
                   <small>
                     {r.kind === 'price'
                       ? `${r.key} · selling price`
-                      : `${r.key} · ${currency(r.amount)} for ${number(r.per)} ${r.unit}`}
+                      : r.amount === undefined || r.per === undefined
+                        ? `${r.key} · its material's cost`
+                        : `${r.key} · ${currency(r.amount)} for ${number(r.per)} ${r.unit}${
+                            r.basis === 'own' ? " + its material's cost" : ''
+                          }`}
+                    {r.unknown ? ' · cost not known' : ''}
                     {r.purchaseUnit ? ` (bought as ${r.purchaseUnit})` : ''}
                   </small>
                 </span>

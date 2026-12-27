@@ -124,6 +124,46 @@ try {
     await d.getByText(/^Saved:/).waitFor();
     assert.equal(await d.getByLabel('Name', { exact: true }).count(), 0, 'The product picker is shown');
     await d.getByRole('button', { name: 'Close', exact: true }).click();
+    // Formula names (Pricing Templates section): on Edit product, apart from the cost, kept on rename;
+    // and one for each variant of a new product.
+    await nav('Products');
+    const editRow = async (text) => {
+      await page.getByLabel('Search products', { exact: true }).fill(text);
+      await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+    };
+    const saved = async (text) =>
+      (await readCopy(page, 'local-trial')).ledger.services.find((x) => x.description === text);
+    await editRow('art card 300');
+    const before = (await saved('Art card 300gsm')).costing ?? {};
+    await d.locator('summary', { hasText: 'Pricing Templates' }).click();
+    assert.equal(await d.getByLabel('Formula name', { exact: true }).count(), 1);
+    await d.getByLabel('Formula name', { exact: true }).fill('A4 card');
+    assert.equal(await d.getByLabel('Formula name', { exact: true }).inputValue(), 'a4_card');
+    await d.getByRole('button', { name: 'Use art_card_300gsm', exact: true }).click();
+    await d.getByLabel('Name', { exact: true }).fill('A4 art card');
+    assert.equal(await d.getByLabel('Formula name', { exact: true }).inputValue(), 'art_card_300gsm');
+    await d.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await d.waitFor({ state: 'detached' });
+    assert.deepEqual((await saved('A4 art card')).costing, { ...before, key: 'art_card_300gsm' });
+    await page.getByRole('button', { name: 'Add product', exact: true }).click();
+    const n = page.getByRole('dialog', { name: 'Add product', exact: true });
+    await n.getByLabel('Product name', { exact: true }).fill('Biro');
+    await n.getByLabel('Price (₦)', { exact: true }).fill('200');
+    await n.getByLabel(/^Comes in variants/).check();
+    await n.getByLabel('Variant 1 name', { exact: true }).fill('Blue');
+    await n.getByLabel('Variant 2 name', { exact: true }).fill('Red');
+    await n.locator('summary', { hasText: 'Pricing Templates' }).click();
+    await n.getByRole('button', { name: 'Use biro_blue', exact: true }).click();
+    await n.getByLabel('Red formula name', { exact: true }).fill('biro_blue');
+    await n.getByText('is used twice here').first().waitFor();
+    await n.getByLabel('Red formula name', { exact: true }).fill('red_biro');
+    await n.screenshot({ path: `/tmp/variant-names-${mobile ? 'mobile' : 'desktop'}.png` });
+    await n.getByRole('button', { name: 'Save product', exact: true }).click();
+    await n.waitFor({ state: 'detached' });
+    const variants = (await readCopy(page, 'local-trial')).ledger.services.filter(
+      (x) => x.variantGroup && x.description.startsWith('Biro'),
+    );
+    assert.deepEqual(variants.map((x) => x.costing?.key).sort(), ['biro_blue', 'red_biro']);
     assert.deepEqual(errors, []);
     await context.close();
     console.log(`Product edit passed: ${mobile ? 'phone, dark theme' : 'desktop, light theme'}`);

@@ -138,6 +138,7 @@ import {
   TemplateDocumentContext,
   type TemplateStart,
 } from './TemplateFields';
+import { allTemplates } from './formula-names.mjs';
 import { canSeeTemplateCosts, customRankOf, savedFromCustom } from './pricing-templates.mjs';
 import { CustomPriceProvider, type CustomPriceAccess } from './CustomPrice';
 import { pageName, renameTerms, stageName } from './terms.mjs';
@@ -3695,6 +3696,7 @@ export default function App() {
                               onSaveCosts={saveCatalogueMany}
                               canManage={canManageTemplates}
                               canEditCosts={canEditCatalogue}
+                              templates={allTemplates(businessBranding.settings)}
                             />
                           ) : page === 'Business Settings' ? (
                             <BusinessSettingsPage
@@ -4031,6 +4033,7 @@ export default function App() {
                               <MaterialsPage
                                 key={scope}
                                 materials={ledger.materials.filter((m) => !m.hiddenHere)}
+                                services={ledger.services}
                                 history={ledger.materialHistory}
                                 valuation={stockValuation(ledger)}
                                 unitCost={(materialId) => materialUnitCost(ledger, materialId)}
@@ -4139,6 +4142,7 @@ export default function App() {
                           ) : page === 'Services' ? (
                             <ServicesPage
                               filterScope={`${scope}:${locationId}`}
+                              templates={allTemplates(businessBranding.settings)}
                               branchPrice={
                                 !demo &&
                                 multiBranch &&
@@ -4414,6 +4418,7 @@ export default function App() {
                           key={productEdit}
                           ledger={ledger}
                           initialServiceId={productEdit}
+                          templates={allTemplates(businessBranding.settings)}
                           actor={salesActor}
                           busy={busy || hasConflict}
                           onSave={saveCatalogueMany}

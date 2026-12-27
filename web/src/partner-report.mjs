@@ -1,3 +1,4 @@
+import { itemCostParts } from './item-cost.mjs';
 // Partners, step 5 (plans/partners.md): reports, the Dashboard's low-stock count, the warning when
 // the cost of making an item goes above its fixed price, and collection in parts.
 // * Sales: the partner's jobs for the item in the period (a job made to fill the stock is not a sale).
@@ -49,9 +50,8 @@ export function partnerUnitCost(ledger, item) {
   }
   if (pieces > 0) return Math.round(kobo / pieces);
   const service = ledger.services.find((s) => s.id === item.id);
-  return service?.costing?.amount != null
-    ? Math.round(service.costing.amount / (service.costing.per || 1))
-    : null;
+  const total = service ? itemCostParts(ledger, service).total : null;
+  return total === null ? null : Math.round(total);
 }
 
 /** When making one costs more than the fixed price: the cost and the price (kobo), else null. */

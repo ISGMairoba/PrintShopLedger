@@ -15,7 +15,8 @@ function shop() {
     ledger = applyEvent(ledger, { id: id(), kind, data: { ...data, ...audit } });
     return data.id;
   };
-  const material = (name, available) =>
+  // costPrice: a new material's cost is its own (it never borrows one from an item).
+  const material = (name, available, costPrice) =>
     apply('material.created', {
       id: id(),
       name,
@@ -23,10 +24,11 @@ function shop() {
       measurementUnit: 'sheet',
       requireSize: false,
       minimumStock: 0,
+      ...(costPrice === undefined ? {} : { costPrice }),
       reason: 'Opening',
     });
   const film = material('Lamination film (A4 units)', 100);
-  const fbb = material('FBB board', 50);
+  const fbb = material('FBB board', 50, 30000);
   const glue = material('Glue', 10);
   const a2 = apply('service.created', {
     id: id(),

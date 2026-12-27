@@ -77,6 +77,7 @@ function newVariant({
   shelfItem,
   stock,
   minimum,
+  key = '',
   audit,
 }) {
   const materialId = crypto.randomUUID();
@@ -108,6 +109,7 @@ function newVariant({
         priceTiers,
         variantGroup: group,
         variantName: variant,
+        ...(key ? { costing: { key } } : {}),
         ...audit,
       },
     },
@@ -155,6 +157,8 @@ export function newVariantProductEvents(ledger, input, actor, now = new Date().t
       shelfItem: input.shelfItem ?? true,
       stock: v.stock,
       minimum: v.minimum,
+      // Each variant has its own formula name (Pricing Templates), or none.
+      key: v.key,
       audit,
     }),
   );
@@ -295,6 +299,9 @@ export function variantEditEvents(ledger, serviceId, changes, actor, now = new D
         price: own.price,
         packPrices: own.packPrices ?? [],
         renameStock: false,
+        // Its own formula name and cost (each variant has its own).
+        ...(changes.costing !== undefined ? { costing: changes.costing } : {}),
+        ...(changes.costPrice !== undefined ? { costPrice: changes.costPrice } : {}),
         minimumStock: changes.minimumStock,
         stock: changes.stock,
       },

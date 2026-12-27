@@ -2545,3 +2545,52 @@ span.danger-text {
 .choice-item-list .material-actions {
   flex: none;
 }
+
+/* The item editor's sections (Stock & materials, Cost, Production steps, Look): closed at first,
+   each with a one-line summary of what is set. */
+.item-section {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  margin-top: 0.75rem;
+}
+.formula-name {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.formula-name > label {
+  width: 100%;
+}
+.item-section > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+.item-section > summary small {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.item-section[open] > summary {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.5rem;
+}
+.cost-line {
+  font-weight: 600;
+}
+
+/* Services → Cost: the three ways an item is costed, each with a line on what it means. */
+.cost-methods {
+  display: grid;
+  gap: 0.35rem;
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.cost-methods small {
+  display: block;
+  color: var(--muted);
+}

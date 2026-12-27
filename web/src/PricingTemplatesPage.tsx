@@ -1,3 +1,6 @@
+import { FormulaNameField } from './FormulaName';
+import { formulaNameProblem } from './formula-names.mjs';
+import { maskAmounts } from './screen-money';
 import { money } from './domain.mjs';
 import { currency } from './screen-money';
 import ResponsiveTable from './ResponsiveTable';
@@ -18,9 +21,8 @@ import type { Ledger, PricingTemplate, Service, ServiceEvent } from './types';
 import type { Branding } from './useBusinessBranding';
 import { useFeedbackMessage, FeedbackBanner } from './Feedback';
 import {
-  canonical,
   consumptionUnit,
-  costRate,
+  itemTemplateCost,
   hasCost,
   newTemplate,
   suggestCostKey,
@@ -28,6 +30,7 @@ import {
   validCosting,
 } from './pricing-templates.mjs';
 import { useWords } from './Words';
+import { ownBasis } from './item-cost.mjs';
 import { alphabetical } from './alphabetical.mjs';
 
 export default function PricingTemplatesPage({
@@ -44,6 +47,7 @@ export default function PricingTemplatesPage({
   onSaveCosts,
   canManage,
   canEditCosts,
+  templates = settings.pricing.templates,
   inherited,
   catalogueLabel,
 }: {
@@ -60,6 +64,8 @@ export default function PricingTemplatesPage({
   onSaveCosts: (events: ServiceEvent[]) => Promise<void>;
   /** May build and change templates (Business Settings access). */
   canManage: boolean;
+  /** Every pricing template (each branch's too), to say which use a formula name. */
+  templates?: { name: string; archived?: boolean }[];
   /** May add private costs (catalogue editing). */
   canEditCosts: boolean;
   inherited?: boolean;
@@ -92,6 +98,7 @@ export default function PricingTemplatesPage({
   const activeFilters = (category ? 1 : 0) + (tag ? 1 : 0) + (showArchived ? 1 : 0);
   const [message, setMessage, tone] = useFeedbackMessage('success');
   const [costKey, setCostKey] = useState('');
+  const [costName, setCostName] = useState('');
   // Costs are shown to the ranks allowed to see template costs, and to template managers.
   const canSeeCosts = useTemplateAudit() || canManage;
   const tabs = [
@@ -146,11 +153,33 @@ export default function PricingTemplatesPage({
     try {
       const description = String(data.get('description')).trim();
       if (!description) throw Error('Enter a name.');
+      const key = costKey.trim();
+      const problem = formulaNameProblem(key, {
+        services: ledger.services,
+        templates,
+        ownId: editingCost?.id,
+        was: editingCost?.costing?.key,
+      });
+      if (!key) throw Error('Give it a formula name.');
+      if (problem) throw Error(problem);
+      const materialId = String(data.get('material')) || null;
+      const typed = String(data.get('amount')).trim();
+      const own = ownBasis(editingCost?.costing);
+      if (own && !materialId)
+        throw Error(
+          `This is costed as material + additional. Change its method on the ${w('Services')} page before removing its material.`,
+        );
+      if (!typed && !materialId) throw Error('Enter the cost, or link a material to use its cost.');
       const costing = validCosting({
-        key: String(data.get('key')).trim(),
-        amount: money(String(data.get('amount'))),
-        per: Number(data.get('per') || 1),
-        unit: String(data.get('unit') ?? ''),
+        key,
+        ...(typed
+          ? {
+              amount: money(typed),
+              per: Number(data.get('per') || 1),
+              unit: String(data.get('unit') ?? ''),
+              ...(own ? { basis: 'own' } : {}),
+            }
+          : {}),
       });
       setBusy(true);
       if (editingCost) {
@@ -166,7 +195,7 @@ export default function PricingTemplatesPage({
             id: editingCost.id,
             baseVersion: editingCost.version,
             description,
-            materialId: String(data.get('material')) || null,
+            materialId,
             price: editingCost.price,
             shelfItem: editingCost.shelfItem ?? false,
             private: true,
@@ -187,7 +216,7 @@ export default function PricingTemplatesPage({
         data: {
           id: crypto.randomUUID(),
           description,
-          materialId: String(data.get('material')) || null,
+          materialId,
           price: 0,
           shelfItem: false,
           private: true,
@@ -242,7 +271,7 @@ export default function PricingTemplatesPage({
           ? b.version - a.version || a.name.localeCompare(b.name)
           : a.name.localeCompare(b.name),
     );
-  const costs = ledger.services.filter((s) => !s.archived && s.costing);
+  const costs = ledger.services.filter((s) => !s.archived && s.costing?.key);
   const costWords = costQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const shownCosts = alphabetical(
     costs.filter((s) => {
@@ -566,6 +595,7 @@ export default function PricingTemplatesPage({
                     setEditingCost(null);
                     setAdding(true);
                     setCostKey('');
+                    setCostName('');
                   }}
                 >
                   <Icon name="add" /> Add private cost
@@ -613,6 +643,7 @@ export default function PricingTemplatesPage({
                   <tbody>
                     {shownCosts.map((s) => {
                       const unit = consumptionUnit(s, ledger.materials);
+                      const cost = itemTemplateCost(ledger, s);
                       return (
                         <tr key={s.id}>
                           <td>
@@ -625,7 +656,7 @@ export default function PricingTemplatesPage({
                             </small>
                           </td>
                           <td>
-                            {hasCost(s.costing) && <code>{s.costing!.key}</code>}
+                            <code>{s.costing!.key}</code>
                             {!s.private && (
                               <small>
                                 <code>{s.costing!.key}_price</code> = {currency(s.price)} selling price
@@ -636,14 +667,20 @@ export default function PricingTemplatesPage({
                             {hasCost(s.costing) ? (
                               <>
                                 {currency(s.costing!.amount!)} for {s.costing!.per} {unit}
+                                {ownBasis(s.costing) ? <small>+ its material's cost</small> : null}
                                 {s.costing!.unit ? <small>bought as {s.costing!.unit}</small> : null}
                               </>
                             ) : (
-                              <small>No cost · selling price only</small>
+                              <small>
+                                {s.materialId ? "Its material's cost" : 'No cost · selling price only'}
+                              </small>
                             )}
                           </td>
                           <td className="numeric">
-                            {hasCost(s.costing) ? `₦${canonical(costRate(s.costing!))} / ${unit}` : '—'}
+                            {cost.rate === null ? '—' : maskAmounts(`₦${cost.rate} / ${unit}`)}
+                            {cost.unknown && (
+                              <small>{cost.rate === null ? 'Not known' : 'Part not known'}</small>
+                            )}
                           </td>
                           {canEditCosts && (
                             <td className="cell-fit">
@@ -655,6 +692,7 @@ export default function PricingTemplatesPage({
                                   onClick={() => {
                                     setEditingCost(s);
                                     setCostKey(s.costing?.key ?? '');
+                                    setCostName(s.description);
                                     setAdding(true);
                                   }}
                                 >
@@ -745,30 +783,29 @@ export default function PricingTemplatesPage({
                     placeholder="e.g. Printing plate"
                     defaultValue={editingCost?.description ?? ''}
                     onChange={(e) => {
-                      if (!editingCost) setCostKey(suggestCostKey(e.target.value, ledger.services));
+                      setCostName(e.target.value);
+                      // The suggestion follows the name until a formula name is typed.
+                      if (!editingCost && (!costKey || costKey === suggestCostKey(costName, ledger.services)))
+                        setCostKey(
+                          e.target.value.trim() ? suggestCostKey(e.target.value, ledger.services) : '',
+                        );
                     }}
                   />
                 </label>
+                <FormulaNameField
+                  itemName={costName}
+                  value={costKey}
+                  onChange={setCostKey}
+                  services={ledger.services}
+                  templates={templates}
+                  ownId={editingCost?.id}
+                  was={editingCost?.costing?.key}
+                  privateItem
+                />
                 <label>
-                  Formula name
-                  <input
-                    name="key"
-                    required
-                    value={costKey}
-                    readOnly={!!editingCost}
-                    onChange={(e) => setCostKey(e.target.value)}
-                  />
-                  <small>
-                    {editingCost
-                      ? 'Templates use this name, so it cannot be changed.'
-                      : 'Lowercase letters, numbers and _.'}
-                  </small>
-                </label>
-                <label>
-                  Cost (₦)
+                  {ownBasis(editingCost?.costing) ? 'Additional cost (₦)' : 'Cost (₦)'}
                   <CurrencyInput
                     name="amount"
-                    required
                     defaultValue={
                       editingCost?.costing?.amount != null
                         ? (editingCost.costing.amount / 100).toFixed(2)

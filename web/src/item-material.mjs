@@ -24,12 +24,18 @@ export function itemMaterialEvents(ledger, serviceEvent, draft) {
     const minimumStock = quantity(draft.minimum, 'Minimum stock');
     const materialId = material?.id ?? crypto.randomUUID();
     const requireSize = !!draft.requireSize;
+    // The material's own cost price (kobo per unit): undefined leaves it, null clears it.
+    const costPrice = draft.costPrice;
+    if (costPrice !== undefined && costPrice !== null && (!Number.isFinite(costPrice) || costPrice < 0))
+      throw Error('Enter the cost price, zero or more.');
+    const costChanged = costPrice !== undefined && costPrice !== (material?.costPrice ?? null);
     if (
       !material ||
       name !== material.name ||
       unit !== material.measurementUnit ||
       minimumStock !== (material.minimumStock ?? 0) ||
-      requireSize !== material.requireSize
+      requireSize !== material.requireSize ||
+      costChanged
     ) {
       events.push({
         id: crypto.randomUUID(),
@@ -42,6 +48,7 @@ export function itemMaterialEvents(ledger, serviceEvent, draft) {
           requireSize,
           minimumStock,
           available: material ? material.available : quantity(draft.quantity, 'Opening stock'),
+          ...(costChanged ? { costPrice } : {}),
           ...audit,
         },
       });

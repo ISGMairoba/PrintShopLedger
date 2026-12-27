@@ -11,12 +11,12 @@ import { emptyLedger, money } from './domain.mjs';
 import { newVariantProductEvents } from './variants.mjs';
 import ItemLookFields, { blankLook, codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
+import FormulaNameSection, { FormulaNameField, sectionHelp } from './FormulaName';
+import { formulaNameProblem } from './formula-names.mjs';
 import type { FieldEvent, Material, MaterialEvent, Service, ServiceEvent } from './types';
 
-const blankVariants = () => [
-  { name: '', stock: '', minimum: '' },
-  { name: '', stock: '', minimum: '' },
-];
+const blankVariant = () => ({ name: '', stock: '', minimum: '', key: '' });
+const blankVariants = () => [blankVariant(), blankVariant()];
 
 /**
  * Add product: a thing sold off the shelf, entered once (name, unit, price, stock). The app keeps
@@ -65,6 +65,13 @@ export default function AddProduct({
       : blankLook(),
   );
   const [tagText, setTagText] = useState('');
+  // Its formula name for pricing templates (one item; each variant has its own, in its row).
+  const [formulaName, setFormulaName] = useState('');
+  const named = variantRows.filter((r) => r.name.trim());
+  const checkName = (key: string, taken: string[] = []) => {
+    const problem = formulaNameProblem(key, { services, taken });
+    if (problem) throw Error(problem);
+  };
   const [name, setName] = useState(from ? `${from.description} (copy)`.slice(0, 160) : '');
   /** The new item(s) with their look: a display event after each item it creates. */
   const withLook = (events: (MaterialEvent | ServiceEvent)[]) => {
@@ -112,6 +119,15 @@ export default function AddProduct({
         minimum = Number(data.get('minimumStock') || 0);
       if (!name) throw Error(w('Enter a product name.'));
       if (withVariants) {
+        named.forEach((r, i) =>
+          checkName(
+            r.key,
+            named
+              .slice(0, i)
+              .map((x) => x.key)
+              .filter(Boolean),
+          ),
+        );
         await onSaveMany(
           withLook(
             newVariantProductEvents(
@@ -131,6 +147,7 @@ export default function AddProduct({
         onClose();
         return;
       }
+      checkName(formulaName);
       if (!Number.isFinite(stock) || stock < 0) throw Error('Opening stock must be zero or more.');
       const at = new Date().toISOString();
       const audit = { modifiedBy: actor.id, modifiedByLabel: actor.label, modifiedAt: at };
@@ -160,6 +177,7 @@ export default function AddProduct({
               materialId,
               price,
               shelfItem: true,
+              ...(formulaName ? { costing: { key: formulaName } } : {}),
               packPrices: pricing === 'ranges' ? [] : packPricesFrom(packs),
               priceTiers: pricing === 'ranges' ? tiersFrom(tiers) : [],
               ...audit,
@@ -315,7 +333,7 @@ export default function AddProduct({
               <button
                 type="button"
                 className="secondary"
-                onClick={() => setVariantRows((rows) => [...rows, { name: '', stock: '', minimum: '' }])}
+                onClick={() => setVariantRows((rows) => [...rows, blankVariant()])}
               >
                 <Icon name="add" /> Add variant
               </button>
@@ -336,6 +354,50 @@ export default function AddProduct({
             <PriceTiersField value={tiers} onChange={setTiers} basePrice={kobo(priceText)} />
           ) : (
             <PackPricesField value={packs} onChange={setPacks} unitPrice={kobo(priceText)} />
+          )}
+          {withVariants ? (
+            <details className="item-section">
+              <summary>
+                <strong>Pricing Templates</strong>
+                <small>
+                  {named.some((r) => r.key)
+                    ? named
+                        .map((r) => r.key)
+                        .filter(Boolean)
+                        .join(', ')
+                    : 'No formula names'}
+                </small>
+              </summary>
+              <p className="muted">{sectionHelp}</p>
+              {named.length ? (
+                variantRows.map((row, index) =>
+                  row.name.trim() ? (
+                    <FormulaNameField
+                      key={index}
+                      label={`${row.name.trim()} formula name`}
+                      itemName={`${name} ${row.name}`}
+                      value={row.key}
+                      onChange={(key) =>
+                        setVariantRows((rows) => rows.map((r, i) => (i === index ? { ...r, key } : r)))
+                      }
+                      services={services}
+                      taken={variantRows
+                        .filter((r, i) => i !== index && r.name.trim() && r.key)
+                        .map((r) => r.key)}
+                    />
+                  ) : null,
+                )
+              ) : (
+                <p className="muted">Name the variants first: each has its own formula name.</p>
+              )}
+            </details>
+          ) : (
+            <FormulaNameSection
+              itemName={name}
+              value={formulaName}
+              onChange={setFormulaName}
+              services={services}
+            />
           )}
           <details className="add-product-look">
             <summary>Icon, category{withVariants ? '' : ', code'} &amp; tags (optional)</summary>

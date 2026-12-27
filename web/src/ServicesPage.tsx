@@ -1,6 +1,23 @@
+import FormulaNameSection from './FormulaName';
+import MaterialCostField from './MaterialCostField';
+import { useTemplateAudit } from './TemplateFields';
+import { formulaNameProblem, withFormulaName } from './formula-names.mjs';
 import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
-import { currency, maskAmounts } from './screen-money';
+import ItemLookFields, { blankLook, codeTaken, type ItemLook } from './ItemLookFields';
+import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
+import {
+  convertCost,
+  costFields,
+  costMethod,
+  costMethodLabels,
+  costPriceFromFields,
+  costingFromFields,
+  materialCostFields,
+  materialCostSource,
+  ownBasis,
+} from './item-cost.mjs';
+import { currency, maskAmounts, useAmountsHidden } from './screen-money';
 import ListPricesDialog from './ListPricesDialog';
 import { activeLists, listName } from './price-lists.mjs';
 import { baseService } from './branches.mjs';
@@ -33,8 +50,9 @@ import { useWords } from './Words';
 import { useBusinessOptions } from './BusinessOptionsContext';
 type Props = {
   services: Service[];
-  /** Whose filters to remember: user, business and branch. */
   filterScope?: string;
+  /** Every pricing template (each branch's too), to say which use an item's formula name. */
+  templates?: { name: string; archived?: boolean }[];
   materials: Material[];
   ready: boolean;
   busy: boolean;
@@ -80,6 +98,15 @@ const ownerHelp =
   'changed and sold only at that branch (and branches whose catalogue comes from it).';
 const timestamp = (value: string) => new Date(value).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
 /** The material select's value for a choice of materials. */
+const methodHelp = {
+  material: 'follows the material’s cost',
+  own: 'the material’s cost plus what this item adds (printing, labour, ink…)',
+  total: 'one whole cost you set; it does not follow any price',
+} as const;
+const materialCostHelp = (borrowed: string, shared: number) =>
+  `${borrowed}Setting it here gives the material its own cost price, which it then always uses.${
+    shared ? ` It is also the cost for ${shared} other item(s) using this material.` : ''
+  }`;
 const CHOICE = '__choice';
 const CREATE = '__create_material';
 type StockDraft = {
@@ -91,6 +118,8 @@ type StockDraft = {
   mode: 'none' | 'add' | 'set';
   quantity: string;
   reason: string;
+  /** The material's own cost price in kobo (undefined: unchanged; null: cleared). */
+  costPrice?: number | null;
 };
 
 export default function ServicesPage({
@@ -106,6 +135,7 @@ export default function ServicesPage({
   soldAt,
   owners,
   filterScope = '',
+  templates = [],
 }: Props) {
   const [priceHere, setPriceHere] = useState<Service | null>(null);
   const [listsFor, setListsFor] = useState<Service | null>(null);
@@ -132,9 +162,35 @@ export default function ServicesPage({
   const [copyOf, setCopyOf] = useState<Service | null>(null);
   /** What the form starts from: the item being edited, or the one being copied. */
   const source = editing ?? (editor === 'new' ? copyOf : null);
-  const [costed, setCosted] = useState(false);
   const [privateItem, setPrivateItem] = useState(false);
+  // Formula name (Pricing Templates section), separate from the cost.
   const [costKey, setCostKey] = useState('');
+  // Cost (item-cost.mjs): the amount, per how many units, and whether it is on top of the material.
+  const [costText, setCostText] = useState('');
+  const [costPerText, setCostPerText] = useState('1');
+  // How the item is costed (item-cost.mjs): material cost only, material + additional, or fixed total.
+  const [method, setMethod] = useState<'material' | 'own' | 'total'>('total');
+  // A new item's method follows its material until someone picks one.
+  const [methodTouched, setMethodTouched] = useState(false);
+  // A change of method that moves the estimated cost must be confirmed (audit C1).
+  const [costChange, setCostChange] = useState<ReturnType<typeof convertCost> | null>(null);
+  // The cost as entered (or saved), which a change of method converts from.
+  const [costBase, setCostBase] = useState<{
+    method: 'material' | 'own' | 'total';
+    amount: string;
+    per: string;
+  }>({ method: 'total', amount: '', per: '1' });
+  const [costChangeOk, setCostChangeOk] = useState(false);
+  // The material's own cost price, as typed: an amount for a quantity; '' = none of its own.
+  const [materialCostTyped, setMaterialCostTyped] = useState({ amount: '', per: '1' });
+  // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
+  const hiddenAmounts = useAmountsHidden();
+  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
+  // Icon, category, code and tags, saved with the item.
+  const [look, setLook] = useState<ItemLook>(blankLook());
+  const [tagText, setTagText] = useState('');
+  // Stock & materials opens by itself when a new material or a choice of materials needs details.
+  const [stockOpen, setStockOpen] = useState(false);
   const [packs, setPacks] = useState<PackDraft>([]);
   const [tiers, setTiers] = useState<TierDraft>([]);
   // How the service is priced: one price, packs, quantity ranges, or entered at each sale.
@@ -185,9 +241,35 @@ export default function ServicesPage({
             : 'single',
     );
     setPriceText(s ? (s.price / 100).toFixed(2) : '');
-    setCosted(!!s?.costing);
     setPrivateItem(!!s?.private);
     setCostKey(s?.costing?.key ?? '');
+    setCostText(hasCost(s?.costing) ? (s!.costing!.amount! / 100).toFixed(2) : '');
+    setCostPerText(String(s?.costing?.per ?? 1));
+    // An item's method is read from what is stored; a new one starts as Fixed total cost until it
+    // gets a material (then Material cost only). Owner's decision 1, 26 Dec.
+    setMethod(s ? costMethod(s) : 'total');
+    // An item with no cost and no material has no method yet: it follows the material it is given.
+    setMethodTouched(!!s && (hasCost(s.costing) || !!s.materialId || !!s.materialOptions?.length));
+    setCostBase({
+      method: s ? costMethod(s) : 'total',
+      amount: hasCost(s?.costing) ? (s!.costing!.amount! / 100).toFixed(2) : '',
+      per: String(s?.costing?.per ?? 1),
+    });
+    setCostChange(null);
+    setCostChangeOk(false);
+    {
+      const m = s?.materialId ? materials.find((x) => x.id === s.materialId) : null;
+      setMaterialCostTyped(materialCostFields(m?.costPrice));
+    }
+    setLook({
+      icon: s?.icon ?? '',
+      category: s?.category ?? '',
+      code: s?.code ?? '',
+      tags: s?.tags ?? [],
+      minQuantity: s?.minQuantity ? String(s.minQuantity) : '',
+    });
+    setTagText('');
+    setStockOpen(false);
     setMaterialValue(s?.materialOptions?.length ? CHOICE : (s?.materialId ?? ''));
     setChoiceIds(s?.materialOptions ?? []);
     setChoicesOpen(!s?.materialOptions?.length);
@@ -204,6 +286,8 @@ export default function ServicesPage({
   /** Open a new item filled in from another: change what differs and save it as a new item. */
   const duplicate = (service: Service) => {
     openEditor(service);
+    // A code belongs to one item: the copy starts without one.
+    setLook((l) => ({ ...l, code: '' }));
     const name = `${baseService(service).description} (copy)`;
     setItemName(name);
     // A cost name is unique: the copy gets its own.
@@ -237,6 +321,18 @@ export default function ServicesPage({
     : [];
   function chooseMaterial(value: string) {
     setMaterialValue(value);
+    // Until a method is picked, a new item follows its material. Taking the material off an item keeps
+    // its estimated cost, as a fixed total.
+    if (!methodTouched) {
+      const next = value ? ('material' as const) : ('total' as const);
+      setMethod(next);
+      setCostBase({ method: next, amount: '', per: '1' });
+    } else if (!value) takeMaterialOff();
+    {
+      const m = materials.find((x) => x.id === value);
+      setMaterialCostTyped(materialCostFields(m?.costPrice));
+    }
+    if (value === CREATE || value === CHOICE) setStockOpen(true);
     setStockDraft(
       value === CREATE
         ? {
@@ -301,6 +397,211 @@ export default function ServicesPage({
       setError(cause instanceof Error ? cause.message : 'Could not save service.');
     }
   }
+  // ---- Cost (item-cost.mjs): three methods, chosen on purpose; nothing is guessed (audit C1–C3).
+  const realMaterial = !!linkedMaterial && materialValue !== CHOICE && materialValue !== CREATE;
+  const materialUnit =
+    linkedMaterial?.measurementUnit ?? (materialValue === CREATE ? stockDraft?.unit || 'unit' : 'item');
+  const naira = (k: number) => currency(Math.round(k));
+  /** The material as the form stands: a new one, or the linked one with the cost price as typed. */
+  const formMaterial = (() => {
+    if (!realMaterial && materialValue !== CREATE) return null;
+    let typed: number | null = null;
+    try {
+      typed = costPriceFromFields(materialCostTyped, linkedMaterial?.costPrice);
+    } catch {
+      // Not a price yet.
+    }
+    const base = realMaterial
+      ? linkedMaterial!
+      : { id: CREATE, name: stockDraft?.name || `The new ${w('material')}`, ownCostOnly: true };
+    return {
+      ...base,
+      costPrice: typed ?? undefined,
+      ownCostOnly: base.ownCostOnly || typeof linkedMaterial?.costPrice === 'number',
+    };
+  })();
+  // Its own cost price, or what an existing material borrows (never from this item).
+  const typedMaterialCost = formMaterial
+    ? materialCostSource({ materials: [formMaterial], services }, formMaterial.id, editing?.id ?? null)
+    : { kobo: null, source: null, item: null };
+  const materialCost = typedMaterialCost.kobo;
+  const ownPerUnit = (() => {
+    const amount = kobo(costText);
+    const per = Number(costPerText) || 1;
+    return costText.trim() && amount !== null ? amount / per : null;
+  })();
+  const estimated =
+    method === 'total'
+      ? ownPerUnit
+      : method === 'material'
+        ? materialValue === CHOICE
+          ? null
+          : materialCost
+        : materialValue === CHOICE
+          ? ownPerUnit
+          : materialCost === null
+            ? null
+            : materialCost + (ownPerUnit ?? 0);
+  const materialLine = !formMaterial
+    ? ''
+    : materialCost === null
+      ? `${shortLabel(formMaterial.name)}: cost unknown (no cost price of its own)`
+      : typedMaterialCost.source === 'borrowed'
+        ? `${shortLabel(formMaterial.name)} ${naira(materialCost)}, borrowed from ${typedMaterialCost.item}`
+        : `${shortLabel(formMaterial.name)} ${naira(materialCost)}`;
+  const costLine = (() => {
+    if (materialValue === CHOICE)
+      return method === 'own' && ownPerUnit !== null
+        ? `The ${w('material')} used is confirmed in production; its cost is added to this item's ${naira(ownPerUnit)}.`
+        : `The ${w('material')} used is confirmed in production; the job's cost follows it.`;
+    const per = formMaterial ? ` per ${materialUnit}` : ' per item';
+    if (method === 'total')
+      return ownPerUnit === null
+        ? 'Estimated cost unknown: enter the cost.'
+        : `Estimated cost ${naira(ownPerUnit)}${per} (fixed).`;
+    if (method === 'material')
+      return estimated === null
+        ? `${materialLine}. Estimated cost unknown.`
+        : `${materialLine} = estimated cost ${naira(estimated)}${per}.`;
+    return estimated === null
+      ? `${materialLine} + this item ${naira(ownPerUnit ?? 0)}: estimated cost unknown until the ${w('material')} has a cost.`
+      : `${materialLine} + this item ${naira(ownPerUnit ?? 0)} = estimated cost ${naira(estimated)}${per}${
+          sharedMaterialUsers.length
+            ? ` · the ${w('material')}'s cost price is shared with ${sharedMaterialUsers.length} other item(s)`
+            : ''
+        }.`;
+  })();
+  /** Change the method without moving the total by accident (convertCost; audit C1). */
+  const chooseMethod = (next: 'material' | 'own' | 'total') => {
+    setMethodTouched(true);
+    setError('');
+    if (next === method) return;
+    // Changes always start from what was entered, never from an earlier conversion: going back gives
+    // the same figures, and going round can't lose the change to confirm.
+    if (next === costBase.method) {
+      setMethod(next);
+      setCostText(costBase.amount);
+      setCostPerText(costBase.per);
+      setCostChange(null);
+      return;
+    }
+    // A choice of materials has no one material cost: its cost comes when the material is confirmed.
+    if (materialValue === CHOICE) {
+      setMethod(next);
+      setCostChange(null);
+      return;
+    }
+    const amount = costBase.amount.trim() ? kobo(costBase.amount) : null;
+    const result = convertCost(
+      { materials: formMaterial ? [formMaterial] : [], services },
+      {
+        id: editing?.id ?? '',
+        materialId: formMaterial?.id ?? null,
+        costing:
+          costBase.method === 'material' || amount === null
+            ? null
+            : {
+                amount,
+                per: Number(costBase.per) || 1,
+                ...(costBase.method === 'own' ? { basis: 'own' as const } : {}),
+              },
+      },
+      next,
+    );
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    const fields = costFields(result.costing);
+    setCostText(fields.amount);
+    setCostPerText(fields.per);
+    setMethod(next);
+    setCostChange(result.changesTotal ? result : null);
+    setCostChangeOk(false);
+  };
+  /** A cost typed by hand is what later changes of method start from. */
+  function typeCost(amount: string, per: string) {
+    setCostText(amount);
+    setCostPerText(per);
+    setCostChange(null);
+    setMethodTouched(true);
+    setCostBase({ method, amount, per });
+  }
+  /** Without its material an item has a fixed total cost: what it cost with it, when that is known. */
+  function takeMaterialOff() {
+    if (canSeeCosts && !(method === 'own' && materialCost === null)) return chooseMethod('total');
+    // The whole cost isn't known: what was entered for the item itself is what is left.
+    setMethod('total');
+    setCostBase({ method: 'total', amount: costText, per: costPerText });
+    setCostChange(null);
+  }
+  /** What a change of method does to the estimated cost, to confirm. */
+  const costChangeText = (() => {
+    if (!costChange) return '';
+    const { before = null, after = null, difference, dropped } = costChange;
+    const show = (k: number | null) => (k === null ? 'unknown' : naira(k));
+    const small = difference && Math.abs(difference) < 1;
+    return [
+      dropped ? `The additional cost of ${naira(dropped)} is removed.` : '',
+      small && !dropped
+        ? `The estimated cost moves by ${maskAmounts(`₦${(Math.abs(difference) / 100).toFixed(6)}`)} per ${materialUnit}: ${show(before)} has no exact amount this way.`
+        : before === after
+          ? ''
+          : `The estimated cost changes from ${show(before)} to ${show(after)}.`,
+      'I want this change.',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  })();
+  const costSummary = `${costMethodLabels[method]}: ${estimated === null ? 'unknown' : naira(estimated)}`;
+  const stockSummary =
+    materialValue === CHOICE
+      ? `A choice of ${choiceIds.length} ${w('materials')}`
+      : materialValue === CREATE
+        ? `New ${w('material')}`
+        : linkedMaterial
+          ? `${shortLabel(linkedMaterial.name)}${extraMaterials ? ` · ${w('materials')} added in production` : ''}`
+          : `No ${w('material')}`;
+  const stepsSummary = steps
+    ? `${steps.length} own step${steps.length === 1 ? '' : 's'}`
+    : "The business's usual steps";
+  const lookSummary =
+    [look.icon && 'icon', look.category, look.code, look.tags.length && `${look.tags.length} tag(s)`]
+      .filter(Boolean)
+      .join(' · ') || 'None set';
+  /** Icon, category, code and tags: saved after the item when they changed. */
+  const lookEvents = (id: string): FieldEvent[] => {
+    const tags = tagText.trim() ? cleanTags([...look.tags, tagText]) : look.tags;
+    const before = {
+      icon: editing ? (editing.icon ?? '') : '',
+      category: editing ? (editing.category ?? '') : '',
+      code: editing ? (editing.code ?? '') : '',
+      tags: editing ? (editing.tags ?? []) : [],
+      minQuantity: editing?.minQuantity ? String(editing.minQuantity) : '',
+    };
+    const same =
+      look.icon === before.icon &&
+      look.category.trim() === before.category &&
+      look.code.trim() === before.code &&
+      JSON.stringify(tags) === JSON.stringify(before.tags) &&
+      (look.minQuantity ?? '') === before.minQuantity;
+    if (same) return [];
+    if (codeTaken(services, look.code, id))
+      throw Error(`Another item already has the code ${look.code.trim()}.`);
+    return [
+      displayEvent(
+        { id, version: editing ? editing.version + 1 : 1 },
+        {
+          icon: look.icon,
+          category: look.category,
+          tags,
+          minQuantity: look.minQuantity ?? '',
+          code: cleanCode(look.code),
+        },
+        actor,
+      ) as FieldEvent,
+    ];
+  };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -308,23 +609,59 @@ export default function ServicesPage({
     try {
       const price = privateItem ? 0 : money(String(data.get('price')));
       const id = editing?.id ?? crypto.randomUUID();
-      const costText = String(data.get('costAmount') ?? '').trim();
-      // A formula name alone lets templates use the selling price; a cost is optional (needed when private).
-      const costing =
-        costed || privateItem
+      if (costChange && !costChangeOk) throw Error('Confirm the change to the estimated cost (Cost).');
+      const typedCost = method === 'material' ? '' : costText.trim();
+      if (method === 'own' && materialValue !== CHOICE && !formMaterial)
+        throw Error(`Material + additional cost needs a ${w('material')}. Choose Fixed total cost.`);
+      if (canSeeCosts && method === 'total' && materialValue && !typedCost)
+        throw Error('Enter the fixed total cost, or choose Material cost only.');
+      const key = costKey.trim();
+      const problem = formulaNameProblem(key, {
+        services,
+        templates,
+        ownId: editing?.id,
+        was: editing?.costing?.key,
+      });
+      if (problem) throw Error(problem);
+      if (privateItem && !key) throw Error('Give it a formula name (Pricing Templates).');
+      // The cost and the formula name are separate: either can be there without the other. The amount
+      // and quantity are kept exactly as typed (audit C3). Someone who can't see costs leaves them as
+      // they are.
+      const costing = canSeeCosts
+        ? withFormulaName(
+            costingFromFields(
+              { amount: typedCost, per: costPerText },
+              {
+                unit: String(data.get('costUnit') ?? '').trim() || undefined,
+                basis: method === 'own' ? 'own' : undefined,
+              },
+            ),
+            key,
+          )
+        : withFormulaName(source?.costing, key);
+      // The material's own cost price, when it changed here.
+      const materialCostPrice =
+        canSeeCosts && (realMaterial || materialValue === CREATE)
+          ? costPriceFromFields(materialCostTyped, linkedMaterial?.costPrice)
+          : (linkedMaterial?.costPrice ?? null);
+      const costDraft: StockDraft | null =
+        realMaterial && materialCostPrice !== (linkedMaterial!.costPrice ?? null)
           ? {
-              key: String(data.get('costKey') ?? '').trim(),
-              ...(costText
-                ? {
-                    amount: money(costText),
-                    per: Number(data.get('costPer') || 1),
-                    ...(String(data.get('costUnit') ?? '').trim()
-                      ? { unit: String(data.get('costUnit')).trim() }
-                      : {}),
-                  }
-                : {}),
+              ...(stockDraft ?? {
+                id: linkedMaterial!.id,
+                name: linkedMaterial!.name,
+                unit: linkedMaterial!.measurementUnit,
+                minimum: String(linkedMaterial!.minimumStock ?? 0),
+                requireSize: linkedMaterial!.requireSize,
+                mode: 'none' as const,
+                quantity: '',
+                reason: '',
+              }),
+              costPrice: materialCostPrice,
             }
-          : null;
+          : materialValue === CREATE && stockDraft && materialCostPrice !== null
+            ? { ...stockDraft, costPrice: materialCostPrice }
+            : stockDraft;
       const values = {
         id,
         baseVersion: editing?.version,
@@ -364,7 +701,7 @@ export default function ServicesPage({
         },
       };
       if (materialValue === CREATE && !stockDraft) throw Error('Enter base material details.');
-      await onSaveMany(itemMaterialEvents(ledgerFor(), event, stockDraft));
+      await onSaveMany([...itemMaterialEvents(ledgerFor(), event, costDraft), ...lookEvents(id)]);
       setError('');
       setEditor(null);
     } catch (cause) {
@@ -540,15 +877,21 @@ export default function ServicesPage({
                           )}
                           {service.costing && (
                             <small>
-                              In templates as <code>{service.costing.key}</code>
-                              {hasCost(service.costing) ? (
+                              {service.costing.key ? (
                                 <>
-                                  : cost {currency(service.costing.amount!)} for {service.costing.per}{' '}
-                                  {consumptionUnit(service, materials)} (₦
-                                  {canonical(costRate(service.costing))} each)
+                                  In templates as <code>{service.costing.key}</code>
                                 </>
                               ) : null}
-                              {!service.private && (
+                              {canSeeCosts && hasCost(service.costing) ? (
+                                <>
+                                  {service.costing.key ? ': ' : ''}
+                                  {ownBasis(service.costing) ? 'additional cost' : 'cost'}{' '}
+                                  {currency(service.costing.amount!)} for {service.costing.per}{' '}
+                                  {consumptionUnit(service, materials)}{' '}
+                                  {maskAmounts(`(₦${canonical(costRate(service.costing))} each)`)}
+                                </>
+                              ) : null}
+                              {!service.private && service.costing.key && (
                                 <>
                                   {' '}
                                   · selling price as <code>{service.costing.key}_price</code>
@@ -970,6 +1313,7 @@ export default function ServicesPage({
             id={formId}
             key={editing ? editing.id + ':' + editing.version : copyOf ? `copy:${copyOf.id}` : 'new'}
             onSubmit={submit}
+            onInvalidCapture={(e) => (e.target as HTMLElement).closest('details')?.setAttribute('open', '')}
           >
             <fieldset disabled={busy}>
               <div className="form-grid">
@@ -1019,273 +1363,14 @@ export default function ServicesPage({
                   </label>
                 )}
               </div>
-              {linkedMaterial && !stockDraft && (
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={linkedMaterial.archived}
-                  onClick={() =>
-                    setStockDraft({
-                      id: linkedMaterial.id,
-                      name: linkedMaterial.name,
-                      unit: linkedMaterial.measurementUnit,
-                      minimum: String(linkedMaterial.minimumStock ?? 0),
-                      requireSize: linkedMaterial.requireSize,
-                      mode: 'none',
-                      quantity: '',
-                      reason: '',
-                    })
-                  }
-                >
-                  <Icon name="edit" /> Edit base material
-                </button>
-              )}
-              {stockDraft && (
-                <fieldset className="material-choice">
-                  <legend>{stockDraft.id ? 'Edit base material' : 'Create base material'}</legend>
-                  {!!sharedMaterialUsers.length && (
-                    <p className="notice" role="note">
-                      This stock item is also used by{' '}
-                      {sharedMaterialUsers.map((s) => s.description).join(', ')}. Changes apply to all of
-                      them.
-                    </p>
-                  )}
-                  {linkedMaterial && (
-                    <p>
-                      Current stock: {linkedMaterial.available} {linkedMaterial.measurementUnit}
-                    </p>
-                  )}
-                  <div className="form-grid">
-                    <label>
-                      Material name
-                      <input
-                        aria-label="Material name"
-                        maxLength={160}
-                        value={stockDraft.name}
-                        placeholder="Uses the item name if left empty"
-                        onChange={(e) => setStockDraft({ ...stockDraft, name: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Material unit
-                      <select
-                        aria-label="Material unit"
-                        required
-                        value={stockDraft.unit}
-                        onChange={(e) => setStockDraft({ ...stockDraft, unit: e.target.value })}
-                      >
-                        {[...new Set([stockDraft.unit, ...units])].filter(Boolean).map((unit) => (
-                          <option key={unit}>{unit}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Minimum stock
-                      <input
-                        aria-label="Material minimum stock"
-                        type="number"
-                        min="0"
-                        step="0.001"
-                        required
-                        value={stockDraft.minimum}
-                        onChange={(e) => setStockDraft({ ...stockDraft, minimum: e.target.value })}
-                      />
-                    </label>
-                  </div>
-                  <label className="checkbox">
-                    <input
-                      type="checkbox"
-                      checked={stockDraft.requireSize}
-                      onChange={(e) => setStockDraft({ ...stockDraft, requireSize: e.target.checked })}
-                    />
-                    Require size
-                  </label>
-                  {stockDraft.id && (
-                    <label>
-                      Stock change
-                      <select
-                        aria-label="Material stock change"
-                        value={stockDraft.mode}
-                        onChange={(e) =>
-                          setStockDraft({
-                            ...stockDraft,
-                            mode: e.target.value as StockDraft['mode'],
-                            quantity: '',
-                            reason: '',
-                          })
-                        }
-                      >
-                        <option value="none">Leave stock unchanged</option>
-                        <option value="add">Add to stock</option>
-                        <option value="set">Set counted stock</option>
-                      </select>
-                    </label>
-                  )}
-                  {(!stockDraft.id || stockDraft.mode !== 'none') && (
-                    <label>
-                      {stockDraft.id ? 'Stock quantity' : 'Opening stock'}
-                      <input
-                        aria-label={stockDraft.id ? 'Material stock quantity' : 'Material opening stock'}
-                        type="number"
-                        min={stockDraft.mode === 'add' ? '0.001' : '0'}
-                        step="0.001"
-                        required
-                        value={stockDraft.quantity}
-                        onChange={(e) => setStockDraft({ ...stockDraft, quantity: e.target.value })}
-                      />
-                    </label>
-                  )}
-                  {stockDraft.id && stockDraft.mode !== 'none' && (
-                    <label>
-                      Reason
-                      <input
-                        aria-label="Material stock reason"
-                        required
-                        maxLength={500}
-                        value={stockDraft.reason}
-                        onChange={(e) => setStockDraft({ ...stockDraft, reason: e.target.value })}
-                      />
-                    </label>
-                  )}
-                  <small>The material and item changes are saved together when you save this item.</small>
-                </fieldset>
-              )}
               <label className="checkbox">
                 <input
                   type="checkbox"
                   checked={privateItem}
-                  onChange={(e) => {
-                    setPrivateItem(e.target.checked);
-                    if (e.target.checked) setCosted(true);
-                  }}
+                  onChange={(e) => setPrivateItem(e.target.checked)}
                 />
                 Private: used in pricing templates only, never sold
               </label>
-              {materialValue === CHOICE && !privateItem && (
-                <fieldset className="material-choice">
-                  <legend>{w('Materials that can do this job')}</legend>
-                  <p className="muted">
-                    {w(
-                      'Tick 2 to 10 materials with the same unit, for example 2 ft, 5 ft and 10 ft rolls. The price stays the same whichever is used. No stock is taken at the sale; staff confirm what was really used, and how much, when the job leaves the stage below.',
-                    )}
-                  </p>
-                  <details
-                    className="collapsible-list"
-                    open={choicesOpen}
-                    onToggle={(e) => setChoicesOpen(e.currentTarget.open)}
-                  >
-                    <summary>
-                      {choiceIds.length
-                        ? `${choiceIds.length} chosen: ${choiceIds
-                            .map((id) => shortLabel(materials.find((m) => m.id === id)?.name ?? ''))
-                            .join(', ')}`
-                        : w('Choose the materials')}
-                    </summary>
-                    <div className="material-choice-list">
-                      {materials
-                        .filter((m) => !m.archived || choiceIds.includes(m.id))
-                        .map((m) => (
-                          <label className="checkbox" key={m.id}>
-                            <input
-                              type="checkbox"
-                              checked={choiceIds.includes(m.id)}
-                              onChange={(e) =>
-                                setChoiceIds((ids) =>
-                                  e.target.checked ? [...ids, m.id] : ids.filter((x) => x !== m.id),
-                                )
-                              }
-                            />
-                            {shortLabel(m.name)}
-                            <small>
-                              {m.measurementUnit}
-                              {m.requireSize ? ' · by size' : ''}
-                              {m.archived ? ' · Archived' : ''}
-                            </small>
-                          </label>
-                        ))}
-                    </div>
-                  </details>
-                  <label>
-                    {w('Confirm material used when the job leaves')}
-                    <select value={confirmStage} onChange={(e) => setConfirmStage(e.target.value)}>
-                      {[...new Set([...confirmStages, confirmStage])].map((s) => (
-                        <option key={s} value={s}>
-                          {stage(s)}
-                        </option>
-                      ))}
-                    </select>
-                    <small>
-                      {w(
-                        'Moving a job past this stage, or straight to Completed, asks which material was used and how much.',
-                      )}
-                    </small>
-                  </label>
-                </fieldset>
-              )}
-              {materialValue && !privateItem && (
-                <label>
-                  {w('Material used per item')}
-                  <input
-                    aria-label="Material used per item"
-                    type="number"
-                    min="0.001"
-                    max="10000"
-                    step="0.001"
-                    value={perItemText}
-                    onChange={(e) => setPerItemText(e.target.value)}
-                  />
-                  <small>
-                    {w(
-                      'How many units of the material one item takes. Example: A2 lamination from film counted in A4 units uses 4 (A4 = 1, A3 = 2).',
-                    )}
-                  </small>
-                </label>
-              )}
-              {!privateItem && (
-                <ItemSteps value={steps} onChange={setSteps} kind={source?.shelfItem ? 'shelf' : 'service'} />
-              )}
-              {!privateItem && (
-                <fieldset className="choice-materials">
-                  <legend>{w('Materials added in production')}</legend>
-                  <label className="check-label">
-                    <input
-                      type="checkbox"
-                      checked={extraMaterials}
-                      onChange={(e) => setExtraMaterials(e.target.checked)}
-                    />
-                    {w('Accepts additional materials')}
-                  </label>
-                  {extraMaterials && (
-                    <label className="check-label">
-                      <input
-                        type="checkbox"
-                        checked={costCovered}
-                        onChange={(e) => setCostCovered(e.target.checked)}
-                      />
-                      {w("Their cost is already in this item's price")}
-                    </label>
-                  )}
-                  <small>
-                    {w(
-                      'In production, staff can add any material from stock with the amount used (for example board, lamination and glue for a paper bag). Stock is taken when added; the price does not change.',
-                    )}
-                  </small>
-                  {!source?.shelfItem && (
-                    <label>
-                      {w('Materials leave stock')}
-                      <select
-                        aria-label="Materials leave stock"
-                        value={leaveAt}
-                        onChange={(e) => setLeaveAt(e.target.value as typeof leaveAt)}
-                      >
-                        <option value="">As the business does (Business Settings)</option>
-                        <option value="checkout">At checkout</option>
-                        <option value="production">In production (at the materials check)</option>
-                      </select>
-                    </label>
-                  )}
-                </fieldset>
-              )}
               {!privateItem && (
                 <label>
                   How it is priced
@@ -1321,84 +1406,6 @@ export default function ServicesPage({
               {!privateItem && pricing === 'ranges' && (
                 <PriceTiersField value={tiers} onChange={setTiers} basePrice={kobo(priceText)} />
               )}
-              <label className="checkbox">
-                <input
-                  type="checkbox"
-                  checked={costed || privateItem}
-                  disabled={privateItem}
-                  onChange={(e) => setCosted(e.target.checked)}
-                />
-                Use in pricing templates (gives it a formula name)
-              </label>
-              {(costed || privateItem) && (
-                <div className="form-grid hint-grid">
-                  <label>
-                    Formula name
-                    <input
-                      name="costKey"
-                      required
-                      value={costKey}
-                      spellCheck={false}
-                      onChange={(e) => setCostKey(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))}
-                      onFocus={(e) => {
-                        if (!costKey) {
-                          const form = e.currentTarget.form;
-                          const name = String(new FormData(form!).get('description') ?? '');
-                          setCostKey(suggestCostKey(name, services, editing?.id));
-                        }
-                      }}
-                    />
-                    <small>
-                      Lowercase letters, numbers and _. Renaming it breaks formulas that use the old name.
-                    </small>
-                  </label>
-                  <label>
-                    {privateItem ? 'Cost (₦)' : 'Cost (₦, optional)'}
-                    <CurrencyInput
-                      name="costAmount"
-                      defaultValue={
-                        hasCost(source?.costing) ? (source!.costing!.amount! / 100).toFixed(2) : ''
-                      }
-                      required={privateItem}
-                    />
-                    <small>
-                      In formulas, <code>{costKey || 'name'}</code> is the cost
-                      {privateItem ? (
-                        ''
-                      ) : (
-                        <>
-                          {' '}
-                          and <code>{(costKey || 'name') + '_price'}</code> the selling price. Leave the cost
-                          empty to use only the selling price
-                        </>
-                      )}
-                      .
-                    </small>
-                  </label>
-                  <label>
-                    For how many units
-                    <input
-                      name="costPer"
-                      type="number"
-                      min="0.001"
-                      step="0.001"
-                      defaultValue={source?.costing?.per ?? 1}
-                    />
-                    <small>
-                      Units are the {w('material')}'s unit, or items. e.g. ₦5,000 for 500 sheets: enter 500.
-                    </small>
-                  </label>
-                  <label>
-                    Bought as (optional)
-                    <input
-                      name="costUnit"
-                      maxLength={40}
-                      defaultValue={source?.costing?.unit ?? ''}
-                      placeholder="e.g. ream"
-                    />
-                  </label>
-                </div>
-              )}
               <p className="muted">
                 {w(
                   'Shelf items skip the job stages: they are marked Collected as soon as they are sold, with no deadline.',
@@ -1409,6 +1416,412 @@ export default function ServicesPage({
                   'Choose No material for services such as cap pressing, shirt pressing or binding with customer-supplied materials. These use quantity × price and do not deduct stock. Linked materials retain their Require Size setting.',
                 )}
               </p>
+              <details
+                className="item-section"
+                open={stockOpen}
+                onToggle={(e) => setStockOpen(e.currentTarget.open)}
+              >
+                <summary>
+                  <strong>{w('Stock & materials')}</strong>
+                  <small>{stockSummary}</small>
+                </summary>
+                {linkedMaterial && !stockDraft && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={linkedMaterial.archived}
+                    onClick={() =>
+                      setStockDraft({
+                        id: linkedMaterial.id,
+                        name: linkedMaterial.name,
+                        unit: linkedMaterial.measurementUnit,
+                        minimum: String(linkedMaterial.minimumStock ?? 0),
+                        requireSize: linkedMaterial.requireSize,
+                        mode: 'none',
+                        quantity: '',
+                        reason: '',
+                      })
+                    }
+                  >
+                    <Icon name="edit" /> Edit base material
+                  </button>
+                )}
+                {stockDraft && (
+                  <fieldset className="material-choice">
+                    <legend>{stockDraft.id ? 'Edit base material' : 'Create base material'}</legend>
+                    {!!sharedMaterialUsers.length && (
+                      <p className="notice" role="note">
+                        This stock item is also used by{' '}
+                        {sharedMaterialUsers.map((s) => s.description).join(', ')}. Changes apply to all of
+                        them.
+                      </p>
+                    )}
+                    {linkedMaterial && (
+                      <p>
+                        Current stock: {linkedMaterial.available} {linkedMaterial.measurementUnit}
+                      </p>
+                    )}
+                    <div className="form-grid">
+                      <label>
+                        Material name
+                        <input
+                          aria-label="Material name"
+                          maxLength={160}
+                          value={stockDraft.name}
+                          placeholder="Uses the item name if left empty"
+                          onChange={(e) => setStockDraft({ ...stockDraft, name: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        Material unit
+                        <select
+                          aria-label="Material unit"
+                          required
+                          value={stockDraft.unit}
+                          onChange={(e) => setStockDraft({ ...stockDraft, unit: e.target.value })}
+                        >
+                          {[...new Set([stockDraft.unit, ...units])].filter(Boolean).map((unit) => (
+                            <option key={unit}>{unit}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Minimum stock
+                        <input
+                          aria-label="Material minimum stock"
+                          type="number"
+                          min="0"
+                          step="0.001"
+                          required
+                          value={stockDraft.minimum}
+                          onChange={(e) => setStockDraft({ ...stockDraft, minimum: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                    <label className="checkbox">
+                      <input
+                        type="checkbox"
+                        checked={stockDraft.requireSize}
+                        onChange={(e) => setStockDraft({ ...stockDraft, requireSize: e.target.checked })}
+                      />
+                      Require size
+                    </label>
+                    {stockDraft.id && (
+                      <label>
+                        Stock change
+                        <select
+                          aria-label="Material stock change"
+                          value={stockDraft.mode}
+                          onChange={(e) =>
+                            setStockDraft({
+                              ...stockDraft,
+                              mode: e.target.value as StockDraft['mode'],
+                              quantity: '',
+                              reason: '',
+                            })
+                          }
+                        >
+                          <option value="none">Leave stock unchanged</option>
+                          <option value="add">Add to stock</option>
+                          <option value="set">Set counted stock</option>
+                        </select>
+                      </label>
+                    )}
+                    {(!stockDraft.id || stockDraft.mode !== 'none') && (
+                      <label>
+                        {stockDraft.id ? 'Stock quantity' : 'Opening stock'}
+                        <input
+                          aria-label={stockDraft.id ? 'Material stock quantity' : 'Material opening stock'}
+                          type="number"
+                          min={stockDraft.mode === 'add' ? '0.001' : '0'}
+                          step="0.001"
+                          required
+                          value={stockDraft.quantity}
+                          onChange={(e) => setStockDraft({ ...stockDraft, quantity: e.target.value })}
+                        />
+                      </label>
+                    )}
+                    {stockDraft.id && stockDraft.mode !== 'none' && (
+                      <label>
+                        Reason
+                        <input
+                          aria-label="Material stock reason"
+                          required
+                          maxLength={500}
+                          value={stockDraft.reason}
+                          onChange={(e) => setStockDraft({ ...stockDraft, reason: e.target.value })}
+                        />
+                      </label>
+                    )}
+                    <small>The material and item changes are saved together when you save this item.</small>
+                  </fieldset>
+                )}
+                {materialValue === CHOICE && !privateItem && (
+                  <fieldset className="material-choice">
+                    <legend>{w('Materials that can do this job')}</legend>
+                    <p className="muted">
+                      {w(
+                        'Tick 2 to 10 materials with the same unit, for example 2 ft, 5 ft and 10 ft rolls. The price stays the same whichever is used. No stock is taken at the sale; staff confirm what was really used, and how much, when the job leaves the stage below.',
+                      )}
+                    </p>
+                    <details
+                      className="collapsible-list"
+                      open={choicesOpen}
+                      onToggle={(e) => setChoicesOpen(e.currentTarget.open)}
+                    >
+                      <summary>
+                        {choiceIds.length
+                          ? `${choiceIds.length} chosen: ${choiceIds
+                              .map((id) => shortLabel(materials.find((m) => m.id === id)?.name ?? ''))
+                              .join(', ')}`
+                          : w('Choose the materials')}
+                      </summary>
+                      <div className="material-choice-list">
+                        {materials
+                          .filter((m) => !m.archived || choiceIds.includes(m.id))
+                          .map((m) => (
+                            <label className="checkbox" key={m.id}>
+                              <input
+                                type="checkbox"
+                                checked={choiceIds.includes(m.id)}
+                                onChange={(e) =>
+                                  setChoiceIds((ids) =>
+                                    e.target.checked ? [...ids, m.id] : ids.filter((x) => x !== m.id),
+                                  )
+                                }
+                              />
+                              {shortLabel(m.name)}
+                              <small>
+                                {m.measurementUnit}
+                                {m.requireSize ? ' · by size' : ''}
+                                {m.archived ? ' · Archived' : ''}
+                              </small>
+                            </label>
+                          ))}
+                      </div>
+                    </details>
+                    <label>
+                      {w('Confirm material used when the job leaves')}
+                      <select value={confirmStage} onChange={(e) => setConfirmStage(e.target.value)}>
+                        {[...new Set([...confirmStages, confirmStage])].map((s) => (
+                          <option key={s} value={s}>
+                            {stage(s)}
+                          </option>
+                        ))}
+                      </select>
+                      <small>
+                        {w(
+                          'Moving a job past this stage, or straight to Completed, asks which material was used and how much.',
+                        )}
+                      </small>
+                    </label>
+                  </fieldset>
+                )}
+                {materialValue && !privateItem && (
+                  <label>
+                    {w('Material used per item')}
+                    <input
+                      aria-label="Material used per item"
+                      type="number"
+                      min="0.001"
+                      max="10000"
+                      step="0.001"
+                      value={perItemText}
+                      onChange={(e) => setPerItemText(e.target.value)}
+                    />
+                    <small>
+                      {w(
+                        'How many units of the material one item takes. Example: A2 lamination from film counted in A4 units uses 4 (A4 = 1, A3 = 2).',
+                      )}
+                    </small>
+                  </label>
+                )}
+                {!privateItem && (
+                  <fieldset className="choice-materials">
+                    <legend>{w('Materials added in production')}</legend>
+                    <label className="check-label">
+                      <input
+                        type="checkbox"
+                        checked={extraMaterials}
+                        onChange={(e) => setExtraMaterials(e.target.checked)}
+                      />
+                      {w('Accepts additional materials')}
+                    </label>
+                    {extraMaterials && (
+                      <label className="check-label">
+                        <input
+                          type="checkbox"
+                          checked={costCovered}
+                          onChange={(e) => setCostCovered(e.target.checked)}
+                        />
+                        {w("Their cost is already in this item's price")}
+                      </label>
+                    )}
+                    <small>
+                      {w(
+                        'In production, staff can add any material from stock with the amount used (for example board, lamination and glue for a paper bag). Stock is taken when added; the price does not change.',
+                      )}
+                    </small>
+                    {!source?.shelfItem && (
+                      <label>
+                        {w('Materials leave stock')}
+                        <select
+                          aria-label="Materials leave stock"
+                          value={leaveAt}
+                          onChange={(e) => setLeaveAt(e.target.value as typeof leaveAt)}
+                        >
+                          <option value="">As the business does (Business Settings)</option>
+                          <option value="checkout">At checkout</option>
+                          <option value="production">In production (at the materials check)</option>
+                        </select>
+                      </label>
+                    )}
+                  </fieldset>
+                )}
+              </details>
+              {canSeeCosts && (
+                <details className="item-section">
+                  <summary>
+                    <strong>Cost</strong>
+                    <small>{costSummary}</small>
+                  </summary>
+                  {costLine && <p className="cost-line">{costLine}</p>}
+                  {(realMaterial || materialValue === CHOICE || materialValue === CREATE) && (
+                    <fieldset className="cost-methods">
+                      <legend>How this item is costed</legend>
+                      {(['material', 'own', 'total'] as const).map((m) => (
+                        <label className="check-label" key={m}>
+                          <input
+                            type="radio"
+                            name="costMethod"
+                            checked={method === m}
+                            onChange={() => chooseMethod(m)}
+                          />
+                          <span>
+                            {costMethodLabels[m]}
+                            <small>{methodHelp[m]}</small>
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  {costChange && (
+                    <label className="check-label notice">
+                      <input
+                        type="checkbox"
+                        checked={costChangeOk}
+                        onChange={(e) => setCostChangeOk(e.target.checked)}
+                      />
+                      {costChangeText}
+                    </label>
+                  )}
+                  {formMaterial && (
+                    <MaterialCostField
+                      label={`${w('Material')} cost price`}
+                      unit={materialUnit}
+                      amount={materialCostTyped.amount}
+                      per={materialCostTyped.per}
+                      onChange={setMaterialCostTyped}
+                      help={materialCostHelp(
+                        typedMaterialCost.source === 'borrowed'
+                          ? `It now borrows ${naira(typedMaterialCost.kobo ?? 0)} from ${typedMaterialCost.item}. `
+                          : '',
+                        sharedMaterialUsers.length,
+                      )}
+                    />
+                  )}
+                  {method !== 'material' && (
+                    <div className="form-grid hint-grid">
+                      <label>
+                        {privateItem
+                          ? 'Cost (₦)'
+                          : method === 'own'
+                            ? 'Additional cost (₦, optional)'
+                            : 'Fixed total cost (₦, optional)'}
+                        <CurrencyInput
+                          name="costAmount"
+                          aria-label="Cost amount"
+                          value={costText}
+                          onValueChange={(v) => {
+                            typeCost(v, costPerText);
+                          }}
+                          required={privateItem && !formMaterial}
+                        />
+                        <small>
+                          {method === 'own'
+                            ? `What this item adds on top of the ${w('material')}: printing, labour, ink…`
+                            : 'What it costs you in all. It does not follow any price.'}
+                        </small>
+                      </label>
+                      <label>
+                        For how many units
+                        <input
+                          name="costPer"
+                          type="number"
+                          min="0.001"
+                          step="0.001"
+                          value={costPerText}
+                          onChange={(e) => typeCost(costText, e.target.value)}
+                        />
+                        <small>
+                          Units are the {w('material')}'s unit, or items. e.g. ₦5,000 for 500 sheets: enter
+                          500. Kept exactly as typed.
+                        </small>
+                      </label>
+                      <label>
+                        Bought as (optional)
+                        <input
+                          name="costUnit"
+                          maxLength={40}
+                          defaultValue={source?.costing?.unit ?? ''}
+                          placeholder="e.g. ream"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </details>
+              )}
+              <FormulaNameSection
+                itemName={itemName}
+                value={costKey}
+                onChange={setCostKey}
+                services={services}
+                templates={templates}
+                ownId={editing?.id}
+                was={editing?.costing?.key}
+                privateItem={privateItem}
+              />
+              {!privateItem && (
+                <details className="item-section">
+                  <summary>
+                    <strong>Production steps</strong>
+                    <small>{stepsSummary}</small>
+                  </summary>
+                  <ItemSteps
+                    value={steps}
+                    onChange={setSteps}
+                    kind={source?.shelfItem ? 'shelf' : 'service'}
+                  />
+                </details>
+              )}
+              {!privateItem && (
+                <details className="item-section">
+                  <summary>
+                    <strong>Look: icon, category, code & tags</strong>
+                    <small>{lookSummary}</small>
+                  </summary>
+                  <ItemLookFields
+                    look={look}
+                    onChange={setLook}
+                    services={services}
+                    serviceId={editing?.id ?? ''}
+                    name={itemName}
+                    onError={setError}
+                    tagText={tagText}
+                    setTagText={setTagText}
+                  />
+                </details>
+              )}
             </fieldset>
           </form>
         </Modal>
