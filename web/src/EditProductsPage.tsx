@@ -1,3 +1,4 @@
+import { useMoneyRights } from './MoneyRights';
 import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import { currency } from './screen-money';
@@ -67,6 +68,7 @@ export default function EditProductsPage({
   const [listsFor, setListsFor] = useState<Service | null>(null);
   const live = (m: Material) => ledger.materials.find((x) => x.id === m.id) ?? m;
   const { w } = useWords();
+  const rights = useMoneyRights();
   const [adding, setAdding] = useState(false);
   // Duplicate: a new product filled in from this one, with its own new stock item.
   const [copying, setCopying] = useState<Service | null>(null);
@@ -113,7 +115,7 @@ export default function EditProductsPage({
             <Icon name="materials" /> Reorder list{toReorder ? ` (${toReorder})` : ''}
           </button>
         )}
-        {onSaveMany && actor && (
+        {onSaveMany && actor && rights.editPrices && (
           <button type="button" disabled={!ready || busy} onClick={() => setAdding(true)}>
             <Icon name="add" /> {w('Add product')}
           </button>
@@ -210,7 +212,7 @@ export default function EditProductsPage({
                           <button className="text-button" disabled={busy} onClick={() => onEdit(service.id)}>
                             <Icon name="edit" /> Edit
                           </button>
-                          {onSaveMany && actor && service.shelfItem && material && (
+                          {onSaveMany && actor && rights.editPrices && service.shelfItem && material && (
                             <button
                               className="text-button"
                               disabled={busy}
@@ -226,7 +228,7 @@ export default function EditProductsPage({
                               <Icon name="edit" /> Icon, code & tags
                             </button>
                           )}
-                          {onSaveMany && actor && activeLists().length > 0 && (
+                          {onSaveMany && actor && rights.editPrices && activeLists().length > 0 && (
                             <button
                               className="text-button"
                               disabled={busy}

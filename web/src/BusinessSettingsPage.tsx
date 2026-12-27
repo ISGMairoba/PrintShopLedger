@@ -1,3 +1,4 @@
+import { moneyPermissions, moneyRanks } from './money-rights.mjs';
 import { hiddenAtStart, setHiddenAtStart } from './screen-money';
 import TeamWorkSettings from './TeamWorkSettings';
 import SearchSelect from './SearchSelect';
@@ -1108,37 +1109,58 @@ export default function BusinessSettingsPage({
                     )}
                   </small>
                 </label>
-                <fieldset className="template-option-set">
-                  <legend>Who can see template costs and profit (Internal job & audit)</legend>
-                  {(
-                    [
-                      [1, 'Cashier'],
-                      [2, 'Admin'],
-                      [3, 'Manager'],
-                    ] as const
-                  ).map(([rank, label]) => {
-                    const ranks = draft.pricing.auditRanks ?? [2, 3];
-                    return (
-                      <label className="check-label" key={rank}>
-                        <input
-                          type="checkbox"
-                          checked={ranks.includes(rank)}
-                          onChange={(e) =>
-                            field('pricing', {
-                              ...draft.pricing,
-                              auditRanks: e.target.checked
-                                ? [...ranks, rank].sort()
-                                : ranks.filter((r) => r !== rank),
-                            })
-                          }
-                        />
-                        {label}
-                      </label>
-                    );
-                  })}
+                <fieldset className="money-permissions" disabled={accessLevel < 4}>
+                  <legend>Costs, prices and profit</legend>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Who can</th>
+                        {['Cashier', 'Admin', 'Manager'].map((label) => (
+                          <th scope="col" key={label}>
+                            {label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {moneyPermissions.map(({ key, label, ranks: able }) => {
+                        const set = moneyRanks(draft.pricing);
+                        const ranks: number[] = set[key];
+                        return (
+                          <tr key={key}>
+                            <th scope="row">{label}</th>
+                            {[1, 2, 3].map((rank) => (
+                              <td key={rank}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${label}: ${['Cashier', 'Admin', 'Manager'][rank - 1]}`}
+                                  disabled={
+                                    !able.includes(rank) ||
+                                    (key === 'costEditRanks' && !set.auditRanks.includes(rank))
+                                  }
+                                  checked={ranks.includes(rank)}
+                                  onChange={(e) =>
+                                    field('pricing', {
+                                      ...draft.pricing,
+                                      // Written out together, so changing one never changes another.
+                                      ...set,
+                                      [key]: e.target.checked
+                                        ? [...ranks, rank].sort()
+                                        : ranks.filter((r) => r !== rank),
+                                    })
+                                  }
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                   <small>
-                    General Manager and Developer can always see them. Everyone else sees the client and staff
-                    views only.
+                    General Manager and Developer always have all four, and only they can change this. Working
+                    at every branch gives none of them. Changing costs needs seeing them. Someone who sees
+                    profit can work out costs from it.
                   </small>
                 </fieldset>
                 {sectionSave('Pricing templates', ['pricing'])}

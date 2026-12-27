@@ -298,7 +298,14 @@ export function withBranchSettings(settings, id) {
  * full copies alone until the manager explicitly returns them to inheritance. */
 export function pricingOverride(previous, before, next) {
   const own = { ...previous };
-  for (const key of ['enabled', 'customRank', 'auditRanks']) {
+  for (const key of [
+    'enabled',
+    'customRank',
+    'auditRanks',
+    'costEditRanks',
+    'priceEditRanks',
+    'profitRanks',
+  ]) {
     if (JSON.stringify(before[key]) !== JSON.stringify(next[key])) own[key] = next[key];
   }
   return own;

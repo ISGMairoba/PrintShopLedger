@@ -1,3 +1,4 @@
+import { moneyPermissions } from './money-rights.mjs';
 import { listTemplate, validListRates } from './price-lists.mjs';
 import { materialRate, ownBasis, templateCost } from './item-cost.mjs';
 import { validSteps } from './workflow-steps.mjs';
@@ -48,7 +49,7 @@ export {
 export const pricingDefaults = () => ({
   enabled: false,
   maxTemplates: 100,
-  auditRanks: [2, 3],
+  auditRanks: [3],
   templates: [],
 });
 /** The most active templates a business may choose to allow. */
@@ -448,21 +449,29 @@ export function validatePricingSettings(input = pricingDefaults()) {
     if (!out.archived) names.add(out.name.toLowerCase());
     return out;
   });
-  // Who may see costs and profit (internal audit). Developers always can.
-  const auditRanks = input.auditRanks ?? [2, 3];
-  if (
-    !Array.isArray(auditRanks) ||
-    auditRanks.some((r) => ![1, 2, 3].includes(r)) ||
-    new Set(auditRanks).size !== auditRanks.length
-  )
-    throw Error('Choose which ranks may see template costs.');
+  // The money permissions (money-rights.mjs): who sees costs (Managers and above unless set), and,
+  // when set, who changes costs and selling prices and who sees profit.
+  const rights = Object.fromEntries(
+    moneyPermissions
+      .filter(({ key }) => key === 'auditRanks' || input[key] !== undefined)
+      .map(({ key, label, ranks: able }) => {
+        const ranks = input[key] ?? [3];
+        if (
+          !Array.isArray(ranks) ||
+          ranks.some((r) => !able.includes(r)) ||
+          new Set(ranks).size !== ranks.length
+        )
+          throw Error(`Choose which ranks have this permission: ${label}.`);
+        return [key, [...ranks].sort()];
+      }),
+  );
   // Who may build a custom price at a sale or quotation (Admins and above unless set).
   const customRank = input.customRank ?? 2;
   if (![1, 2, 3, 4, 5].includes(customRank)) throw Error('Choose who may build a custom price.');
   return {
     enabled: input.enabled,
     maxTemplates,
-    auditRanks: [...auditRanks].sort(),
+    ...rights,
     ...(input.customRank !== undefined ? { customRank } : {}),
     templates,
   };
@@ -1152,9 +1161,6 @@ export function computedSpecs(template, outputs = [], clientOnly = false) {
     })
     .filter(Boolean);
 }
-/** Whether this rank may see template costs and profit. Developers always can. */
-export const canSeeTemplateCosts = (pricing, rank) =>
-  rank >= 4 || (pricing?.auditRanks ?? [2, 3]).includes(rank);
 /** A snapshot's value for a name (for showing formulas with their numbers). */
 export function snapshotValue(snapshot, quantity, name) {
   if (name === 'quantity') return String(quantity);
