@@ -4,6 +4,7 @@ import { useWords } from './Words';
 import Icon from './Icon';
 import HistoryCheck from './HistoryCheck';
 import type { Ledger } from './types';
+import { KEEP_AFTER, keepAfter, keptBecause, setKeepAfter } from './device-cleanup.mjs';
 import { KEEP_CHOICES, businessKeepChoice, deviceChoice } from './history-keep.mjs';
 
 const mb = (bytes: number | null) => (bytes === null ? '—' : `${Math.round(bytes / 1048576)} MB`);
@@ -18,7 +19,13 @@ export default function DeviceStorageCard({
   onSyncAll,
   history,
   onKeepChange,
+  person = '',
+  keptCopies = [],
 }: {
+  /** Whose own-device choice this is (what happens to their copy when they sign out). */
+  person?: string;
+  /** Copies of people who signed out that can't be cleared yet, and why. */
+  keptCopies?: { scope: string; why: string[] }[];
   pending: number;
   lastSynced?: string;
   lastVerifiedAt?: string;
@@ -42,6 +49,7 @@ export default function DeviceStorageCard({
   const businessLabel =
     KEEP_CHOICES.find(([v]) => v === (history ? businessKeepChoice(history.scope) : 'all'))?.[1] ??
     'Everything';
+  const [after, setAfter] = useState(() => keepAfter(person));
   const [keepError, setKeepError] = useState('');
   const cutoff = history?.ledger.historySummary?.cutoff;
   return (
@@ -147,6 +155,47 @@ export default function DeviceStorageCard({
           {keepError && (
             <p className="danger-text" role="alert">
               {keepError}
+            </p>
+          )}
+        </div>
+      )}
+      {person && (
+        <div className="device-keep">
+          <label>
+            {w('When I sign out of this device')}
+            <select
+              value={after}
+              onChange={(e) => {
+                try {
+                  setKeepAfter(person, e.target.value);
+                  setAfter(e.target.value);
+                  setKeepError('');
+                } catch (cause) {
+                  setKeepError(cause instanceof Error ? cause.message : String(cause));
+                }
+              }}
+            >
+              {KEEP_AFTER.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="muted">
+            {after === 'shared'
+              ? 'Your copy of the business is removed from this device when you sign out, once all your work has been sent. Signing in again downloads it.'
+              : 'Only for your own phone or computer: anyone who can open this device can reach what it holds.'}
+          </p>
+          {keptCopies.length > 0 && (
+            <p className="notice" role="status">
+              {keptCopies.length === 1
+                ? 'The copy of someone who signed out is still here: '
+                : `The copies of ${keptCopies.length} people who signed out are still here: `}
+              {[...new Set(keptCopies.flatMap((k) => k.why))]
+                .map((why) => keptBecause[why as keyof typeof keptBecause] ?? why)
+                .join(', ')}
+              . It is removed by itself once that is finished.
             </p>
           )}
         </div>
