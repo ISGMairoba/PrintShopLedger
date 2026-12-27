@@ -539,7 +539,17 @@ function QuotationSummary({ quote }: { quote: Quotation }) {
   );
 }
 
-function QuotationEditor({
+export type OrderQuoteDraft = {
+  lines: Line[];
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  orderDiscount: DiscountDraft;
+  priceList: string;
+};
+
+export function QuotationEditor({
+  order,
   defaultTerms,
   ledger,
   descriptionMode,
@@ -555,6 +565,7 @@ function QuotationEditor({
   ledger: Ledger;
   descriptionMode: string;
   defaultTerms: string;
+  order?: OrderQuoteDraft;
   quote: Quotation | null;
   /** Duplicate: fill a new quotation from this one (new number, today's date and prices). */
   copyOf?: Quotation | null;
@@ -569,11 +580,12 @@ function QuotationEditor({
   const customers = ledger.customers.filter((c) => !c.archived);
   const from = quote ?? copyOf;
   const [customerText, setCustomerText] = useState(() => {
-    const saved = from?.customerId ? customers.find((c) => c.id === from.customerId) : null;
-    return saved ? customerLabel(saved) : (from?.customerName ?? '');
+    const id = order?.customerId ?? from?.customerId;
+    const saved = id ? customers.find((c) => c.id === id) : null;
+    return saved ? customerLabel(saved) : (order?.customerName ?? from?.customerName ?? '');
   });
   const formId = useId();
-  const [phone, setPhone] = useState(from?.customerPhone ?? '');
+  const [phone, setPhone] = useState(order?.customerPhone ?? from?.customerPhone ?? '');
   const [validUntil, setValidUntil] = useState(quote?.validUntil ?? defaultValidUntil());
   const [note, setNote] = useState(from?.note ?? '');
   const [termsAndConditions, setTermsAndConditions] = useState(
@@ -581,8 +593,9 @@ function QuotationEditor({
   );
   // Duplicate: the old line each line was copied from, for its old price.
   const [copied] = useState(() => (copyOf ? copyQuotationLines(copyOf, () => crypto.randomUUID()) : null));
-  const [lines, setLines] = useState<Line[]>(() =>
-    from
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (order) return order.lines;
+    return from
       ? from.lines.map((l, i) => ({
           id: copied ? copied.ids[i] : l.id,
           serviceId: l.serviceId,
@@ -608,13 +621,16 @@ function QuotationEditor({
               quantity: start.quantity,
             },
           ]
-        : [newLine()],
+        : [newLine()];
+  });
+  const [orderDiscount, setOrderDiscount] = useState<DiscountDraft>(
+    () => order?.orderDiscount ?? discountDraft(from?.orderDiscount),
   );
-  const [orderDiscount, setOrderDiscount] = useState<DiscountDraft>(() => discountDraft(from?.orderDiscount));
   const [error, setError] = useFeedbackMessage('error');
   const savedCustomer = customers.find((c) => customerLabel(c) === customerText) ?? null;
   // The price list (Wholesale…): the customer's own, unless someone allowed changed it for them.
   const [listPick, setListPick] = useState<{ customer: string; list: string } | null>(() => {
+    if (order) return { customer: customerText, list: order.priceList };
     const list = from?.lines.find((l) => l.priceList)?.priceList;
     return from ? { customer: customerText, list: list ?? '' } : null;
   });
@@ -709,6 +725,12 @@ function QuotationEditor({
         <div className="notice" role="alert">
           {error}
         </div>
+      )}
+      {order && (
+        <p className="muted">
+          Review prices and terms. Saving creates only a quotation. No payment, stock change or order will be
+          recorded. Cancel to return to your order.
+        </p>
       )}
       {copyOf && copied && (
         <p className="muted">

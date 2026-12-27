@@ -87,6 +87,18 @@ try {
       const button = page.getByRole('button', { name: /^Tags/ });
       const row = page.getByRole('group', { name: 'Filter by tag' });
       await button.waitFor();
+      if (where === 'Services') {
+        const filters = page.getByRole('button', { name: 'Filters', exact: true });
+        const add = page.getByRole('button', { name: 'Add service', exact: true });
+        const search = page.getByLabel('Search services', { exact: true });
+        const first = await search.boundingBox();
+        assert.ok(Math.abs(first.y - (await button.boundingBox()).y) < 4);
+        if (!mobile) assert.ok(Math.abs(first.y - (await add.boundingBox()).y) < 4);
+        await filters.click();
+        await page.getByLabel('Service status').waitFor();
+        await filters.click();
+        assert.ok(await overflow());
+      }
       assert.equal(await row.count(), 0, 'The tags start hidden');
       assert.equal(await page.getByText('Clear filters').count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Reset filters' }).count(), 0);
