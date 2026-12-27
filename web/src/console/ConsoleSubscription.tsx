@@ -164,6 +164,11 @@ export function ConsoleSubscription({
       setBusy(false);
     }
   }
+  const expected = {
+    expectedStatus: detail?.subscription?.status ?? null,
+    expectedExpiry: detail?.subscription?.expiresAt ?? null,
+    expectedPlan: detail?.subscription?.planId ?? null,
+  };
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (draft.expiresOn && draft.expiresOn < draft.startsOn) {
@@ -173,6 +178,7 @@ export function ConsoleSubscription({
     void act(
       () =>
         saveSubscription(shopId, {
+          ...expected,
           planId: draft.planId || null,
           status: draft.status,
           startsAt: startOf(draft.startsOn),
@@ -460,7 +466,7 @@ export function ConsoleSubscription({
                   extendedTo: extendTo ? endOf(extendTo) : null,
                   note: String(f.get('note') ?? '').trim(),
                   intentId: intent.current,
-                  expectedPlan: sub?.planId ?? null,
+                  ...expected,
                 }).then((saved) => {
                   intent.current = crypto.randomUUID();
                   form.reset();

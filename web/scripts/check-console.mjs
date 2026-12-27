@@ -735,6 +735,7 @@ try {
     const sub = saved.at(-1);
     assert.equal(sub[0], 'console_save_subscription');
     assert.equal(sub[1].planId, 'standard');
+    assert.equal(sub[1].expectedExpiry, '2099-11-30T22:59:59Z');
     assert.equal(sub[1].expiryMode, 'pages_off');
     assert.deepEqual(sub[1].pagesOff, ['Reports', 'Point of Service']);
     assert.equal(sub[1].expiresAt, '2099-11-30T23:59:59+01:00');
@@ -760,6 +761,7 @@ try {
     assert.equal(paid[0], 'console_record_payment');
     assert.equal(paid[1].amount, 5000000);
     assert.equal(paid[1].method, 'Cash');
+    assert.equal(paid[1].expectedStatus, 'active');
     assert.equal(paid[1].extendedTo, '2099-12-30T23:59:59+01:00');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({

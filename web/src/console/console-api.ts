@@ -248,7 +248,12 @@ export const plans = () => call<Plan[]>('console_plans');
 export const savePlan = (plan: Plan) => call<null>('console_save_plan', { p_plan: plan });
 export const subscription = (shopId: string) =>
   call<SubscriptionDetail>('console_subscription', { p_shop: shopId });
-export const saveSubscription = (shopId: string, sub: Subscription & { reason: string }) =>
+type ExpectedTerms = {
+  expectedStatus: Subscription['status'] | null;
+  expectedExpiry: string | null;
+  expectedPlan: string | null;
+};
+export const saveSubscription = (shopId: string, sub: Subscription & { reason: string } & ExpectedTerms) =>
   call<null>('console_save_subscription', { p_shop: shopId, p_sub: sub });
 export const recordPayment = (
   shopId: string,
@@ -261,8 +266,7 @@ export const recordPayment = (
     note: string;
     /** The same for every try of one payment (AUD-26): a retry returns the payment already recorded. */
     intentId?: string;
-    expectedPlan?: string | null;
-  },
+  } & ExpectedTerms,
 ) =>
   call<{ id: string; receiptNo: number; repeated?: boolean }>('console_record_payment', {
     p_shop: shopId,

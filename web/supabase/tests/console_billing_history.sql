@@ -23,6 +23,17 @@ begin
     perform public.console_record_payment(shop,args||'{"amount":200000}'::jsonb);
     raise exception 'Changed retry';
   exception when others then if sqlerrm not like 'A different payment%' then raise; end if; end;
+  -- A second operator still has the pre-payment dates open.
+  begin
+    perform public.console_save_subscription(shop,jsonb_build_object('status','active',
+      'expectedExpiry',now()+interval '10 days','expiresAt',now()+interval '11 days'));
+    raise exception 'Stale editor overwrote renewal';
+  exception when others then if sqlerrm not like 'Subscription changed.%' then raise; end if; end;
+  begin
+    perform public.console_record_payment(shop,args||jsonb_build_object('intentId',gen_random_uuid(),
+      'expectedStatus','suspended','extendedTo',now()+interval '40 days'));
+    raise exception 'Stale payment reactivated subscription';
+  exception when others then if sqlerrm not like 'Subscription changed.%' then raise; end if; end;
   b:=public.console_record_payment(shop,args||jsonb_build_object('intentId',gen_random_uuid(),'extendedTo',now()+interval '30 days'));
   perform public.console_void_payment(shop,(a->>'id')::uuid,'First reversal');
   perform public.console_void_payment(shop,(b->>'id')::uuid,'Second reversal');

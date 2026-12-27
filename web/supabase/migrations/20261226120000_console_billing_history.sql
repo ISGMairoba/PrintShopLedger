@@ -41,6 +41,10 @@ begin
   if p_payment ? 'expectedPlan' and (p_payment->>'expectedPlan') is distinct from prior.plan_id then
     raise exception 'The plan changed. Reload billing before recording payment.';
   end if;
+  if (p_payment ? 'expectedStatus' and (p_payment->>'expectedStatus') is distinct from prior.status)
+     or (p_payment ? 'expectedExpiry' and (p_payment->>'expectedExpiry')::timestamptz is distinct from prior.expires_at) then
+    raise exception 'Subscription changed. Reopen the Subscription tab before recording payment.';
+  end if;
   if ext is not null and ext <= prior.expires_at then
     raise exception 'Extend beyond the current end date or leave the extension blank.';
   end if;
@@ -83,7 +87,12 @@ begin
         'My Account','Business Settings','Conflict Inbox','Sale Adjustments','Material Waste')) then
     raise exception 'Choose pages from the list.';
   end if;
-  select to_jsonb(s) into before from public.subscriptions s where s.shop_id = p_shop;
+  select to_jsonb(s) into before from public.subscriptions s where s.shop_id = p_shop for update;
+  if (p_sub ? 'expectedPlan' and (p_sub->>'expectedPlan') is distinct from (before->>'plan_id'))
+     or (p_sub ? 'expectedStatus' and (p_sub->>'expectedStatus') is distinct from (before->>'status'))
+     or (p_sub ? 'expectedExpiry' and (p_sub->>'expectedExpiry')::timestamptz is distinct from (before->>'expires_at')::timestamptz) then
+    raise exception 'Subscription changed. Reopen the Subscription tab before saving.';
+  end if;
   if (p_sub->>'status' = 'suspended' or (p_sub->>'expiresAt')::timestamptz < now())
      and length(btrim(coalesce(p_sub->>'reason', ''))) < 3 then
     raise exception 'Give a reason: this locks the business now.';

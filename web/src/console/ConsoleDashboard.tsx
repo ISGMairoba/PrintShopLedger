@@ -335,8 +335,7 @@ function Payments({ onOpen }: { onOpen: (id: string) => void }) {
     <section className="panel">
       <h2>Subscription payments</h2>
       <p className="muted">
-        These figures cover subscription payments from current businesses. Voided payments remain visible
-        and are excluded from collections.
+        Collections include only valid subscription payments from current businesses.
       </p>
       <form className="console-payment-filters" onSubmit={submit}>
         <label>
