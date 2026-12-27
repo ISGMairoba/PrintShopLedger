@@ -1,8 +1,11 @@
+import ItemHistoryDialog from './ItemHistoryDialog';
+import ItemOwnerDialog, { type OwnerSave } from './ItemOwnerDialog';
+import type { Branding } from './useBusinessBranding';
 import FormulaNameSection from './FormulaName';
 import MaterialCostField from './MaterialCostField';
 import { useTemplateAudit } from './TemplateFields';
 import { formulaNameProblem, withFormulaName } from './formula-names.mjs';
-import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
+import { ItemFilterFields, ItemTagButtons, ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import ItemLookFields, { blankLook, codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
@@ -81,11 +84,10 @@ type Props = {
     block: (item: Service) => string;
     ownerName: (item: Service) => string;
     /** General Manager / Developer: make an item shared (null) or give it to a branch, with a reason. */
-    give?: {
-      branches: { id: string; name: string }[];
-      set: (serviceId: string, branch: string | null, reason: string) => Promise<void>;
-    };
+    give?: { settings: Branding; set: OwnerSave };
   };
+  /** An item's recorded changes, read from the server (online only). */
+  history?: { names: Record<string, string>; load: (serviceId: string) => Promise<unknown[]> };
   soldAt?: {
     branches: { id: string; name: string }[];
     locationsFor: (item: Service) => string[];
@@ -93,9 +95,6 @@ type Props = {
     set: (serviceId: string, branchIds: string[]) => Promise<void>;
   };
 };
-const ownerHelp =
-  "A shared item is changed from the main branch or by the General Manager. A branch's own item is " +
-  'changed and sold only at that branch (and branches whose catalogue comes from it).';
 const timestamp = (value: string) => new Date(value).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' });
 /** The material select's value for a choice of materials. */
 const methodHelp = {
@@ -134,15 +133,15 @@ export default function ServicesPage({
   branchPrice,
   soldAt,
   owners,
+  history,
   filterScope = '',
   templates = [],
 }: Props) {
   const [priceHere, setPriceHere] = useState<Service | null>(null);
   const [listsFor, setListsFor] = useState<Service | null>(null);
   const [whereSold, setWhereSold] = useState<Service | null>(null);
-  const [ownerOf, setOwnerOf] = useState<Service | null>(null),
-    [ownerPick, setOwnerPick] = useState(''),
-    [ownerReason, setOwnerReason] = useState('');
+  const [ownerOf, setOwnerOf] = useState<Service | null>(null);
+  const [historyOf, setHistoryOf] = useState<Service | null>(null);
   const [soldPicks, setSoldPicks] = useState<string[]>([]);
   const chosenHere = soldAt?.branches.some((b) => b.id === soldAt.current) ?? false;
   const [branchPriceText, setBranchPriceText] = useState('');
@@ -152,6 +151,7 @@ export default function ServicesPage({
   const [product, setProduct] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('active');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const itemFilters = useItemFilters('services', filterScope, services, ready);
   const [audit, setAudit] = useState(false);
   const [editor, setEditor] = useState<Service | 'new' | null>(null);
@@ -708,6 +708,9 @@ export default function ServicesPage({
       setError(cause instanceof Error ? cause.message : 'Enter a valid price.');
     }
   }
+  const filterCount = [filter !== 'active', itemFilters.value.category, itemFilters.value.type].filter(
+    Boolean,
+  ).length;
   return (
     <>
       <section className="stats catalogue-stats">
@@ -753,21 +756,33 @@ export default function ServicesPage({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select aria-label={w('Service status')} value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="active">Active</option>
-            <option value="archived">Archived</option>
-            <option value="all">{w('All services')}</option>
-          </select>
-          <ItemFilters filters={itemFilters} />
+          <button
+            type="button"
+            className="secondary filter-icon-button"
+            aria-label={filterCount ? `Filters, ${filterCount} active` : 'Filters'}
+            title="Filters"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <Icon name="filter" />
+            {filterCount > 0 && <span className="filter-count">{filterCount}</span>}
+          </button>
+          <ItemTagButtons filters={itemFilters} />
           <ToolbarActions
             more={
               <>
-                <MenuToggle pressed={audit} icon="audit" onClick={() => setAudit(!audit)}>
+                <MenuToggle pinned pressed={audit} icon="audit" onClick={() => setAudit(!audit)}>
                   Audit view
                 </MenuToggle>
                 {onEditProduct && (
-                  <button className="secondary" disabled={!ready || busy} onClick={() => onEditProduct('')}>
-                    <Icon name="edit" /> {w('Edit product')}
+                  <button
+                    className="secondary compact-action"
+                    disabled={!ready || busy}
+                    aria-label={w('Edit product')}
+                    title={w('Edit product')}
+                    onClick={() => onEditProduct('')}
+                  >
+                    <Icon name="edit" />
                   </button>
                 )}
               </>
@@ -798,6 +813,20 @@ export default function ServicesPage({
             </button>
           </ToolbarActions>
         </div>
+        {filtersOpen && (
+          <div className="item-filter-fields" role="group" aria-label="Item filters">
+            <select
+              aria-label={w('Service status')}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="active">Active</option>
+              <option value="archived">Archived</option>
+              <option value="all">{w('All services')}</option>
+            </select>
+            <ItemFilterFields filters={itemFilters} />
+          </div>
+        )}
         <ItemTagRow filters={itemFilters} />
         {!ready ? (
           <div className="empty">{w('Loading services.')}</div>
@@ -1027,12 +1056,20 @@ export default function ServicesPage({
                                 title="Shared by the business, or one branch's own item"
                                 onClick={() => {
                                   setOwnerOf(service);
-                                  setOwnerPick(service.ownerBranch ?? '');
-                                  setOwnerReason('');
                                   setError('');
                                 }}
                               >
                                 <Icon name="account" /> Owner
+                              </button>
+                            )}
+                            {history && (
+                              <button
+                                className="text-button"
+                                disabled={busy}
+                                data-opens-dialog
+                                onClick={() => setHistoryOf(service)}
+                              >
+                                <Icon name="history" /> History
                               </button>
                             )}
                             {!service.archived && service.materialId && onEditProduct && (
@@ -1155,68 +1192,23 @@ export default function ServicesPage({
         </Modal>
       )}
       {ownerOf && owners?.give && (
-        <Modal
-          title={`Who owns ${ownerOf.description}?`}
+        <ItemOwnerDialog
+          key={ownerOf.id}
+          service={services.find((x) => x.id === ownerOf.id) ?? ownerOf}
+          settings={owners.give.settings}
           busy={busy}
+          onSave={owners.give.set}
           onClose={() => setOwnerOf(null)}
-          footer={
-            <DialogActions
-              form="item-owner"
-              busy={busy}
-              disabled={ownerPick === (ownerOf.ownerBranch ?? '') || ownerReason.trim().length < 3}
-              onCancel={() => setOwnerOf(null)}
-            >
-              <Icon name="save" /> Save
-            </DialogActions>
-          }
-        >
-          <form
-            id="item-owner"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const give = owners.give;
-              if (!give) return;
-              try {
-                await give.set(ownerOf.id, ownerPick || null, ownerReason.trim());
-                setOwnerOf(null);
-              } catch (cause) {
-                setError(cause instanceof Error ? cause.message : String(cause));
-              }
-            }}
-          >
-            <p>{ownerHelp}</p>
-            {error && (
-              <p role="alert" className="notice">
-                {error}
-              </p>
-            )}
-            <label className="check-label">
-              <input type="radio" name="owner" checked={ownerPick === ''} onChange={() => setOwnerPick('')} />
-              Shared by the business
-            </label>
-            {owners.give.branches.map((b) => (
-              <label key={b.id} className="check-label">
-                <input
-                  type="radio"
-                  name="owner"
-                  checked={ownerPick === b.id}
-                  onChange={() => setOwnerPick(b.id)}
-                />
-                {b.name}'s own item
-              </label>
-            ))}
-            <label>
-              Reason
-              <input
-                value={ownerReason}
-                maxLength={300}
-                required
-                onChange={(e) => setOwnerReason(e.target.value)}
-                placeholder="e.g. only Zoo Road makes these"
-              />
-            </label>
-          </form>
-        </Modal>
+        />
+      )}
+      {historyOf && history && (
+        <ItemHistoryDialog
+          key={historyOf.id}
+          service={historyOf}
+          names={history.names}
+          load={history.load}
+          onClose={() => setHistoryOf(null)}
+        />
       )}
       {listsFor && (
         <ListPricesDialog

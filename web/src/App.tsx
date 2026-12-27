@@ -241,7 +241,7 @@ import type {
   ExpenseEvent,
   SupervisedEvent,
 } from './types';
-import QuotationsPage from './QuotationsPage';
+import QuotationsPage, { QuotationEditor } from './QuotationsPage';
 import { quotationCheckout, quotationRef } from './quotations.mjs';
 import type { Quotation, QuotationEvent, ReminderEvent } from './types';
 import QuickSale from './QuickSale';
@@ -784,6 +784,16 @@ export default function App() {
         .map(({ id, name }) => ({ id, name })),
     [openBranches],
   );
+  /** Services and Products → History: an item's recorded changes. */
+  const loadItemHistory = async (serviceId: string) => {
+    if (!online) throw Error('Connect to see the history of an item.');
+    const { data, error } = await supabase!.rpc('get_item_history', {
+      p_shop: shop!.id,
+      p_service: serviceId,
+    });
+    if (error) throw Error(error.message);
+    return (data ?? []) as unknown[];
+  };
   const saveItemBranches = async (serviceId: string, branchIds: string[]) => {
     const { error } = await supabase!.rpc('set_item_branches', {
       p_shop: shop!.id,
@@ -3668,6 +3678,11 @@ export default function App() {
                                 busy={busy || hasConflict}
                                 onEdit={(id) => setProductEdit(id)}
                                 editBlock={itemEditBlock}
+                                history={
+                                  !demo && (shop?.accessLevel ?? 0) >= 2
+                                    ? { names: branchNames, load: loadItemHistory }
+                                    : undefined
+                                }
                                 actor={catalogueActor}
                                 onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
                                 onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
@@ -4164,6 +4179,11 @@ export default function App() {
                           ) : page === 'Services' ? (
                             <ServicesPage
                               filterScope={`${scope}:${locationId}`}
+                              history={
+                                !demo && (shop?.accessLevel ?? 0) >= 2
+                                  ? { names: branchNames, load: loadItemHistory }
+                                  : undefined
+                              }
                               templates={allTemplates(businessBranding.settings)}
                               branchPrice={
                                 !demo &&
@@ -4234,15 +4254,17 @@ export default function App() {
                                       give:
                                         !demo && (shop?.rank ?? 0) >= 4
                                           ? {
-                                              branches: openBranches.filter(
-                                                (b) => b.kind !== 'store' && b.id !== MAIN,
-                                              ),
-                                              set: async (serviceId, branch, reason) => {
+                                              settings: branding.settings,
+                                              set: async ({ service, branch, reason, soldAt: at }) => {
+                                                if (!online)
+                                                  throw Error('Connect to change who owns an item.');
                                                 const { error } = await supabase!.rpc('set_service_owner', {
                                                   p_shop: shop!.id,
-                                                  p_service: serviceId,
+                                                  p_service: service.id,
                                                   p_branch: branch,
                                                   p_reason: reason,
+                                                  p_sold_at: at,
+                                                  p_version: service.version,
                                                 });
                                                 if (error) throw Error(error.message);
                                                 setMessage(ownerMessages[branch ? 'branch' : 'shared']);
@@ -4413,6 +4435,36 @@ export default function App() {
                           startTemplate={form === 'job' ? (checkoutStart ?? undefined) : undefined}
                           held={form === 'job' && resuming?.kind === 'checkout' ? resuming : undefined}
                           fromQuotation={form === 'job' ? heldQuotation(resuming) : undefined}
+                          renderQuote={
+                            form === 'job' && allowed('Quotations')
+                              ? (order, back) => (
+                                  <QuotationEditor
+                                    order={order}
+                                    quote={null}
+                                    start={null}
+                                    ledger={ledger}
+                                    actor={salesActor}
+                                    busy={busy || legacyConflict}
+                                    descriptionMode={branding.settings.jobs.descriptionMode}
+                                    defaultTerms={branding.settings.documents.quotationTerms}
+                                    discountPolicy={discountPolicy(
+                                      branding.settings.discounts,
+                                      demo ? 5 : (shop?.accessLevel ?? 0),
+                                    )}
+                                    onClose={back}
+                                    onSave={async (event) => {
+                                      await saveCatalogue(event);
+                                      if (resuming && scope) {
+                                        setHeld(removeHeld(deviceStorage(), scope, resuming.id));
+                                      }
+                                      setResuming(null);
+                                      setForm(null);
+                                      setMessage('Quotation saved. Find it in Quotations.', 'success');
+                                    }}
+                                  />
+                                )
+                              : undefined
+                          }
                           onHold={form === 'job' ? holdCurrentSale : undefined}
                           onSave={completeHeldCheckout}
                           onClose={() => {

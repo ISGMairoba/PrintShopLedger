@@ -1,3 +1,4 @@
+import type { OrderQuoteDraft } from './QuotationsPage';
 import { customerInfo } from './customer-privacy.mjs';
 import { useSuggestionList } from './useSuggestionList';
 import { endEntry, keepSelectionOnEntry, selectOnFocus } from './select-on-entry';
@@ -59,13 +60,14 @@ import { packList, packSummary } from './pack-prices.mjs';
 import { tierList } from './price-tiers.mjs';
 import { useWords } from './Words';
 import { alphabetical } from './alphabetical.mjs';
-import { WALK_IN_NAME, walkInCustomer, walkInEvent } from './quick-sale.mjs';
+import { WALK_IN_NAME, WALK_IN_PHONE, walkInCustomer, walkInEvent } from './quick-sale.mjs';
 type JobSettings = ReturnType<typeof jobSettingsDefaults>;
 type Props = {
   ledger: Ledger;
   actor: { id: string; label: string };
   busy: boolean;
   paymentOnly?: boolean;
+  renderQuote?: (draft: OrderQuoteDraft, back: () => void) => React.ReactElement;
   initialCustomer?: string;
   initialCheckout?: CheckoutRecord;
   onSave: (event: CheckoutEvent) => Promise<CheckoutRecord>;
@@ -391,6 +393,7 @@ export default function CheckoutEditor({
   actor,
   busy,
   paymentOnly = false,
+  renderQuote,
   initialCustomer = '',
   initialCheckout,
   onSave,
@@ -879,6 +882,34 @@ export default function CheckoutEditor({
       next[x.materialId] = Math.round(((next[x.materialId] ?? 0) + x.quantity) * 1000) / 1000;
     return next;
   }, {});
+  const [reviewQuote, setReviewQuote] = useState(false);
+  const canQuote = renderQuote && !paymentOnly && !initialCheckout && !fromQuotation;
+  if (reviewQuote && canQuote) {
+    const anonymous = customer?.name === WALK_IN_NAME && customer.phone === WALK_IN_PHONE;
+    return renderQuote(
+      {
+        customerId: anonymous ? '' : (customer?.id ?? ''),
+        customerName: anonymous ? '' : (customer?.name ?? query.trim()),
+        customerPhone: anonymous ? '' : (customer?.phone ?? ''),
+        priceList: saleList,
+        orderDiscount,
+        lines: lines.map((line) => ({
+          id: line.id,
+          serviceId: line.serviceId,
+          description: line.description,
+          quantity: line.quantity,
+          width: line.width,
+          height: line.height,
+          discountDraft: line.discountDraft ?? noDiscount(),
+          priceText: line.priceText,
+          templateInputs: line.templateInputs,
+          templateSnapshot: line.templateSnapshot,
+          customTemplate: line.customTemplate,
+        })),
+      },
+      () => setReviewQuote(false),
+    );
+  }
   const blockShort = jobSettings.stockBelowZero === 'block';
   const short = shortage
     ? working.materials.filter((m) => (shortage[m.id] ?? 0) > 0 && m.available - shortage[m.id] < 0)
@@ -897,40 +928,49 @@ export default function CheckoutEditor({
             disabled={blockShort && short.length > 0}
             onCancel={onClose}
             extra={
-              onHold &&
-              !initialCheckout &&
-              !paymentOnly &&
-              lines.some((l) => l.serviceId) && (
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    const data: HeldCheckout = {
-                      lines,
-                      customerId,
-                      query,
-                      newCustomer,
-                      orderDiscount,
-                      termsAndConditions,
-                      ...(saleList ? { priceList: saleList } : {}),
-                      ...(fromQuotation ? { fromQuotation } : {}),
-                    };
-                    onHold({
-                      id: held?.id ?? String(crypto.randomUUID()),
-                      kind: 'checkout',
-                      heldAt: new Date().toISOString(),
-                      heldBy: actor.label,
-                      customerName: query.trim(),
-                      items: lines.filter((l) => l.serviceId).map((l) => l.description || 'Item'),
-                      total: cartTotal,
-                      data,
-                    });
-                  }}
-                >
-                  <Icon name="pause" /> Hold sale
-                </button>
-              )
+              <>
+                {onHold && !initialCheckout && !paymentOnly && lines.some((l) => l.serviceId) && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      const data: HeldCheckout = {
+                        lines,
+                        customerId,
+                        query,
+                        newCustomer,
+                        orderDiscount,
+                        termsAndConditions,
+                        ...(saleList ? { priceList: saleList } : {}),
+                        ...(fromQuotation ? { fromQuotation } : {}),
+                      };
+                      onHold({
+                        id: held?.id ?? String(crypto.randomUUID()),
+                        kind: 'checkout',
+                        heldAt: new Date().toISOString(),
+                        heldBy: actor.label,
+                        customerName: query.trim(),
+                        items: lines.filter((l) => l.serviceId).map((l) => l.description || 'Item'),
+                        total: cartTotal,
+                        data,
+                      });
+                    }}
+                  >
+                    <Icon name="pause" /> Hold sale
+                  </button>
+                )}
+                {canQuote && (
+                  <button
+                    type="button"
+                    className="secondary order-quote-action"
+                    disabled={busy || !lines.some((line) => line.serviceId)}
+                    onClick={() => setReviewQuote(true)}
+                  >
+                    <Icon name="quote" /> Save as quote
+                  </button>
+                )}
+              </>
             }
             summary={
               !paymentOnly && (

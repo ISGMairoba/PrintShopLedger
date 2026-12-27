@@ -63,7 +63,7 @@ try {
   let rejectSwitch = false;
   let zooOwner = 'b-zoo0000001';
   let calls = 0;
-  const item = (id, name, ownerBranch) => ({
+  const item = (id, name, ownerBranch, soldAt = []) => ({
     material: {
       id: `aaaaaaaa-0000-4000-8000-00000000000${id}`,
       name,
@@ -84,7 +84,7 @@ try {
       archived: false,
       version: 1,
       createdAt: now,
-      soldAt: [],
+      soldAt,
       ownerBranch,
     },
   });
@@ -132,8 +132,17 @@ try {
         full: true,
         ledger: {
           ...emptyLedger(),
-          materials: [item(1, 'Shared card').material, item(2, 'Zoo card').material],
-          services: [item(1, 'Shared card', null).service, item(2, 'Zoo card', zooOwner).service],
+          materials: [
+            item(1, 'Shared card').material,
+            item(2, 'Zoo card').material,
+            item(3, 'Kano card').material,
+          ],
+          services: [
+            item(1, 'Shared card', null).service,
+            item(2, 'Zoo card', zooOwner).service,
+            // Given to Kano Road, and still sold here (audit H2).
+            item(3, 'Kano card', 'main', ['b-zoo0000001']).service,
+          ],
           customers: [
             {
               id: 'c1',
@@ -172,6 +181,19 @@ try {
           ],
         },
       };
+    else if (path.endsWith('/get_item_history'))
+      result = [
+        {
+          type: 'owner',
+          at: now,
+          by: 'Owner',
+          from: 'b-zoo0000001',
+          to: 'main',
+          soldBefore: ['b-zoo0000001'],
+          soldAfter: ['main', 'b-zoo0000001'],
+          reason: 'Kano Road prints these now',
+        },
+      ];
     else if (path.endsWith('/my_subscription')) result = { state: 'none' };
     else if (path.endsWith('/get_notices')) result = [];
     else if (path.endsWith('/my_pin')) result = null;
@@ -223,6 +245,21 @@ try {
       await row('Zoo card').getByRole('button', { name: 'Edit', exact: true }).isDisabled(),
       false,
     );
+    // An item given to another branch and still sold here: it stays on the list, only its owner changes
+    // it, and its history says when that began.
+    const given = row('Kano card');
+    assert.equal(await given.getByRole('button', { name: 'Edit', exact: true }).isDisabled(), true);
+    assert.match(await given.innerText(), /belongs to Kano Road/);
+    if (width < 700) await given.getByRole('button', { name: 'More', exact: true }).click();
+    await (width < 700 ? page.getByRole('dialog', { name: 'More actions' }) : given)
+      .getByRole('button', { name: 'History', exact: true })
+      .click();
+    const history = page.getByRole('dialog', { name: 'History: Kano card' });
+    await history.getByText(/Owner changed from Zoo Road to Kano Road/).waitFor();
+    await history.getByText(/Kano Road prints these now/).waitFor();
+    await page.keyboard.press('Escape');
+    await history.waitFor({ state: 'detached' });
+    if (width < 700) await page.keyboard.press('Escape');
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       true,
