@@ -329,13 +329,14 @@ function Payments({ onOpen }: { onOpen: (id: string) => void }) {
     setFilter({ ...draft, query: draft.query.trim() });
     report.refresh();
   };
+  const changed = draft.from !== filter.from || draft.to !== filter.to || draft.query.trim() !== filter.query;
   const invalid = !draft.from || !draft.to || draft.from > draft.to;
   return (
     <section className="panel">
       <h2>Subscription payments</h2>
       <p className="muted">
-        Payments recorded for current businesses, not their customer sales. Voided payments remain visible but
-        do not count towards collections.
+        These figures cover subscription payments from current businesses. Voided payments remain visible
+        and are excluded from collections.
       </p>
       <form className="console-payment-filters" onSubmit={submit}>
         <label>
@@ -370,6 +371,7 @@ function Payments({ onOpen }: { onOpen: (id: string) => void }) {
         </button>
       </form>
       {invalid && <p role="alert">Choose a valid date range.</p>}
+      {changed && !invalid && <p role="status">Apply filters to update these totals.</p>}
       {report.error && <p role="alert">{report.error}</p>}
       {!report.data && !report.error && <p role="status">Loading payments…</p>}
       {report.data && (

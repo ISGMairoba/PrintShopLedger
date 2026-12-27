@@ -191,8 +191,7 @@ try {
         saved.push(['recover', body.p_backup, body.p_name, body.p_reason]);
         removed.pop();
         result = { shop, rows: 24 };
-      }
-      else if (path.endsWith('/console_business_backups'))
+      } else if (path.endsWith('/console_business_backups'))
         result = [
           {
             id: 'b1',
@@ -526,6 +525,11 @@ try {
     await page.getByRole('table', { name: 'Subscription payments' }).waitFor();
     assert.match(await page.getByRole('table', { name: 'Subscription payments' }).innerText(), /PSL-000012/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const searchPayments = page.getByPlaceholder('Business, reference or receipt');
+    await searchPayments.fill('BANK-12');
+    await page.getByText('Apply filters to update these totals.').waitFor();
+    await searchPayments.fill('');
+    await page.getByText('Apply filters to update these totals.').waitFor({ state: 'detached' });
     await page.getByRole('tab', { name: 'Subscriptions', exact: true }).click();
     await page.getByLabel('Subscription status').selectOption('active');
     assert.match(await page.getByRole('table', { name: 'Subscriptions' }).innerText(), /Mairoba Studios/);

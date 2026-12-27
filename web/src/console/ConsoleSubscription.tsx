@@ -191,7 +191,23 @@ export function ConsoleSubscription({
   if (!detail)
     return (
       <section className="panel">
-        {problem ? <p role="alert">{problem}</p> : <p className="muted">Loading…</p>}
+        {problem ? (
+          <>
+            <p role="alert">{problem}</p>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setProblem('');
+                setTick((n) => n + 1);
+              }}
+            >
+              Retry loading subscription
+            </button>
+          </>
+        ) : (
+          <p className="muted">Loading…</p>
+        )}
       </section>
     );
   const sub = detail.subscription;
