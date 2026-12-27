@@ -57,6 +57,7 @@ try {
   const sent = [];
   let rank = 2;
   let pricing = {};
+  let hidden = false;
   let settingsVersion = 1;
   let calls = 0;
   const item = (id, name, ownerBranch, soldAt = []) => ({
@@ -108,6 +109,12 @@ try {
           staffName: 'Test User',
         },
       ];
+    else if (hidden && path.endsWith('/rpc/get_business_settings'))
+      result = {
+        settings: { ...settings, pricing: { ...settings.pricing, enabled: true, ...pricing } },
+        version: settingsVersion,
+      };
+    else if (hidden && path.endsWith('/business_settings')) result = [];
     else if (path.endsWith('/business_settings')) {
       result = [
         {
@@ -275,6 +282,15 @@ try {
     );
     await page.screenshot({ path: `/tmp/money-settings-${width}.png` });
   }
+  // Costs kept off the device: the settings row can't be read, so they come through the server function.
+  hidden = true;
+  await start(2, { auditRanks: [3], priceEditRanks: [3] });
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('button')].some(
+      (b) => b.textContent.trim() === 'Add service' && b.disabled,
+    ),
+  );
+  assert.match(await page.locator('body').innerText(), /Mairoba Studios/);
   assert.deepEqual(errors, []);
   console.log('Money permissions passed');
 } catch (error) {
