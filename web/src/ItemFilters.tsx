@@ -47,10 +47,8 @@ export function useItemFilters(page: string, scope: string, services: Service[],
 }
 type Filters = ReturnType<typeof useItemFilters>;
 
-/** Category, Type and the Tags button, for the toolbar. Each shows only when there is something to pick. */
-export default function ItemFilters({ filters, types = true }: { filters: Filters; types?: boolean }) {
-  const { value, set, categories, tags, tagsOpen, setTagsOpen, tagsId } = filters;
-  const count = value.tags.length;
+export function ItemFilterFields({ filters, types = true }: { filters: Filters; types?: boolean }) {
+  const { value, set, categories } = filters;
   return (
     <>
       {(categories.length > 0 || value.category) && (
@@ -82,6 +80,24 @@ export default function ItemFilters({ filters, types = true }: { filters: Filter
           ))}
         </select>
       )}
+    </>
+  );
+}
+
+export default function ItemFilters({ filters, types = true }: { filters: Filters; types?: boolean }) {
+  return (
+    <>
+      <ItemFilterFields filters={filters} types={types} />
+      <ItemTagButtons filters={filters} />
+    </>
+  );
+}
+
+export function ItemTagButtons({ filters }: { filters: Filters }) {
+  const { value, set, tags, tagsOpen, setTagsOpen, tagsId } = filters;
+  const count = value.tags.length;
+  return (
+    <>
       {(tags.length > 0 || count > 0) && (
         <button
           type="button"

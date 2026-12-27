@@ -240,7 +240,7 @@ import type {
   ExpenseEvent,
   SupervisedEvent,
 } from './types';
-import QuotationsPage from './QuotationsPage';
+import QuotationsPage, { QuotationEditor } from './QuotationsPage';
 import { quotationCheckout, quotationRef } from './quotations.mjs';
 import type { Quotation, QuotationEvent, ReminderEvent } from './types';
 import QuickSale from './QuickSale';
@@ -4419,6 +4419,36 @@ export default function App() {
                           startTemplate={form === 'job' ? (checkoutStart ?? undefined) : undefined}
                           held={form === 'job' && resuming?.kind === 'checkout' ? resuming : undefined}
                           fromQuotation={form === 'job' ? heldQuotation(resuming) : undefined}
+                          renderQuote={
+                            form === 'job' && allowed('Quotations')
+                              ? (order, back) => (
+                                  <QuotationEditor
+                                    order={order}
+                                    quote={null}
+                                    start={null}
+                                    ledger={ledger}
+                                    actor={salesActor}
+                                    busy={busy || legacyConflict}
+                                    descriptionMode={branding.settings.jobs.descriptionMode}
+                                    defaultTerms={branding.settings.documents.quotationTerms}
+                                    discountPolicy={discountPolicy(
+                                      branding.settings.discounts,
+                                      demo ? 5 : (shop?.accessLevel ?? 0),
+                                    )}
+                                    onClose={back}
+                                    onSave={async (event) => {
+                                      await saveCatalogue(event);
+                                      if (resuming && scope) {
+                                        setHeld(removeHeld(deviceStorage(), scope, resuming.id));
+                                      }
+                                      setResuming(null);
+                                      setForm(null);
+                                      setMessage('Quotation saved. Find it in Quotations.', 'success');
+                                    }}
+                                  />
+                                )
+                              : undefined
+                          }
                           onHold={form === 'job' ? holdCurrentSale : undefined}
                           onSave={completeHeldCheckout}
                           onClose={() => {

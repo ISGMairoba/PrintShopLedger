@@ -5,7 +5,7 @@ import FormulaNameSection from './FormulaName';
 import MaterialCostField from './MaterialCostField';
 import { useTemplateAudit } from './TemplateFields';
 import { formulaNameProblem, withFormulaName } from './formula-names.mjs';
-import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
+import { ItemFilterFields, ItemTagButtons, ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import ItemLookFields, { blankLook, codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
@@ -151,6 +151,7 @@ export default function ServicesPage({
   const [product, setProduct] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('active');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const itemFilters = useItemFilters('services', filterScope, services, ready);
   const [audit, setAudit] = useState(false);
   const [editor, setEditor] = useState<Service | 'new' | null>(null);
@@ -707,6 +708,9 @@ export default function ServicesPage({
       setError(cause instanceof Error ? cause.message : 'Enter a valid price.');
     }
   }
+  const filterCount = [filter !== 'active', itemFilters.value.category, itemFilters.value.type].filter(
+    Boolean,
+  ).length;
   return (
     <>
       <section className="stats catalogue-stats">
@@ -752,21 +756,33 @@ export default function ServicesPage({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select aria-label={w('Service status')} value={filter} onChange={(e) => setFilter(e.target.value)}>
-            <option value="active">Active</option>
-            <option value="archived">Archived</option>
-            <option value="all">{w('All services')}</option>
-          </select>
-          <ItemFilters filters={itemFilters} />
+          <button
+            type="button"
+            className="secondary filter-icon-button"
+            aria-label={filterCount ? `Filters, ${filterCount} active` : 'Filters'}
+            title="Filters"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <Icon name="filter" />
+            {filterCount > 0 && <span className="filter-count">{filterCount}</span>}
+          </button>
+          <ItemTagButtons filters={itemFilters} />
           <ToolbarActions
             more={
               <>
-                <MenuToggle pressed={audit} icon="audit" onClick={() => setAudit(!audit)}>
+                <MenuToggle pinned pressed={audit} icon="audit" onClick={() => setAudit(!audit)}>
                   Audit view
                 </MenuToggle>
                 {onEditProduct && (
-                  <button className="secondary" disabled={!ready || busy} onClick={() => onEditProduct('')}>
-                    <Icon name="edit" /> {w('Edit product')}
+                  <button
+                    className="secondary compact-action"
+                    disabled={!ready || busy}
+                    aria-label={w('Edit product')}
+                    title={w('Edit product')}
+                    onClick={() => onEditProduct('')}
+                  >
+                    <Icon name="edit" />
                   </button>
                 )}
               </>
@@ -797,6 +813,20 @@ export default function ServicesPage({
             </button>
           </ToolbarActions>
         </div>
+        {filtersOpen && (
+          <div className="item-filter-fields" role="group" aria-label="Item filters">
+            <select
+              aria-label={w('Service status')}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="active">Active</option>
+              <option value="archived">Archived</option>
+              <option value="all">{w('All services')}</option>
+            </select>
+            <ItemFilterFields filters={itemFilters} />
+          </div>
+        )}
         <ItemTagRow filters={itemFilters} />
         {!ready ? (
           <div className="empty">{w('Loading services.')}</div>
