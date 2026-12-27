@@ -22,6 +22,7 @@ import {
   settingsForBranch,
   templateOwner,
   saveTemplateList,
+  serviceChangesBlock,
   serviceEditBlock,
   branchOf,
 } from './branches.mjs';
@@ -1016,8 +1017,26 @@ export default function App() {
   async function holdJob(job: Job, hold: HoldChange) {
     await save(holdEvent(job, hold, catalogueActor) as LedgerEvent);
   }
+  /** Refuse a change to an item this person may not change here, before it joins the offline queue. */
+  const itemEditBlock = (item: Service) =>
+    multiBranch
+      ? serviceEditBlock(branding.settings, item, activeBranch?.id ?? MAIN, demo ? 5 : (shop?.rank ?? 0))
+      : '';
+  function checkItemChanges(events: { kind: string; data?: unknown }[]) {
+    const why = multiBranch
+      ? serviceChangesBlock(
+          branding.settings,
+          state.ledger.services,
+          events,
+          activeBranch?.id ?? MAIN,
+          demo ? 5 : (shop?.rank ?? 0),
+        )
+      : '';
+    if (why) throw Error(why);
+  }
   async function save(operation: LedgerEvent) {
     if (!scope) throw new Error('Sign in to a staff workspace first.');
+    checkItemChanges([operation]);
     const target = scope;
     const next = await saveEvent(target, operation, !demo);
     if (activeScope.current !== target) return;
@@ -1146,6 +1165,7 @@ export default function App() {
       (!demo && (!session || !shop || shop.userId !== session.user.id || shop.accessLevel === 0))
     )
       throw new Error('Please wait until the staff workspace is ready.');
+    checkItemChanges(operations);
     const target = scope;
     setBusy(true);
     setMessage('');
@@ -3647,6 +3667,7 @@ export default function App() {
                                 ready={ready}
                                 busy={busy || hasConflict}
                                 onEdit={(id) => setProductEdit(id)}
+                                editBlock={itemEditBlock}
                                 actor={catalogueActor}
                                 onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
                                 onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
@@ -3696,6 +3717,7 @@ export default function App() {
                               onSaveCosts={saveCatalogueMany}
                               canManage={canManageTemplates}
                               canEditCosts={canEditCatalogue}
+                              editBlock={itemEditBlock}
                               templates={allTemplates(businessBranding.settings)}
                             />
                           ) : page === 'Business Settings' ? (
@@ -4204,13 +4226,7 @@ export default function App() {
                               owners={
                                 multiBranch
                                   ? {
-                                      block: (item) =>
-                                        serviceEditBlock(
-                                          branding.settings,
-                                          item,
-                                          activeBranch?.id ?? MAIN,
-                                          shop?.rank ?? 0,
-                                        ),
+                                      block: itemEditBlock,
                                       ownerName: (item) => {
                                         const owner = branchOf(branding.settings, item.ownerBranch);
                                         return `${owner?.name ?? 'A branch'}'s item`;
@@ -4418,6 +4434,7 @@ export default function App() {
                           key={productEdit}
                           ledger={ledger}
                           initialServiceId={productEdit}
+                          editBlock={itemEditBlock}
                           templates={allTemplates(businessBranding.settings)}
                           actor={salesActor}
                           busy={busy || hasConflict}

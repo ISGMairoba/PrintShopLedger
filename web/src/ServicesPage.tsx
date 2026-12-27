@@ -966,12 +966,20 @@ export default function ServicesPage({
                               activeLists().length > 0 && (
                                 <button
                                   className="text-button"
-                                  disabled={busy}
+                                  // A branch with its own price for the item keeps its own list prices.
+                                  disabled={
+                                    busy ||
+                                    (!!owners?.block(service) &&
+                                      !(branchPrice?.setLists && service.branchPriced))
+                                  }
                                   data-opens-dialog
                                   title={
+                                    (!(branchPrice?.setLists && service.branchPriced) &&
+                                      owners?.block(service)) ||
                                     Object.keys(service.listPrices ?? {})
                                       .map(listName)
-                                      .join(', ') || 'Retail only'
+                                      .join(', ') ||
+                                    'Retail only'
                                   }
                                   onClick={() => setListsFor(service)}
                                 >
