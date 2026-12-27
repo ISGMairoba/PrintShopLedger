@@ -5787,3 +5787,53 @@ label:is(.check-label, .checkbox, .material-checkbox)
     min-height: 44px;
   }
 }
+
+/* Keep the catalogue search and actions together. Filters expand below them. */
+.toolbar.service-toolbar {
+  gap: 8px;
+}
+.toolbar.service-toolbar > input:not([type="checkbox"]) {
+  flex: 1 1 8rem;
+  min-width: 0;
+  width: 0;
+  max-width: none;
+}
+.service-toolbar .toolbar-actions {
+  gap: 8px;
+}
+.service-toolbar .toolbar-actions > .compact-action,
+.service-toolbar > button.filter-icon-button {
+  min-width: var(--control-h);
+  padding-inline: 8px;
+}
+.item-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 8px;
+  padding: 0 16px 12px;
+}
+.item-filter-fields select {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 740px), (max-width: 1024px) and (pointer: coarse) {
+  .toolbar.service-toolbar > input:not([type="checkbox"]) {
+    flex-basis: 0;
+  }
+  .service-toolbar .toolbar-actions > button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 840px) {
+  .modal-footer .dialog-action-buttons:has(.order-quote-action) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 1 100%;
+    gap: 6px;
+  }
+  .modal-footer .dialog-action-buttons:has(.order-quote-action) > button {
+    white-space: normal;
+    min-width: 0;
+    padding-inline: 4px;
+  }
+}
