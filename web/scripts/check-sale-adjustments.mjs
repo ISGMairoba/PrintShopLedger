@@ -226,7 +226,8 @@ try {
               );
               result = cloud;
             }
-          } else throw Error('Unexpected adjustments request ' + path);
+          } else if (path.endsWith('/get_business_settings')) result = null;
+          else throw Error('Unexpected adjustments request ' + path);
           // Syncs ask for changes since a cursor; this test server always sends everything.
           if (path.endsWith('/get_ledger_changes')) result = { cursor: '1', full: true, ledger: result };
           await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(result) });
