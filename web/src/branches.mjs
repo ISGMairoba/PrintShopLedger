@@ -217,10 +217,60 @@ export function soldAt(settings, service, id) {
   // A branch's own item is sold there and at every branch whose catalogue comes through it, however
   // many steps (branch services). It is sold there whatever the catalogue's list says (audit 26 Dec
   // 2026, B1); the server does the same.
-  if (service?.ownerBranch) return cataloguePath(settings, id).includes(service.ownerBranch);
+  // The branches it was kept at when it was given away (soldAt) sell it too, with those below them.
+  if (service?.ownerBranch)
+    return cataloguePath(settings, id).some((b) => b === service.ownerBranch || service.soldAt?.includes(b));
   id = catalogueSource(settings, id);
   if (!sellsChosen(settings, id)) return true;
   return Array.isArray(service?.soldAt) && service.soldAt.includes(id);
+}
+
+/** The open branches that sell an item (not stores), in the order of Business Settings → Branches. */
+export const sellingBranches = (settings, service) =>
+  branchesOf(settings)
+    .filter((b) => b.kind !== 'store' && !b.archived && soldAt(settings, service, b.id))
+    .map((b) => b.id);
+
+/**
+ * What changing an item's owner does, before it is saved (Services → Owner; set_service_owner does the
+ * same). Without picks, every branch that sells the item now keeps selling it.
+ * * picks: the branches to save as selling it; those covered by the owner or by a branch above them are
+ *   left out;
+ * * before / after / starts / stops: the open branches that sell it;
+ * * choices: every branch with on, and fixed when it can't be ticked here: 'owner' (the owner always
+ *   sells it), 'all' (sells every shared item), or 'follows' with the branch it follows (from).
+ * @param {any} settings
+ * @param {any} service
+ * @param {string | null} to
+ * @param {string[]} [picks]
+ */
+export function ownerChange(settings, service, to, picks) {
+  const open = branchesOf(settings).filter((b) => b.kind !== 'store' && !b.archived);
+  const before = sellingBranches(settings, service);
+  const above = (id) => cataloguePath(settings, id).slice(1);
+  picks = (picks ?? before.filter((b) => !above(b).some((x) => before.includes(x) || x === to))).filter(
+    (b) => b !== to,
+  );
+  const next = { ...service, ownerBranch: to, soldAt: picks };
+  const after = sellingBranches(settings, next);
+  const choices = open.map((b) => {
+    const on = after.includes(b.id);
+    if (b.id === to) return { id: b.id, name: b.name, on, fixed: 'owner', from: '' };
+    if (!to && b.sells !== 'chosen') {
+      const from = b.sells === 'inherit' ? catalogueSource(settings, b.id) : '';
+      return { id: b.id, name: b.name, on, fixed: from ? 'follows' : 'all', from };
+    }
+    const from = to ? (above(b.id).find((x) => x === to || picks.includes(x)) ?? '') : '';
+    return { id: b.id, name: b.name, on, fixed: from ? 'follows' : '', from };
+  });
+  return {
+    picks,
+    before,
+    after,
+    starts: after.filter((b) => !before.includes(b)),
+    stops: before.filter((b) => !after.includes(b)),
+    choices,
+  };
 }
 
 /**

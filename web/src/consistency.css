@@ -5787,3 +5787,19 @@ label:is(.check-label, .checkbox, .material-checkbox)
     min-height: 44px;
   }
 }
+
+/* An item's history. */
+.item-history {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item-history li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
