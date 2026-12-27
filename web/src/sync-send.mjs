@@ -2,7 +2,7 @@
 // refuses waits by itself: what depends on it (the same customer, job, material…) waits with it, and
 // everything else is sent. See sync-refusals.mjs for what each kind of error means.
 import { blockedWork } from './sync-dependencies.mjs';
-import { isRefusal, keepRefusals, noteRefusal, refusalKind } from './sync-refusals.mjs';
+import { isRefusal, keepRefusals, noteRefusal, provenRefusal, refusalKind } from './sync-refusals.mjs';
 
 /** New refusals in one sync, with nothing accepted, that mean the server is refusing everything. */
 const TOO_MANY = 5;
@@ -36,7 +36,7 @@ export async function sendPending({ read, mutate, check, send, upload, now = () 
   /** @type {{ id: string, kind: string, message: string }[]} */
   const waiting = [];
   const aside = new Set();
-  /** Refused often enough to hold, once it is clear the server is accepting other work. */
+  /** Refused often enough to hold, once it is clear the change is refused and not everything. */
   const toHold = [];
 
   const hold = async (event, message) => {
@@ -73,6 +73,7 @@ export async function sendPending({ read, mutate, check, send, upload, now = () 
         return {
           ...state,
           pending,
+          syncAcceptedAt: now().toISOString(),
           syncRefusals: keepRefusals(
             state.syncRefusals,
             pending.map((item) => item.id),
@@ -124,15 +125,20 @@ export async function sendPending({ read, mutate, check, send, upload, now = () 
     if (enough) toHold.push([event, error.message]);
     if (fresh >= TOO_MANY && !sent) throw paused(error.message);
   }
-  // Give a change up for review only when it is the change, not the server: something else was accepted
-  // in this sync, or it was the only one tried.
-  if (sent || waiting.length === 1)
-    for (const [event, message] of toHold) {
-      await hold(event, message);
-      waiting.splice(
-        waiting.findIndex((w) => w.id === event.id),
-        1,
-      );
-    }
+  // Give a change up for review only when it is the change, not the server: it was the only one tried,
+  // or provenRefusal says so.
+  const last = await read();
+  const refused = waiting.filter((w) => last.syncRefusals?.[w.id]);
+  const seen = { acceptedAt: last.syncAcceptedAt, messages: refused.map((w) => w.message), now: now() };
+  const only = waiting.length === 1;
+  for (const [event, message] of toHold) {
+    const refusal = last.syncRefusals?.[event.id];
+    if (!only && !(refusal && provenRefusal(refusal, seen))) continue;
+    await hold(event, message);
+    waiting.splice(
+      waiting.findIndex((w) => w.id === event.id),
+      1,
+    );
+  }
   return { sent, waiting };
 }

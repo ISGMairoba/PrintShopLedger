@@ -9,11 +9,18 @@
 // * access: signed out, access removed, subscription ended. Stops the queue on purpose, so the work
 //   sends by itself once access is back.
 // * offline: no answer. Stops the queue; nothing else would get through either.
+// Before anything is held it must be clear that the change is refused, not that the server is failing
+// for everyone (provenRefusal): something else was accepted, or enough time has passed without that.
 // A held change stays on the device, the owner sees it in the Conflict Inbox, and changes that depend
 // on it wait with it (sync-dependencies.mjs).
 
 export const HOLD_AFTER = 5;
 export const HOLD_MINUTES = 30;
+/** Hours to wait when the server has accepted nothing since: a few changes, or many with one same answer. */
+export const HOLD_HOURS_QUIET = 2;
+export const HOLD_HOURS_ALL_ALIKE = 24;
+/** This many changes refused with one same answer look like a failing server, not bad changes. */
+export const ALL_ALIKE = 5;
 
 const ACCESS = /access denied|subscription has ended|sign in|not a member|permission denied/i;
 
@@ -56,6 +63,24 @@ export function noteRefusal(refusals, eventId, message, now = new Date(), code =
   const waited = now.getTime() - Date.parse(entry.firstAt) >= HOLD_MINUTES * 60000;
   const hold = code === 'P0001' ? entry.count >= HOLD_AFTER && waited : entry.count >= 2;
   return { refusals: { ...refusals, [eventId]: entry }, hold };
+}
+
+/** One answer from the server, without the names and numbers in it. */
+const answer = (message) => message.replace(/"[^"]*"|'[^']*'|\d+/g, '');
+
+/**
+ * Whether it is the change that is refused, and not the server failing for everyone. Accepting anything
+ * after the first refusal proves it. When nothing else gets through, time does: 2 hours for a few
+ * changes or different answers, 24 hours when many changes all get one same answer.
+ * @param {{ count: number, firstAt: string }} refusal
+ * @param {{ acceptedAt?: string, messages: string[], now?: Date }} seen acceptedAt: when this device's
+ *   last change was accepted; messages: the answer to every change refused in this sync.
+ */
+export function provenRefusal(refusal, { acceptedAt, messages, now = new Date() }) {
+  if (acceptedAt && Date.parse(acceptedAt) >= Date.parse(refusal.firstAt)) return true;
+  const alike = messages.length >= ALL_ALIKE && new Set(messages.map(answer)).size === 1;
+  const hours = alike ? HOLD_HOURS_ALL_ALIKE : HOLD_HOURS_QUIET;
+  return refusal.count >= HOLD_AFTER && now.getTime() - Date.parse(refusal.firstAt) >= hours * 3600000;
 }
 
 /** Forget refusals of changes no longer waiting (sent, held or discarded). */

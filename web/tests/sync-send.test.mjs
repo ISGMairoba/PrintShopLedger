@@ -167,6 +167,63 @@ test('a server refusing everything stops the queue instead of holding the day’
   assert.equal(d.state.pending.length, 40);
 });
 
+/** Sync every 10 minutes for this many hours, whatever happens. */
+async function hours(d, count, from = '2026-12-27T10:00:00Z') {
+  for (let i = 0; i <= count * 6; i++) {
+    d.at.now = new Date(Date.parse(from) + i * 600000);
+    await d.sync().catch(() => {});
+  }
+}
+const heldIds = (d) => Object.keys(d.state.syncConflicts ?? {}).sort();
+
+test('several refused changes reach review even when nothing else is ever accepted', async () => {
+  // With different answers, with one same answer, and with data the server can never take.
+  for (const answer of [
+    (e) => refuse('P0001', e.id === 'make-a' ? 'Phone number is not valid' : 'Name is required'),
+    () => refuse('P0001', 'Phone number is not valid'),
+    () => refuse('23514', 'violates check constraint'),
+  ]) {
+    const d = device([customer('a'), edit('a'), customer('b')]);
+    d.server.answer = answer;
+    await hours(d, 1);
+    assert.deepEqual(heldIds(d), [], 'Not while it could still be the server');
+    await hours(d, 3);
+    assert.deepEqual(heldIds(d), ['make-a', 'make-b']);
+    assert.equal(d.server.uploads.length, 2, 'Each is sent for review once');
+    assert.equal(d.server.tried.includes('edit-a'), false);
+    assert.equal(d.state.pending.length, 3, 'Nothing is lost');
+  }
+});
+
+test('many refused changes with different answers reach review too', async () => {
+  const d = device(Array.from({ length: 12 }, (_, i) => customer(`c${i}`)));
+  d.server.answer = (e) =>
+    refuse('P0001', Number(e.id.slice(6)) % 2 ? 'Phone is not valid' : 'Name is empty');
+  await hours(d, 4);
+  assert.equal(heldIds(d).length, 12);
+});
+
+test('a change accepted since the first refusal is proof enough, even in an earlier sync', async () => {
+  const d = device([customer('a'), customer('b')]);
+  d.server.answer = (e) => (e.id === 'make-ok' ? null : refuse('P0001'));
+  await d.sync();
+  d.at.now = new Date('2026-12-27T10:05:00Z');
+  d.state.pending.push(customer('ok'));
+  await d.sync();
+  await hours(d, 0.7);
+  assert.deepEqual(heldIds(d), ['make-a', 'make-b']);
+});
+
+test('a long server failure holds nothing for a day, and all of it goes once the server is back', async () => {
+  const d = device(Array.from({ length: 40 }, (_, i) => customer(`c${i}`)));
+  d.server.answer = (e) => refuse('P0001', `Could not save "${e.data.name}": column x does not exist`);
+  await hours(d, 20);
+  assert.deepEqual([heldIds(d), d.server.uploads], [[], []]);
+  d.server.answer = () => null;
+  await d.sync();
+  assert.deepEqual([d.server.got.length, d.state.pending], [40, []]);
+});
+
 test('a hold the server will not take for review stays here and does not stop the rest', async () => {
   const d = device([customer('bad'), customer('ok')]);
   d.server.answer = (e) => (e.id === 'make-bad' ? refuse('PT409') : null);
