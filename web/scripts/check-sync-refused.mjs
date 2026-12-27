@@ -56,6 +56,7 @@ try {
   const accepted = [];
   const saved = [];
   let refuse = true;
+  let demoted = false;
   let rejectSwitch = false;
   const handler = async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -80,6 +81,12 @@ try {
           status: 400,
           contentType: 'application/json',
           body: JSON.stringify({ code: 'P0001', message: 'Phone number is not valid' }),
+        });
+      if (demoted)
+        return route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: '42501', message: 'Only Admins and above add customers.' }),
         });
       accepted.push(data.name);
       saved.push({ ...data, archived: false, version: 1, createdAt: now });
@@ -113,6 +120,21 @@ try {
         full: true,
         ledger: {
           ...emptyLedger(),
+          // What a cost looks like before and after this person may no longer see it.
+          materials: [
+            {
+              id: 'aaaaaaaa-0000-4000-8000-000000000001',
+              name: 'Art card',
+              measurementUnit: 'pcs',
+              available: 20,
+              minimumStock: 0,
+              requireSize: false,
+              archived: false,
+              version: 1,
+              createdAt: now,
+              ...(demoted ? {} : { costPrice: 98765 }),
+            },
+          ],
           customers: [
             ...saved,
             {
@@ -171,6 +193,7 @@ try {
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.clock.install({ time: new Date() });
   await page.goto(`http://127.0.0.1:${port}`);
   await page.getByLabel('Business email', { exact: true }).fill('shop@example.invalid');
   await page.getByLabel('Business password', { exact: true }).fill('test-password');
@@ -213,6 +236,45 @@ try {
     .getByText('1 change has not been accepted yet', { exact: false })
     .waitFor({ state: 'detached', timeout: 40000 });
   assert.deepEqual(accepted, ['Good Garba', 'Good Gana', 'Refused Rabi']);
+  // Demoted with work waiting: the work is refused and kept, and the copy still loses what they may no
+  // longer see.
+  const holds = (text) =>
+    page.evaluate(
+      (wanted) =>
+        new Promise((resolve) => {
+          const open = indexedDB.open('printshopledger-v1', 1);
+          open.onsuccess = () => {
+            const all = open.result.transaction('ledgers').objectStore('ledgers').getAll();
+            all.onsuccess = () => {
+              open.result.close();
+              resolve(JSON.stringify(all.result).includes(wanted));
+            };
+          };
+        }),
+      text,
+    );
+  assert.equal(await holds('98765'), true);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Add customer', exact: true }).first().click();
+  const last = page.getByRole('dialog', { name: 'Add customer' });
+  await last.getByLabel('Full name').fill('Waiting Wasiu');
+  await last.getByLabel('Phone number').fill('08031110004');
+  await last.getByRole('button', { name: 'Save customer', exact: true }).click();
+  await last.waitFor({ state: 'detached' });
+  demoted = true;
+  await page.clock.fastForward(11 * 60_000);
+  await context.setOffline(false);
+  for (let i = 0; i < 60 && (await holds('98765')); i++) {
+    if (i % 10 === 0) await page.evaluate(() => dispatchEvent(new Event('online')));
+    await page.clock.runFor(1000);
+    await delay(100);
+  }
+  assert.equal(await holds('98765'), false, 'The old copy stayed because its work was refused');
+  assert.equal(await holds('Waiting Wasiu'), true, 'The waiting work is kept');
+  await page
+    .getByText(/Only Admins and above add customers/)
+    .first()
+    .waitFor();
   assert.deepEqual(errors, []);
   console.log('Refused sync passed');
 } catch (error) {

@@ -146,7 +146,13 @@ test('no connection or no access stops the queue, and holds nothing', async () =
   ]) {
     const d = device([customer('a'), customer('b')]);
     d.server.answer = () => error;
-    await assert.rejects(d.sync(), /Sync paused/);
+    const refusal = await d.sync().then(
+      () => null,
+      (e) => e,
+    );
+    assert.match(refusal.message, /Sync paused/);
+    // Changed access is told apart from no connection: the copy is then refreshed (cloud.ts).
+    assert.equal(!!refusal.access, !['', '08006'].includes(error.code), error.code);
     assert.deepEqual(d.server.tried, ['make-a'], 'The rest is not tried');
     assert.equal(d.state.pending.length, 2);
     assert.deepEqual([d.state.syncRefusals ?? {}, d.state.syncConflicts ?? {}], [{}, {}]);
