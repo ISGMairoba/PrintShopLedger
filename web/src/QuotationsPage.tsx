@@ -1,3 +1,4 @@
+import { copyPriceNote, copyQuotationLines, previousPrice } from './quotation-copy.mjs';
 import { customerInfo } from './customer-privacy.mjs';
 import { money } from './domain.mjs';
 import { customerList, listName, listsUsed } from './price-lists.mjs';
@@ -538,13 +539,6 @@ function QuotationSummary({ quote }: { quote: Quotation }) {
   );
 }
 
-/** What a duplicated quotation keeps, and whether today's prices change its total. */
-function copyNote(from: Quotation, total: number | null) {
-  const base = `A copy of ${quotationRef(from.id)} with a new number, today's date and a new valid-until date.`;
-  if (total === null || total === from.total) return `${base} Prices are today's, the same as before.`;
-  return `${base} Prices are today's: the total is now ${currency(total)} (it was ${currency(from.total)}).`;
-}
-
 function QuotationEditor({
   defaultTerms,
   ledger,
@@ -585,10 +579,12 @@ function QuotationEditor({
   const [termsAndConditions, setTermsAndConditions] = useState(
     from ? (from.termsAndConditions ?? '') : defaultTerms,
   );
+  // Duplicate: the old line each line was copied from, for its old price.
+  const [copied] = useState(() => (copyOf ? copyQuotationLines(copyOf, () => crypto.randomUUID()) : null));
   const [lines, setLines] = useState<Line[]>(() =>
     from
-      ? from.lines.map((l) => ({
-          id: quote ? l.id : crypto.randomUUID(),
+      ? from.lines.map((l, i) => ({
+          id: copied ? copied.ids[i] : l.id,
           serviceId: l.serviceId,
           templateInputs: l.templateSnapshot ? editableInputs(l.templateSnapshot) : l.templateInputs,
           templateSnapshot: l.templateSnapshot,
@@ -714,7 +710,19 @@ function QuotationEditor({
           {error}
         </div>
       )}
-      {copyOf && <p className="muted">{copyNote(copyOf, priced.ok?.total ?? null)}</p>}
+      {copyOf && copied && (
+        <p className="muted">
+          A copy of {quotationRef(copyOf.id)} with a new number, today's date and a new valid-until date.{' '}
+          {copyPriceNote({
+            quote: copyOf,
+            origins: copied.origins,
+            items: lines,
+            priced: priced.ok,
+            error: priced.error,
+            money: currency,
+          })}
+        </p>
+      )}
       <form id={formId} onSubmit={submit}>
         <fieldset disabled={busy}>
           <div className="form-grid">
@@ -764,9 +772,7 @@ function QuotationEditor({
             const service = ledger.services.find((s) => s.id === item.serviceId);
             const material = serviceMaterial(ledger, service);
             const line = priced.ok?.lines[index];
-            const was = copyOf?.lines[index];
-            const priceMoved =
-              !!line && !!was && was.serviceId === item.serviceId && was.unitPrice !== line.unitPrice;
+            const was = copied ? previousPrice(copied.origins, item, line) : null;
             const templateCheck = template
               ? tryTemplate(ledger, template, item.templateInputs ?? {}, item.quantity)
               : null;
@@ -979,7 +985,7 @@ function QuotationEditor({
                         (price {currency(line.grossAmount)}, discount -{currency(line.discountAmount)})
                       </small>
                     )}
-                    {priceMoved && was && <small> · was {currency(was.unitPrice)} each</small>}
+                    {was !== null && <small> · was {currency(was)} each</small>}
                   </p>
                 )}
                 {template && (

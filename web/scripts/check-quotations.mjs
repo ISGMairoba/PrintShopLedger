@@ -155,6 +155,30 @@ try {
   assert.match(await page.locator('table').innerText(), /Bello Stores[\s\S]*Converted/);
   await nav('Jobs');
   assert.match(await page.locator('table').innerText(), /Design[\s\S]*Bello Stores/);
+  // Duplicate after a price rise: the copied line shows its own old price; a line added here has none,
+  // and while a line can't be priced the window never says prices are the same.
+  await nav('Services');
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+  await d.getByLabel('Price (₦)', { exact: true }).fill('12000');
+  await d.getByRole('button', { name: 'Save service', exact: true }).click();
+  await d.waitFor({ state: 'detached' });
+  await nav('Quotations');
+  await page.getByLabel('Quotation status').selectOption('converted');
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  d = page.getByRole('dialog', { name: /^Duplicate quotation/ });
+  await d
+    .getByText(/1 price changed, marked below\. The total is now ₦36,000\.00 \(it was ₦30,000\.00\)/)
+    .waitFor();
+  assert.equal(await d.getByText(/was ₦10,000\.00 each/).count(), 1);
+  await d.getByRole('button', { name: 'Add another item', exact: true }).click();
+  await d.getByText(/could not be worked out yet/).waitFor();
+  assert.equal(await d.getByText(/same as before/).count(), 0);
+  await pick(d.locator('.cart-line').nth(1), 'Service', { label: 'Design — ₦12,000.00' });
+  await d.getByText(/1 price changed/).waitFor();
+  await d.getByRole('button', { name: 'Remove', exact: true }).first().click();
+  await d.getByText(/Prices are today's, the same as before\. The total is now ₦12,000\.00/).waitFor();
+  assert.equal(await d.getByText(/· was/).count(), 0, "The new line is not given the removed line's price");
   assert.deepEqual(errors, []);
   console.log('Quotations check passed');
 } finally {
