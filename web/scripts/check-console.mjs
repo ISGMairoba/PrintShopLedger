@@ -50,6 +50,7 @@ try {
     };
     let member = null; // the first sign-in is a business account: not on the team
     const calls = [];
+    const recoveries = [];
     const removed = [
       {
         id: 'removed-1',
@@ -188,7 +189,7 @@ try {
       else if (path.endsWith('/console_removed_businesses')) result = removed;
       else if (path.endsWith('/console_recover_business')) {
         const body = route.request().postDataJSON();
-        saved.push(['recover', body.p_backup, body.p_name, body.p_reason]);
+        recoveries.push([body.p_backup, body.p_name, body.p_reason]);
         removed.pop();
         result = { shop, rows: 24 };
       } else if (path.endsWith('/console_business_backups'))
@@ -551,7 +552,7 @@ try {
     await recovery.getByLabel('Type Former Studio to confirm').fill('Former Studio');
     await recovery.getByRole('button', { name: 'Bring back', exact: true }).click();
     await page.getByText(/Former Studio is back.*suspended/).waitFor();
-    assert.deepEqual(saved.at(-1), ['recover', 'removed-1', 'Former Studio', 'Requested by owner']);
+    assert.deepEqual(recoveries, [['removed-1', 'Former Studio', 'Requested by owner']]);
     await page.getByRole('button', { name: 'Bring back' }).waitFor({ state: 'detached' });
     await page.getByLabel('Search businesses').fill('pack');
     assert.equal(await list.locator('tbody tr').count(), 1);
