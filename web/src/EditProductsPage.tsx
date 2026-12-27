@@ -1,4 +1,5 @@
 import { useMoneyRights } from './MoneyRights';
+import ItemHistoryDialog from './ItemHistoryDialog';
 import ItemFilters, { ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
 import { currency } from './screen-money';
@@ -43,7 +44,13 @@ export default function EditProductsPage({
   canRecordPurchase = false,
   onSaveExpense,
   filterScope = '',
+  editBlock = () => '',
+  history,
 }: {
+  /** Why this person can't change an item here ('' when they can): it belongs to another branch or the business. */
+  editBlock?: (service: Service) => string;
+  /** An item's recorded changes, read from the server (online only). */
+  history?: { names: Record<string, string>; load: (serviceId: string) => Promise<unknown[]> };
   /** Whose filters to remember: user, business and branch. */
   filterScope?: string;
   ledger: Ledger;
@@ -65,6 +72,7 @@ export default function EditProductsPage({
   const [stock, setStock] = useState<{ material: Material; mode: 'add' | 'set' } | null>(null);
   const [splitting, setSplitting] = useState<Material | null>(null);
   const [look, setLook] = useState<Service | null>(null);
+  const [historyOf, setHistoryOf] = useState<Service | null>(null);
   const [listsFor, setListsFor] = useState<Service | null>(null);
   const live = (m: Material) => ledger.materials.find((x) => x.id === m.id) ?? m;
   const { w } = useWords();
@@ -172,6 +180,7 @@ export default function EditProductsPage({
               </thead>
               <tbody>
                 {shown.map(({ service, material, sharedWith }) => {
+                  const blocked = editBlock(service);
                   const low =
                     material &&
                     material.available <= (material.minimumHere ?? material.minimumStock ?? 0) &&
@@ -195,6 +204,7 @@ export default function EditProductsPage({
                           {sharedWith.length ? ` · shared with ${sharedWith.length}` : ''}
                           {service.private ? ' · Private' : ''}
                         </small>
+                        {blocked && <small>{blocked}</small>}
                       </td>
                       <td className="numeric">
                         {material ? (
@@ -209,7 +219,12 @@ export default function EditProductsPage({
                       <td className="numeric">{service.private ? '—' : currency(service.price)}</td>
                       <td>
                         <div className="material-actions">
-                          <button className="text-button" disabled={busy} onClick={() => onEdit(service.id)}>
+                          <button
+                            className="text-button"
+                            disabled={busy || !!blocked}
+                            title={blocked || undefined}
+                            onClick={() => onEdit(service.id)}
+                          >
                             <Icon name="edit" /> Edit
                           </button>
                           {onSaveMany && actor && rights.editPrices && service.shelfItem && material && (
@@ -224,23 +239,40 @@ export default function EditProductsPage({
                             </button>
                           )}
                           {onSaveMany && actor && (
-                            <button className="text-button" disabled={busy} onClick={() => setLook(service)}>
+                            <button
+                              className="text-button"
+                              disabled={busy || !!blocked}
+                              title={blocked || undefined}
+                              onClick={() => setLook(service)}
+                            >
                               <Icon name="edit" /> Icon, code & tags
                             </button>
                           )}
                           {onSaveMany && actor && rights.editPrices && activeLists().length > 0 && (
                             <button
                               className="text-button"
-                              disabled={busy}
+                              disabled={busy || !!blocked}
                               data-opens-dialog
                               title={
+                                blocked ||
                                 Object.keys(service.listPrices ?? {})
                                   .map(listName)
-                                  .join(', ') || 'Retail only'
+                                  .join(', ') ||
+                                'Retail only'
                               }
                               onClick={() => setListsFor(service)}
                             >
                               <Icon name="edit" /> Price lists
+                            </button>
+                          )}
+                          {history && (
+                            <button
+                              className="text-button"
+                              disabled={busy}
+                              data-opens-dialog
+                              onClick={() => setHistoryOf(service)}
+                            >
+                              <Icon name="history" /> History
                             </button>
                           )}
                           {material && onSaveStock && actor && (
@@ -314,6 +346,15 @@ export default function EditProductsPage({
           busy={busy}
           onSave={onSaveMany}
           onClose={() => setLook(null)}
+        />
+      )}
+      {historyOf && history && (
+        <ItemHistoryDialog
+          key={historyOf.id}
+          service={historyOf}
+          names={history.names}
+          load={history.load}
+          onClose={() => setHistoryOf(null)}
         />
       )}
       {listsFor && onSaveMany && actor && (

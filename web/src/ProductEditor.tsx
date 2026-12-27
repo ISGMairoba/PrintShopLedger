@@ -14,7 +14,7 @@ import { useBusinessOptions } from './BusinessOptionsContext';
 import { useWords } from './Words';
 import { editableProducts, productEditEvents } from './product-edit.mjs';
 import { addVariantEvents, variantBase, variantEditEvents, variantGroupOf } from './variants.mjs';
-import type { FieldEvent, Ledger, MaterialEvent, ServiceEvent } from './types';
+import type { FieldEvent, Ledger, MaterialEvent, Service, ServiceEvent } from './types';
 import ItemLookFields, { codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
 import {
@@ -43,6 +43,7 @@ export default function ProductEditor({
   busy,
   initialServiceId = '',
   templates = [],
+  editBlock = () => '',
   onSave,
   onClose,
 }: {
@@ -50,6 +51,8 @@ export default function ProductEditor({
   actor: { id: string; label: string };
   busy: boolean;
   initialServiceId?: string;
+  /** Why this person can't change an item here ('' when they can). */
+  editBlock?: (service: Service) => string;
   /** Every pricing template (each branch's too), to say which use an item's formula name. */
   templates?: { name: string; archived?: boolean }[];
   onSave: (events: (MaterialEvent | ServiceEvent | FieldEvent)[]) => Promise<void>;
@@ -131,6 +134,7 @@ export default function ProductEditor({
   const { serviceId, name, price, renameStock, unit, minimum, packs, tiers, pricing } = f;
   const chosen = products.find((p) => p.service.id === serviceId) ?? null;
   const group = chosen ? variantGroupOf(ledger, chosen.service) : null;
+  const blocked = chosen ? editBlock(chosen.service) : '';
   // After variants change, reload the fields from the updated ledger (names change with them).
   const [reload, setReload] = useState('');
   useEffect(() => {
@@ -232,7 +236,7 @@ export default function ProductEditor({
   };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!chosen || busy) return;
+    if (!chosen || busy || blocked) return;
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const editAnother = submitter instanceof HTMLButtonElement && submitter.value === 'edit-another';
     try {
@@ -337,7 +341,7 @@ export default function ProductEditor({
           <DialogActions
             form={formId}
             busy={busy}
-            disabled={!!problem && !(problem === 'Nothing has changed.' && lookChanged())}
+            disabled={!!blocked || (!!problem && !(problem === 'Nothing has changed.' && lookChanged()))}
             onCancel={onClose}
             extra={
               <button
@@ -345,7 +349,9 @@ export default function ProductEditor({
                 form={formId}
                 className="secondary"
                 value="edit-another"
-                disabled={busy || (!!problem && !(problem === 'Nothing has changed.' && lookChanged()))}
+                disabled={
+                  busy || !!blocked || (!!problem && !(problem === 'Nothing has changed.' && lookChanged()))
+                }
               >
                 {w('Save and edit another')}
               </button>
@@ -361,9 +367,9 @@ export default function ProductEditor({
           {done}
         </p>
       )}
-      {error && (
+      {(blocked || error) && (
         <p className="notice" role="alert">
-          {error}
+          {blocked || error}
         </p>
       )}
       {!chosen ? (
