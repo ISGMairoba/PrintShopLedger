@@ -1,6 +1,6 @@
 import { baseService } from './branches.mjs';
 import { ALL_RIGHTS, moneyChangesBlock, moneyRights } from './money-rights.mjs';
-import { MoneyRightsContext } from './MoneyRights';
+import { MoneyRightsProvider } from './MoneyRights';
 import { customersHidden, setCustomersHidden, customerInfo } from './customer-privacy.mjs';
 import ShareChooser from './ShareChooser';
 import SearchSelect from './SearchSelect';
@@ -135,12 +135,7 @@ import { ReadyMessageContext } from './ReadyMessage';
 import { MessagesContext } from './MessagesContext';
 import { initialsFor } from './item-fields.mjs';
 import { readyMessage } from './ready-message.mjs';
-import {
-  TemplateAuditContext,
-  TemplateCalculator,
-  TemplateDocumentContext,
-  type TemplateStart,
-} from './TemplateFields';
+import { TemplateCalculator, TemplateDocumentContext, type TemplateStart } from './TemplateFields';
 import { allTemplates } from './formula-names.mjs';
 import { customRankOf, savedFromCustom } from './pricing-templates.mjs';
 import { CustomPriceProvider, type CustomPriceAccess } from './CustomPrice';
@@ -558,8 +553,6 @@ export default function App() {
     (rights.editCosts &&
       rights.editPrices &&
       allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes('Pricing templates'));
-  // The whole calculation shows both what a job costs and what it earns.
-  const canAuditTemplateCosts = rights.seeCosts && rights.seeProfit;
   const allowed = (item: Page) => {
     if (
       activeBranch?.kind === 'store' &&
@@ -2863,1902 +2856,1944 @@ export default function App() {
               customers: state.ledger.customers,
             }}
           >
-            <MoneyRightsContext.Provider value={rights}>
-              <TemplateAuditContext.Provider value={canAuditTemplateCosts}>
-                <TemplateDocumentContext.Provider
-                  value={{
-                    business: docBusiness,
-                    scope,
-                    preparedBy: demo ? 'Local trial user' : shop?.staffName || session?.user.email || '',
-                  }}
-                >
-                  <PeriodDefaultsContext.Provider value={branding.settings.periods}>
-                    <div className="app">
-                      <Sidebar
-                        title={businessName}
-                        trailing={mobileLayout ? headerTools : null}
-                        phoneBarHasPage={barPages.includes(page)}
-                        phoneBar={barPages.map((item) => (
-                          <button
-                            key={item}
-                            type="button"
-                            className={page === item ? 'active' : ''}
-                            aria-current={page === item ? 'page' : undefined}
-                            onClick={() => openPage(item)}
-                          >
-                            <span className="phone-bar-icon" aria-hidden="true">
-                              <Icon name={pageIcons[item]} />
-                            </span>
-                            <span>{pageName(item, branding.settings.terms)}</span>
-                          </button>
-                        ))}
-                        header={
-                          <div className="brand">
-                            {branding.sidebarLogo ? (
-                              <img
-                                className="sidebar-business-logo"
-                                src={branding.sidebarLogo}
-                                alt={businessName + ' logo'}
-                              />
-                            ) : (
-                              <strong className="brand-title">{businessName}</strong>
-                            )}
-                          </div>
-                        }
-                        footer={
-                          <div className="sidebar-user sidebar-user-card">
-                            <span className="user-avatar" aria-hidden="true">
-                              {initialsFor(demo ? 'Trial' : shop?.staffName || '?', shop?.initials)}
-                            </span>
-                            <span className="sidebar-user-text">
-                              <strong>{demo ? 'trial' : shop?.username || 'Not signed in'}</strong>
-                              <small className="staff-rank">
-                                {demo ? 'Trial' : (shop?.role ?? '').replace(/_/g, ' ')}
-                              </small>
-                            </span>
-                            <span className="sidebar-user-actions">
-                              {!demo && (
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  aria-label="Lock"
-                                  title={
-                                    pinLock.hasPin
-                                      ? 'Lock (your PIN unlocks it)'
-                                      : 'Lock (sign in again to continue)'
-                                  }
-                                  disabled={busy}
-                                  onClick={async () => {
-                                    if (!(await pinLock.lock()))
-                                      signOutStaff(
-                                        'Locked. Sign in to continue, or set a PIN in My Account.',
-                                      );
-                                  }}
-                                >
-                                  <Icon name="lock" />
-                                </button>
-                              )}
-                              {demo && supabase && (
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  aria-label="Business sign in"
-                                  title="Business sign in"
-                                  disabled={busy}
-                                  onClick={() => setDemo(false)}
-                                >
-                                  <Icon name="login" />
-                                </button>
-                              )}
-                              {!demo && (
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  aria-label="Switch user"
-                                  title="Switch user"
-                                  disabled={busy || !online}
-                                  onClick={() => {
-                                    setSwitchUser(true);
-                                    setMessage('');
-                                  }}
-                                >
-                                  <Icon name="switchUser" />
-                                </button>
-                              )}
-                              {!demo && (
-                                <button
-                                  type="button"
-                                  className="icon-button"
-                                  aria-label="Logout"
-                                  title="Logout (the business stays signed in)"
-                                  disabled={busy}
-                                  onClick={async () => {
-                                    const { error } = await supabase!.auth.signOut({ scope: 'local' });
-                                    if (error) setMessage(error.message, 'error');
-                                    else {
-                                      setSession(null);
-                                      setMessage('User signed out. Business remains signed in.');
-                                    }
-                                  }}
-                                >
-                                  <Icon name="logout" />
-                                </button>
-                              )}
-                            </span>
-                            <span className="sidebar-user-name">
-                              {demo ? 'Local trial user' : shop?.staffName || ''}
-                            </span>
-                          </div>
-                        }
-                      >
-                        <MainMenu
-                          sections={sections}
-                          page={page}
-                          active={(item) =>
-                            page === item ||
-                            (item === stockHome && (page === 'Material Waste' || page === 'Stock Count'))
-                          }
-                          label={(item) => pageName(item, branding.settings.terms)}
-                          attention={menuAttention}
-                          storageKey={`psl-menu-folded:${person || 'signed-out'}`}
-                          onOpen={openPage}
+            <MoneyRightsProvider rights={rights}>
+              <TemplateDocumentContext.Provider
+                value={{
+                  business: docBusiness,
+                  scope,
+                  preparedBy: demo ? 'Local trial user' : shop?.staffName || session?.user.email || '',
+                }}
+              >
+                <PeriodDefaultsContext.Provider value={branding.settings.periods}>
+                  <div className="app">
+                    <Sidebar
+                      title={businessName}
+                      trailing={mobileLayout ? headerTools : null}
+                      phoneBarHasPage={barPages.includes(page)}
+                      phoneBar={barPages.map((item) => (
+                        <button
+                          key={item}
+                          type="button"
+                          className={page === item ? 'active' : ''}
+                          aria-current={page === item ? 'page' : undefined}
+                          onClick={() => openPage(item)}
                         >
-                          <button
-                            type="button"
-                            className={`nav-page nav-help${helpFor !== undefined ? ' active' : ''}`}
-                            onClick={() => setHelpFor(null)}
-                          >
-                            <Icon name="help" />
-                            Help
-                          </button>
-                        </MainMenu>
-                      </Sidebar>
-                      <main>
-                        <header>
-                          <div>
-                            <span className="eyebrow">
-                              PrintShopLedger
-                              {demo
-                                ? ' · Local trial'
-                                : multiBranch && activeBranch
-                                  ? ` · ${activeBranch.name}`
-                                  : ''}
-                            </span>
-                            <div className="page-title">
-                              <h1>{pageName(page, branding.settings.terms)}</h1>
+                          <span className="phone-bar-icon" aria-hidden="true">
+                            <Icon name={pageIcons[item]} />
+                          </span>
+                          <span>{pageName(item, branding.settings.terms)}</span>
+                        </button>
+                      ))}
+                      header={
+                        <div className="brand">
+                          {branding.sidebarLogo ? (
+                            <img
+                              className="sidebar-business-logo"
+                              src={branding.sidebarLogo}
+                              alt={businessName + ' logo'}
+                            />
+                          ) : (
+                            <strong className="brand-title">{businessName}</strong>
+                          )}
+                        </div>
+                      }
+                      footer={
+                        <div className="sidebar-user sidebar-user-card">
+                          <span className="user-avatar" aria-hidden="true">
+                            {initialsFor(demo ? 'Trial' : shop?.staffName || '?', shop?.initials)}
+                          </span>
+                          <span className="sidebar-user-text">
+                            <strong>{demo ? 'trial' : shop?.username || 'Not signed in'}</strong>
+                            <small className="staff-rank">
+                              {demo ? 'Trial' : (shop?.role ?? '').replace(/_/g, ' ')}
+                            </small>
+                          </span>
+                          <span className="sidebar-user-actions">
+                            {!demo && (
                               <button
                                 type="button"
-                                className="help-button"
-                                aria-label={`Help with ${pageName(page, branding.settings.terms)}`}
-                                title="Help with this page"
-                                onClick={() => setHelpFor(page)}
+                                className="icon-button"
+                                aria-label="Lock"
+                                title={
+                                  pinLock.hasPin
+                                    ? 'Lock (your PIN unlocks it)'
+                                    : 'Lock (sign in again to continue)'
+                                }
+                                disabled={busy}
+                                onClick={async () => {
+                                  if (!(await pinLock.lock()))
+                                    signOutStaff('Locked. Sign in to continue, or set a PIN in My Account.');
+                                }}
                               >
-                                <Icon name="help" />
+                                <Icon name="lock" />
                               </button>
-                            </div>
-                            <p>{renameTerms(pageDescriptions[page], branding.settings.terms)}</p>
-                          </div>
-                          {!mobileLayout && headerTools}
-                        </header>
-                        {subscriptionBanner && (
-                          <p
-                            className={`notice subscription-notice ${subscriptionBanner.tone === 'error' ? 'notice-error' : subscriptionBanner.tone === 'warning' ? 'notice-warning' : ''}`}
-                            role={subscriptionBanner.tone === 'info' ? 'status' : 'alert'}
-                          >
-                            {subscriptionBanner.text}
-                          </p>
-                        )}
-                        {noticesOpen && (
-                          <NoticeBoard
-                            shopId={shop?.id ?? ''}
-                            canPost={!demo && (shop?.accessLevel ?? 0) >= 3}
-                            alerts={alerts}
-                            notices={noticeBoard.notices}
-                            online={online}
-                            onChanged={noticeBoard.refresh}
-                            onClose={() => setNoticesOpen(false)}
-                            branch={
-                              multiBranch
-                                ? {
-                                    id: activeBranch?.id ?? MAIN,
-                                    names: branchNames,
-                                    everywhere: (shop?.accessLevel ?? 0) >= 4,
-                                  }
-                                : undefined
-                            }
-                          />
-                        )}
-                        {!noticesOpen && noticeBoard.notices.some((n) => n.pinned && !n.readAt) && (
-                          <div className="notice" role="status">
-                            <Icon name="notice" /> New notice:{' '}
-                            <strong>{noticeBoard.notices.find((n) => n.pinned && !n.readAt)!.title}</strong>{' '}
-                            <button className="secondary" onClick={() => setNoticesOpen(true)}>
-                              Read it
-                            </button>
-                          </div>
-                        )}
-                        {(page === 'Point of Service' || page === 'Jobs') && (
-                          <PendingChecksBanner
-                            ledger={ledger}
-                            busy={busy || legacyConflict}
-                            actor={checkActor}
-                            onSave={async (event) => {
-                              await save(event);
-                            }}
-                          />
-                        )}
-                        {helpFor !== undefined && (
-                          <HelpPanel
-                            page={helpFor}
-                            rank={demo ? 5 : (shop?.accessLevel ?? 1)}
-                            businessName={businessName}
-                            onClose={() => setHelpFor(undefined)}
-                          />
-                        )}
-                        {pinNeeded && (
-                          <Modal
-                            title={pinLock.shortPin ? 'Choose a longer PIN' : 'Set your PIN'}
-                            busy={busy}
-                            closeLabel="Sign out"
-                            onClose={() => void signOutStaff('Signed out. Set a PIN next time you sign in.')}
-                          >
-                            <p>
-                              {pinLock.shortPin
-                                ? `${businessName} now asks for a PIN of at least ${lockChoices.minPinLength} digits. Choose a new one to go on.`
-                                : `${businessName} asks everyone to have a PIN. When the app locks, your PIN unlocks it, even without internet.`}
-                            </p>
-                            <PinForm
-                              has={pinLock.hasPin}
-                              min={lockChoices.minPinLength}
-                              required
-                              disabled={busy}
-                              setBusy={setBusy}
-                              save={savePin}
-                              onMessage={(text, tone) => setMessage(text, tone ?? 'success')}
-                            />
-                          </Modal>
-                        )}
-                        {switchUser && (
-                          <Modal title="Switch user" busy={busy} onClose={() => setSwitchUser(false)}>
-                            <p>Business: {shop?.name}. Sign in with your staff username and password.</p>
-                            <StaffLoginForm
-                              feedback={feedback}
-                              busy={busy}
-                              online={online}
-                              onSubmit={staffLogin}
-                            />
-                            <FeedbackBanner message={message} tone={messageTone} login />
-                          </Modal>
-                        )}
-                        {staleApp && !needRefresh && (
-                          <div className="notice notice-warning" role="alert">
-                            Part of the app could not load. If it keeps failing, reload the app; saved work
-                            stays on this device.{' '}
-                            <button
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => window.location.reload()}
-                            >
-                              <Icon name="sync" /> Reload app
-                            </button>
-                          </div>
-                        )}
-                        {needRefresh && (
-                          <div className="notice">
-                            An app update is ready.{' '}
-                            <button
-                              className="secondary"
-                              disabled={busy}
-                              onClick={() => void updateServiceWorker(true)}
-                            >
-                              <Icon name="sync" /> Update app
-                            </button>
-                          </div>
-                        )}
-                        <FeedbackBanner message={branding.error} tone="warning" />
-                        <FeedbackBanner message={message} tone={messageTone} />
-                        <ShareChooser />
-                        {hasConflict && !canReviewConflicts && (
-                          <div className="notice" role="alert">
-                            <strong>Admin review required.</strong>
-                            <p>
-                              Conflicts have been sent to the business inbox when connected. An Admin, Manager
-                              or Developer can review them remotely. Sales sharing affected stock or customer
-                              accounts wait; unrelated sales can continue. Pending work remains saved on this
-                              device.
-                            </p>
-                            <button
-                              className="secondary"
-                              disabled={!online || busy}
-                              onClick={() => setSupervisorLogin(true)}
-                            >
-                              <Icon name="audit" /> Supervisor review
-                            </button>
-                          </div>
-                        )}
-                        {Object.keys(state.syncConflicts ?? {}).length > 0 && canReviewConflicts && (
-                          <div className="notice notice-warning">
-                            {heldWork.eventIds.size} pending operations await review. Unaffected sales can
-                            continue.{' '}
-                            <button className="secondary" onClick={() => setPage('Conflict Inbox')}>
-                              <Icon name="inbox" /> Open conflict inbox
-                            </button>
-                          </div>
-                        )}
-                        {hasConflict && supervisor && (
-                          <div className="notice">
-                            Supervisor review: {supervisor}. The cashier remains signed in.
-                            <button
-                              className="secondary"
-                              onClick={() => {
-                                clearConflictApproval();
-                                setSupervisor('');
-                              }}
-                            >
-                              <Icon name="close" /> End supervisor review
-                            </button>
-                          </div>
-                        )}
-                        {supervisorLogin && (
-                          <SupervisorLogin
-                            feedback={feedback}
-                            busy={busy}
-                            online={online}
-                            onClose={() => setSupervisorLogin(false)}
-                            onSubmit={async (username, password) => {
-                              if (busy || !online || !businessAuth || !shop) return;
-                              setBusy(true);
-                              try {
-                                const name = await approveConflictReview(
-                                  businessAuth,
-                                  scope,
-                                  shop.id,
-                                  username,
-                                  password,
-                                );
-                                if (activeScope.current === scope) {
-                                  setSupervisor(name);
-                                  setSupervisorLogin(false);
-                                  setConflictReviewHidden(false);
-                                  if (Object.keys(state.syncConflicts ?? {}).length)
-                                    setPage('Conflict Inbox');
-                                  setMessage('Supervisor access verified for five minutes.');
-                                } else clearConflictApproval();
-                              } catch (error) {
-                                setMessage(errorMessage(error), 'error');
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          />
-                        )}
-                        {hasConflict && canReviewConflicts && conflictReviewHidden && (
-                          <div className="notice notice-warning">
-                            Sync is paused while you review an edit conflict.{' '}
-                            <button className="secondary" onClick={() => setConflictReviewHidden(false)}>
-                              <Icon name="details" /> Review changes
-                            </button>
-                          </div>
-                        )}
-                        {expenseConflict && !conflictReviewHidden && canReviewConflicts && (
-                          <ExpenseConflictReview
-                            conflict={expenseConflict}
-                            busy={busy}
-                            onClose={() => setConflictReviewHidden(true)}
-                            onResolve={(choice) => void resolveExpenseConflict(choice)}
-                          />
-                        )}
-                        {checkoutConflict && !conflictReviewHidden && canReviewConflicts && (
-                          <CheckoutEditor
-                            key={
-                              checkoutConflict.event.id +
-                              JSON.stringify(checkoutConflict.cloud.payments) +
-                              JSON.stringify(checkoutConflict.cloud.services)
-                            }
-                            ledger={{
-                              ...checkoutReviewBase(state, checkoutConflict.cloud, checkoutConflict.event.id),
-                              pricing: branding.settings.pricing,
-                            }}
-                            initialCheckout={checkoutConflict.event.data}
-                            actor={{
-                              id: session!.user.id,
-                              label: shop?.staffName || session!.user.email || session!.user.id,
-                            }}
-                            jobSettings={branding.settings.jobs}
-                            defaultTerms={branding.settings.documents.invoiceTerms}
-                            canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
-                            discountPolicy={discountPolicy(
-                              branding.settings.discounts,
-                              demo ? 5 : (shop?.accessLevel ?? 0),
                             )}
-                            busy={busy}
-                            paymentOnly={!checkoutConflict.event.data.jobs.length}
-                            onClose={() => setConflictReviewHidden(true)}
-                            onReceipt={setReceipt}
-                            onSave={async (operation) => {
-                              setBusy(true);
-                              const target = scope;
-                              try {
-                                const next = await resolvePendingWork(
-                                  target,
-                                  shop!.id,
-                                  checkoutConflict.event.id,
-                                  operation,
-                                );
-                                if (activeScope.current === target) {
-                                  setState(next);
-                                  setCheckoutConflict(null);
-                                  channel.current?.postMessage('changed');
-                                  setMessage(
-                                    'Pending checkout updated. Use the updated receipt; syncing will resume automatically.',
-                                  );
-                                }
-                                return next.ledger.checkouts.find((r) => r.id === operation.id)!;
-                              } catch (error) {
-                                if (error instanceof ExpenseSyncConflict) setExpenseConflict(error);
-                                if (error instanceof CheckoutSyncConflict) setCheckoutConflict(error);
-                                throw error;
-                              } finally {
-                                setBusy(false);
-                              }
-                            }}
-                          />
-                        )}
-                        {jobConflict && !conflictReviewHidden && canReviewConflicts && (
-                          <JobConflictReview
-                            conflict={jobConflict}
-                            busy={busy}
-                            onClose={() => setConflictReviewHidden(true)}
-                            onResolve={() => void resolveJobConflict()}
-                          />
-                        )}
-                        {customerConflict && !conflictReviewHidden && canReviewConflicts && (
-                          <CustomerConflictReview
-                            conflict={customerConflict}
-                            busy={busy}
-                            feedback={feedback}
-                            onClose={() => setConflictReviewHidden(true)}
-                            onResolve={(choice) => void resolveCustomerConflict(choice)}
-                          />
-                        )}
-                        {serviceConflict && !conflictReviewHidden && canReviewConflicts && (
-                          <ServiceConflictReview
-                            key={
-                              serviceConflict.local.lastEventId +
-                              (serviceConflict.remote?.lastEventId ?? '') +
-                              serviceConflict.materials.map((item) => item.lastEventId).join('')
-                            }
-                            conflict={serviceConflict}
-                            busy={busy}
-                            message={message}
-                            onClose={() => setConflictReviewHidden(true)}
-                            onResolve={resolveServiceConflict}
-                          />
-                        )}
-                        {conflict && !conflictReviewHidden && canReviewConflicts && (
-                          <MaterialConflictReview
-                            conflict={conflict}
-                            busy={busy}
-                            feedback={feedback}
-                            onClose={() => setConflictReviewHidden(true)}
-                            onResolve={(choice) => void resolveConflict(choice)}
-                          />
-                        )}
-                        {!demo && !shop ? (
-                          <section className="auth-card">
-                            <h2>Create your business workspace</h2>
-                            <p>Each business gets its own customers, jobs and payments.</p>
-                            <form onSubmit={createWorkspace}>
-                              <label>
-                                Business name
-                                <input
-                                  name="businessName"
-                                  maxLength={160}
-                                  defaultValue={businessSession?.user.user_metadata.business_name ?? ''}
-                                  required
-                                />
-                              </label>
-                              {!businessSession?.user.user_metadata.full_name && (
-                                <label>
-                                  Owner’s full name
-                                  <input name="ownerName" maxLength={160} required />
-                                </label>
-                              )}
-                              <button disabled={busy || !online}>
-                                <Icon name="add" /> Create workspace
+                            {demo && supabase && (
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label="Business sign in"
+                                title="Business sign in"
+                                disabled={busy}
+                                onClick={() => setDemo(false)}
+                              >
+                                <Icon name="login" />
                               </button>
-                            </form>
-                            <p className="muted">
-                              If you should join an existing business, ask its administrator to add your
-                              account.
-                            </p>
-                          </section>
-                        ) : (
-                          <>
-                            {page === 'Reports' && pageAllowed ? (
-                              <Suspense
-                                fallback={
-                                  <section className="panel empty" role="status">
-                                    Loading reports…
-                                  </section>
-                                }
+                            )}
+                            {!demo && (
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label="Switch user"
+                                title="Switch user"
+                                disabled={busy || !online}
+                                onClick={() => {
+                                  setSwitchUser(true);
+                                  setMessage('');
+                                }}
                               >
-                                <ReportsPage
-                                  ledger={masterLedger}
-                                  loadFullHistory={
-                                    shop && !demo && state.ledger.historySummary?.cutoff
-                                      ? async () => viewOf(await fetchFullLedger(scope, shop.id))
-                                      : undefined
+                                <Icon name="switchUser" />
+                              </button>
+                            )}
+                            {!demo && (
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label="Logout"
+                                title="Logout (the business stays signed in)"
+                                disabled={busy}
+                                onClick={async () => {
+                                  const { error } = await supabase!.auth.signOut({ scope: 'local' });
+                                  if (error) setMessage(error.message, 'error');
+                                  else {
+                                    setSession(null);
+                                    setMessage('User signed out. Business remains signed in.');
                                   }
-                                  historyKey={`${scope}:${masterBranch}:${activeBranch?.id ?? ''}`}
-                                  branchControl={branchControl}
-                                  ready={ready}
-                                  online={online}
-                                  pending={state.pending.length}
-                                  lastSynced={state.lastSynced}
-                                  branding={docBusiness}
-                                  businessName={businessName}
-                                  customerId={reportCustomer}
-                                  onCustomerChange={setReportCustomer}
-                                  payeeId={reportPayee}
-                                  onPayeeChange={setReportPayee}
-                                  access={{
-                                    customers:
-                                      demo || canAccessPage('Customers', shop?.accessLevel ?? 0, pageAccess),
-                                    jobs: demo || canAccessPage('Jobs', shop?.accessLevel ?? 0, pageAccess),
-                                    payments:
-                                      demo || canAccessPage('Payments', shop?.accessLevel ?? 0, pageAccess),
-                                    expenses:
-                                      demo || canAccessPage('Expenses', shop?.accessLevel ?? 0, pageAccess),
-                                    costs: rights.seeCosts,
-                                    profit: rights.seeProfit,
-                                    stock:
-                                      demo ||
-                                      canAccessPage('Stock History', shop?.accessLevel ?? 0, pageAccess) ||
-                                      canAccessPage('Materials', shop?.accessLevel ?? 0, pageAccess),
-                                    accounts:
-                                      demo || canAccessPage('Accounts', shop?.accessLevel ?? 0, pageAccess),
-                                  }}
-                                />
-                              </Suspense>
-                            ) : page === 'Dashboard' && pageAllowed ? (
-                              <Suspense
-                                fallback={
-                                  <section className="panel empty" role="status">
-                                    Loading dashboard charts…
-                                  </section>
-                                }
+                                }}
                               >
-                                <DashboardPage
-                                  onReceipt={setReceipt}
-                                  countDue={
-                                    allowed('Stock Count') &&
-                                    countReminderDue(ledger, branding.settings.production.stockCount)
-                                  }
-                                  onCount={() => setPage('Stock Count')}
-                                  onPartners={allowed('Partners') ? () => setPage('Partners') : undefined}
-                                  ledger={masterLedger}
-                                  branchControl={branchControl}
-                                  branches={masterBranches}
-                                  ready={ready}
-                                  online={online}
-                                  pending={state.pending.length}
-                                  lastSynced={state.lastSynced}
-                                  access={{
-                                    customers:
-                                      demo || canAccessPage('Customers', shop?.accessLevel ?? 0, pageAccess),
-                                    sales: demo || canAccessPage('Jobs', shop?.accessLevel ?? 0, pageAccess),
-                                    payments:
-                                      demo || canAccessPage('Payments', shop?.accessLevel ?? 0, pageAccess),
-                                    expenses:
-                                      demo || canAccessPage('Expenses', shop?.accessLevel ?? 0, pageAccess),
-                                    materials:
-                                      demo || canAccessPage('Materials', shop?.accessLevel ?? 0, pageAccess),
-                                    costs: rights.seeCosts,
-                                    profit: rights.seeProfit,
-                                  }}
-                                />
-                              </Suspense>
-                            ) : !pageAllowed ? (
-                              <p role="alert">You do not have access to this page.</p>
-                            ) : page === 'Sale Adjustments' ? (
-                              <SaleAdjustmentsPage
-                                recentDays={branding.settings.corrections.recentDays}
-                                ledger={ledger}
-                                ready={ready}
-                                busy={busy || hasConflict}
-                                canSave={demo || online}
-                                onAdjust={setAdjustingJob}
-                                requests={
-                                  !demo && shop ? (
-                                    <PendingRequestsPanel
-                                      ledger={ledger}
-                                      actor={salesActor}
-                                      busy={busy || hasConflict}
-                                      canSave={online}
-                                      canApproveDeposits={demo || (shop.accessLevel ?? 0) >= depositRank}
-                                      version={requestsVersion}
-                                      load={() => listCorrectionRequests(shop.id)}
-                                      onApprove={approveOperation}
-                                      onReject={(id, note) => rejectCorrectionRequest(shop.id, id, note)}
-                                    />
-                                  ) : undefined
+                                <Icon name="logout" />
+                              </button>
+                            )}
+                          </span>
+                          <span className="sidebar-user-name">
+                            {demo ? 'Local trial user' : shop?.staffName || ''}
+                          </span>
+                        </div>
+                      }
+                    >
+                      <MainMenu
+                        sections={sections}
+                        page={page}
+                        active={(item) =>
+                          page === item ||
+                          (item === stockHome && (page === 'Material Waste' || page === 'Stock Count'))
+                        }
+                        label={(item) => pageName(item, branding.settings.terms)}
+                        attention={menuAttention}
+                        storageKey={`psl-menu-folded:${person || 'signed-out'}`}
+                        onOpen={openPage}
+                      >
+                        <button
+                          type="button"
+                          className={`nav-page nav-help${helpFor !== undefined ? ' active' : ''}`}
+                          onClick={() => setHelpFor(null)}
+                        >
+                          <Icon name="help" />
+                          Help
+                        </button>
+                      </MainMenu>
+                    </Sidebar>
+                    <main>
+                      <header>
+                        <div>
+                          <span className="eyebrow">
+                            PrintShopLedger
+                            {demo
+                              ? ' · Local trial'
+                              : multiBranch && activeBranch
+                                ? ` · ${activeBranch.name}`
+                                : ''}
+                          </span>
+                          <div className="page-title">
+                            <h1>{pageName(page, branding.settings.terms)}</h1>
+                            <button
+                              type="button"
+                              className="help-button"
+                              aria-label={`Help with ${pageName(page, branding.settings.terms)}`}
+                              title="Help with this page"
+                              onClick={() => setHelpFor(page)}
+                            >
+                              <Icon name="help" />
+                            </button>
+                          </div>
+                          <p>{renameTerms(pageDescriptions[page], branding.settings.terms)}</p>
+                        </div>
+                        {!mobileLayout && headerTools}
+                      </header>
+                      {subscriptionBanner && (
+                        <p
+                          className={`notice subscription-notice ${subscriptionBanner.tone === 'error' ? 'notice-error' : subscriptionBanner.tone === 'warning' ? 'notice-warning' : ''}`}
+                          role={subscriptionBanner.tone === 'info' ? 'status' : 'alert'}
+                        >
+                          {subscriptionBanner.text}
+                        </p>
+                      )}
+                      {noticesOpen && (
+                        <NoticeBoard
+                          shopId={shop?.id ?? ''}
+                          canPost={!demo && (shop?.accessLevel ?? 0) >= 3}
+                          alerts={alerts}
+                          notices={noticeBoard.notices}
+                          online={online}
+                          onChanged={noticeBoard.refresh}
+                          onClose={() => setNoticesOpen(false)}
+                          branch={
+                            multiBranch
+                              ? {
+                                  id: activeBranch?.id ?? MAIN,
+                                  names: branchNames,
+                                  everywhere: (shop?.accessLevel ?? 0) >= 4,
                                 }
+                              : undefined
+                          }
+                        />
+                      )}
+                      {!noticesOpen && noticeBoard.notices.some((n) => n.pinned && !n.readAt) && (
+                        <div className="notice" role="status">
+                          <Icon name="notice" /> New notice:{' '}
+                          <strong>{noticeBoard.notices.find((n) => n.pinned && !n.readAt)!.title}</strong>{' '}
+                          <button className="secondary" onClick={() => setNoticesOpen(true)}>
+                            Read it
+                          </button>
+                        </div>
+                      )}
+                      {(page === 'Point of Service' || page === 'Jobs') && (
+                        <PendingChecksBanner
+                          ledger={ledger}
+                          busy={busy || legacyConflict}
+                          actor={checkActor}
+                          onSave={async (event) => {
+                            await save(event);
+                          }}
+                        />
+                      )}
+                      {helpFor !== undefined && (
+                        <HelpPanel
+                          page={helpFor}
+                          rank={demo ? 5 : (shop?.accessLevel ?? 1)}
+                          businessName={businessName}
+                          onClose={() => setHelpFor(undefined)}
+                        />
+                      )}
+                      {pinNeeded && (
+                        <Modal
+                          title={pinLock.shortPin ? 'Choose a longer PIN' : 'Set your PIN'}
+                          busy={busy}
+                          closeLabel="Sign out"
+                          onClose={() => void signOutStaff('Signed out. Set a PIN next time you sign in.')}
+                        >
+                          <p>
+                            {pinLock.shortPin
+                              ? `${businessName} now asks for a PIN of at least ${lockChoices.minPinLength} digits. Choose a new one to go on.`
+                              : `${businessName} asks everyone to have a PIN. When the app locks, your PIN unlocks it, even without internet.`}
+                          </p>
+                          <PinForm
+                            has={pinLock.hasPin}
+                            min={lockChoices.minPinLength}
+                            required
+                            disabled={busy}
+                            setBusy={setBusy}
+                            save={savePin}
+                            onMessage={(text, tone) => setMessage(text, tone ?? 'success')}
+                          />
+                        </Modal>
+                      )}
+                      {switchUser && (
+                        <Modal title="Switch user" busy={busy} onClose={() => setSwitchUser(false)}>
+                          <p>Business: {shop?.name}. Sign in with your staff username and password.</p>
+                          <StaffLoginForm
+                            feedback={feedback}
+                            busy={busy}
+                            online={online}
+                            onSubmit={staffLogin}
+                          />
+                          <FeedbackBanner message={message} tone={messageTone} login />
+                        </Modal>
+                      )}
+                      {staleApp && !needRefresh && (
+                        <div className="notice notice-warning" role="alert">
+                          Part of the app could not load. If it keeps failing, reload the app; saved work
+                          stays on this device.{' '}
+                          <button
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => window.location.reload()}
+                          >
+                            <Icon name="sync" /> Reload app
+                          </button>
+                        </div>
+                      )}
+                      {needRefresh && (
+                        <div className="notice">
+                          An app update is ready.{' '}
+                          <button
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => void updateServiceWorker(true)}
+                          >
+                            <Icon name="sync" /> Update app
+                          </button>
+                        </div>
+                      )}
+                      <FeedbackBanner message={branding.error} tone="warning" />
+                      <FeedbackBanner message={message} tone={messageTone} />
+                      <ShareChooser />
+                      {hasConflict && !canReviewConflicts && (
+                        <div className="notice" role="alert">
+                          <strong>Admin review required.</strong>
+                          <p>
+                            Conflicts have been sent to the business inbox when connected. An Admin, Manager
+                            or Developer can review them remotely. Sales sharing affected stock or customer
+                            accounts wait; unrelated sales can continue. Pending work remains saved on this
+                            device.
+                          </p>
+                          <button
+                            className="secondary"
+                            disabled={!online || busy}
+                            onClick={() => setSupervisorLogin(true)}
+                          >
+                            <Icon name="audit" /> Supervisor review
+                          </button>
+                        </div>
+                      )}
+                      {Object.keys(state.syncConflicts ?? {}).length > 0 && canReviewConflicts && (
+                        <div className="notice notice-warning">
+                          {heldWork.eventIds.size} pending operations await review. Unaffected sales can
+                          continue.{' '}
+                          <button className="secondary" onClick={() => setPage('Conflict Inbox')}>
+                            <Icon name="inbox" /> Open conflict inbox
+                          </button>
+                        </div>
+                      )}
+                      {hasConflict && supervisor && (
+                        <div className="notice">
+                          Supervisor review: {supervisor}. The cashier remains signed in.
+                          <button
+                            className="secondary"
+                            onClick={() => {
+                              clearConflictApproval();
+                              setSupervisor('');
+                            }}
+                          >
+                            <Icon name="close" /> End supervisor review
+                          </button>
+                        </div>
+                      )}
+                      {supervisorLogin && (
+                        <SupervisorLogin
+                          feedback={feedback}
+                          busy={busy}
+                          online={online}
+                          onClose={() => setSupervisorLogin(false)}
+                          onSubmit={async (username, password) => {
+                            if (busy || !online || !businessAuth || !shop) return;
+                            setBusy(true);
+                            try {
+                              const name = await approveConflictReview(
+                                businessAuth,
+                                scope,
+                                shop.id,
+                                username,
+                                password,
+                              );
+                              if (activeScope.current === scope) {
+                                setSupervisor(name);
+                                setSupervisorLogin(false);
+                                setConflictReviewHidden(false);
+                                if (Object.keys(state.syncConflicts ?? {}).length) setPage('Conflict Inbox');
+                                setMessage('Supervisor access verified for five minutes.');
+                              } else clearConflictApproval();
+                            } catch (error) {
+                              setMessage(errorMessage(error), 'error');
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        />
+                      )}
+                      {hasConflict && canReviewConflicts && conflictReviewHidden && (
+                        <div className="notice notice-warning">
+                          Sync is paused while you review an edit conflict.{' '}
+                          <button className="secondary" onClick={() => setConflictReviewHidden(false)}>
+                            <Icon name="details" /> Review changes
+                          </button>
+                        </div>
+                      )}
+                      {expenseConflict && !conflictReviewHidden && canReviewConflicts && (
+                        <ExpenseConflictReview
+                          conflict={expenseConflict}
+                          busy={busy}
+                          onClose={() => setConflictReviewHidden(true)}
+                          onResolve={(choice) => void resolveExpenseConflict(choice)}
+                        />
+                      )}
+                      {checkoutConflict && !conflictReviewHidden && canReviewConflicts && (
+                        <CheckoutEditor
+                          key={
+                            checkoutConflict.event.id +
+                            JSON.stringify(checkoutConflict.cloud.payments) +
+                            JSON.stringify(checkoutConflict.cloud.services)
+                          }
+                          ledger={{
+                            ...checkoutReviewBase(state, checkoutConflict.cloud, checkoutConflict.event.id),
+                            pricing: branding.settings.pricing,
+                          }}
+                          initialCheckout={checkoutConflict.event.data}
+                          actor={{
+                            id: session!.user.id,
+                            label: shop?.staffName || session!.user.email || session!.user.id,
+                          }}
+                          jobSettings={branding.settings.jobs}
+                          defaultTerms={branding.settings.documents.invoiceTerms}
+                          canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
+                          discountPolicy={discountPolicy(
+                            branding.settings.discounts,
+                            demo ? 5 : (shop?.accessLevel ?? 0),
+                          )}
+                          busy={busy}
+                          paymentOnly={!checkoutConflict.event.data.jobs.length}
+                          onClose={() => setConflictReviewHidden(true)}
+                          onReceipt={setReceipt}
+                          onSave={async (operation) => {
+                            setBusy(true);
+                            const target = scope;
+                            try {
+                              const next = await resolvePendingWork(
+                                target,
+                                shop!.id,
+                                checkoutConflict.event.id,
+                                operation,
+                              );
+                              if (activeScope.current === target) {
+                                setState(next);
+                                setCheckoutConflict(null);
+                                channel.current?.postMessage('changed');
+                                setMessage(
+                                  'Pending checkout updated. Use the updated receipt; syncing will resume automatically.',
+                                );
+                              }
+                              return next.ledger.checkouts.find((r) => r.id === operation.id)!;
+                            } catch (error) {
+                              if (error instanceof ExpenseSyncConflict) setExpenseConflict(error);
+                              if (error instanceof CheckoutSyncConflict) setCheckoutConflict(error);
+                              throw error;
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        />
+                      )}
+                      {jobConflict && !conflictReviewHidden && canReviewConflicts && (
+                        <JobConflictReview
+                          conflict={jobConflict}
+                          busy={busy}
+                          onClose={() => setConflictReviewHidden(true)}
+                          onResolve={() => void resolveJobConflict()}
+                        />
+                      )}
+                      {customerConflict && !conflictReviewHidden && canReviewConflicts && (
+                        <CustomerConflictReview
+                          conflict={customerConflict}
+                          busy={busy}
+                          feedback={feedback}
+                          onClose={() => setConflictReviewHidden(true)}
+                          onResolve={(choice) => void resolveCustomerConflict(choice)}
+                        />
+                      )}
+                      {serviceConflict && !conflictReviewHidden && canReviewConflicts && (
+                        <ServiceConflictReview
+                          key={
+                            serviceConflict.local.lastEventId +
+                            (serviceConflict.remote?.lastEventId ?? '') +
+                            serviceConflict.materials.map((item) => item.lastEventId).join('')
+                          }
+                          conflict={serviceConflict}
+                          busy={busy}
+                          message={message}
+                          onClose={() => setConflictReviewHidden(true)}
+                          onResolve={resolveServiceConflict}
+                        />
+                      )}
+                      {conflict && !conflictReviewHidden && canReviewConflicts && (
+                        <MaterialConflictReview
+                          conflict={conflict}
+                          busy={busy}
+                          feedback={feedback}
+                          onClose={() => setConflictReviewHidden(true)}
+                          onResolve={(choice) => void resolveConflict(choice)}
+                        />
+                      )}
+                      {!demo && !shop ? (
+                        <section className="auth-card">
+                          <h2>Create your business workspace</h2>
+                          <p>Each business gets its own customers, jobs and payments.</p>
+                          <form onSubmit={createWorkspace}>
+                            <label>
+                              Business name
+                              <input
+                                name="businessName"
+                                maxLength={160}
+                                defaultValue={businessSession?.user.user_metadata.business_name ?? ''}
+                                required
                               />
-                            ) : page === 'Partners' ? (
-                              <PartnersPage
+                            </label>
+                            {!businessSession?.user.user_metadata.full_name && (
+                              <label>
+                                Owner’s full name
+                                <input name="ownerName" maxLength={160} required />
+                              </label>
+                            )}
+                            <button disabled={busy || !online}>
+                              <Icon name="add" /> Create workspace
+                            </button>
+                          </form>
+                          <p className="muted">
+                            If you should join an existing business, ask its administrator to add your
+                            account.
+                          </p>
+                        </section>
+                      ) : (
+                        <>
+                          {page === 'Reports' && pageAllowed ? (
+                            <Suspense
+                              fallback={
+                                <section className="panel empty" role="status">
+                                  Loading reports…
+                                </section>
+                              }
+                            >
+                              <ReportsPage
+                                ledger={masterLedger}
+                                loadFullHistory={
+                                  shop && !demo && state.ledger.historySummary?.cutoff
+                                    ? async () => viewOf(await fetchFullLedger(scope, shop.id))
+                                    : undefined
+                                }
+                                historyKey={`${scope}:${masterBranch}:${activeBranch?.id ?? ''}`}
+                                branchControl={branchControl}
+                                ready={ready}
+                                online={online}
+                                pending={state.pending.length}
+                                lastSynced={state.lastSynced}
+                                branding={docBusiness}
+                                businessName={businessName}
+                                customerId={reportCustomer}
+                                onCustomerChange={setReportCustomer}
+                                payeeId={reportPayee}
+                                onPayeeChange={setReportPayee}
+                                access={{
+                                  customers:
+                                    demo || canAccessPage('Customers', shop?.accessLevel ?? 0, pageAccess),
+                                  jobs: demo || canAccessPage('Jobs', shop?.accessLevel ?? 0, pageAccess),
+                                  payments:
+                                    demo || canAccessPage('Payments', shop?.accessLevel ?? 0, pageAccess),
+                                  expenses:
+                                    demo || canAccessPage('Expenses', shop?.accessLevel ?? 0, pageAccess),
+                                  costs: rights.seeCosts,
+                                  profit: rights.seeProfit,
+                                  stock:
+                                    demo ||
+                                    canAccessPage('Stock History', shop?.accessLevel ?? 0, pageAccess) ||
+                                    canAccessPage('Materials', shop?.accessLevel ?? 0, pageAccess),
+                                  accounts:
+                                    demo || canAccessPage('Accounts', shop?.accessLevel ?? 0, pageAccess),
+                                }}
+                              />
+                            </Suspense>
+                          ) : page === 'Dashboard' && pageAllowed ? (
+                            <Suspense
+                              fallback={
+                                <section className="panel empty" role="status">
+                                  Loading dashboard charts…
+                                </section>
+                              }
+                            >
+                              <DashboardPage
+                                onReceipt={setReceipt}
+                                countDue={
+                                  allowed('Stock Count') &&
+                                  countReminderDue(ledger, branding.settings.production.stockCount)
+                                }
+                                onCount={() => setPage('Stock Count')}
+                                onPartners={allowed('Partners') ? () => setPage('Partners') : undefined}
+                                ledger={masterLedger}
+                                branchControl={branchControl}
+                                branches={masterBranches}
+                                ready={ready}
+                                online={online}
+                                pending={state.pending.length}
+                                lastSynced={state.lastSynced}
+                                access={{
+                                  customers:
+                                    demo || canAccessPage('Customers', shop?.accessLevel ?? 0, pageAccess),
+                                  sales: demo || canAccessPage('Jobs', shop?.accessLevel ?? 0, pageAccess),
+                                  payments:
+                                    demo || canAccessPage('Payments', shop?.accessLevel ?? 0, pageAccess),
+                                  expenses:
+                                    demo || canAccessPage('Expenses', shop?.accessLevel ?? 0, pageAccess),
+                                  materials:
+                                    demo || canAccessPage('Materials', shop?.accessLevel ?? 0, pageAccess),
+                                  costs: rights.seeCosts,
+                                  profit: rights.seeProfit,
+                                }}
+                              />
+                            </Suspense>
+                          ) : !pageAllowed ? (
+                            <p role="alert">You do not have access to this page.</p>
+                          ) : page === 'Sale Adjustments' ? (
+                            <SaleAdjustmentsPage
+                              recentDays={branding.settings.corrections.recentDays}
+                              ledger={ledger}
+                              ready={ready}
+                              busy={busy || hasConflict}
+                              canSave={demo || online}
+                              onAdjust={setAdjustingJob}
+                              requests={
+                                !demo && shop ? (
+                                  <PendingRequestsPanel
+                                    ledger={ledger}
+                                    actor={salesActor}
+                                    busy={busy || hasConflict}
+                                    canSave={online}
+                                    canApproveDeposits={demo || (shop.accessLevel ?? 0) >= depositRank}
+                                    version={requestsVersion}
+                                    load={() => listCorrectionRequests(shop.id)}
+                                    onApprove={approveOperation}
+                                    onReject={(id, note) => rejectCorrectionRequest(shop.id, id, note)}
+                                  />
+                                ) : undefined
+                              }
+                            />
+                          ) : page === 'Partners' ? (
+                            <PartnersPage
+                              ledger={ledger}
+                              level={demo ? 5 : (shop?.accessLevel ?? 0)}
+                              busy={busy || hasConflict}
+                              canSave={demo || online}
+                              onSave={saveCount}
+                              onSaveService={markPartnerService}
+                            />
+                          ) : page === 'Stock Count' ? (
+                            <>
+                              {materialTabs}
+                              <StockCountPage
                                 ledger={ledger}
                                 level={demo ? 5 : (shop?.accessLevel ?? 0)}
+                                actor={catalogueActor}
+                                settings={branding.settings.production.stockCount}
                                 busy={busy || hasConflict}
                                 canSave={demo || online}
                                 onSave={saveCount}
-                                onSaveService={markPartnerService}
                               />
-                            ) : page === 'Stock Count' ? (
+                            </>
+                          ) : page === 'Material Waste' ? (
+                            <>
+                              {materialTabs}
+                              <MaterialWastePage
+                                ledger={ledger}
+                                ready={ready}
+                                busy={busy || hasConflict}
+                                canSave={demo || online}
+                                actor={salesActor}
+                                onSave={approveOperation}
+                              />
+                            </>
+                          ) : page === 'Conflict Inbox' ? (
+                            demo ? (
+                              <section className="panel editor">
+                                <h2>Conflict inbox</h2>
+                                <p>Remote reviews are available in a connected business workspace.</p>
+                              </section>
+                            ) : (
                               <>
-                                {materialTabs}
-                                <StockCountPage
+                                {(shop?.accessLevel ?? 0) >= 2 && (
+                                  <DrawerReviews
+                                    closings={drawerView.drawerClosings}
+                                    ledger={drawerView}
+                                    branchName={
+                                      multiBranch && drawerView === state.ledger
+                                        ? (id) =>
+                                            branchNames[id ?? MAIN] ?? branchNames[MAIN] ?? 'Main branch'
+                                        : undefined
+                                    }
+                                    online={online}
+                                    onReview={reviewDrawer}
+                                  />
+                                )}
+                                <ConflictInbox
                                   ledger={ledger}
-                                  level={demo ? 5 : (shop?.accessLevel ?? 0)}
-                                  actor={catalogueActor}
-                                  settings={branding.settings.production.stockCount}
-                                  busy={busy || hasConflict}
-                                  canSave={demo || online}
-                                  onSave={saveCount}
+                                  canConfigureAccounts={shop?.accessLevel === 5}
+                                  key={scope}
+                                  scope={scope}
+                                  shopId={shop!.id}
+                                  online={online}
+                                  onChanged={() => {
+                                    if (activeScope.current !== scope) return;
+                                    void readState(scope).then((next) => {
+                                      if (activeScope.current === scope) setState(next);
+                                    });
+                                    setMessage(
+                                      'Review saved. The original device will receive it automatically when connected.',
+                                    );
+                                  }}
                                 />
                               </>
-                            ) : page === 'Material Waste' ? (
-                              <>
-                                {materialTabs}
-                                <MaterialWastePage
-                                  ledger={ledger}
-                                  ready={ready}
-                                  busy={busy || hasConflict}
-                                  canSave={demo || online}
-                                  actor={salesActor}
-                                  onSave={approveOperation}
-                                />
-                              </>
-                            ) : page === 'Conflict Inbox' ? (
-                              demo ? (
-                                <section className="panel editor">
-                                  <h2>Conflict inbox</h2>
-                                  <p>Remote reviews are available in a connected business workspace.</p>
-                                </section>
-                              ) : (
-                                <>
-                                  {(shop?.accessLevel ?? 0) >= 2 && (
-                                    <DrawerReviews
-                                      closings={drawerView.drawerClosings}
-                                      ledger={drawerView}
-                                      branchName={
-                                        multiBranch && drawerView === state.ledger
-                                          ? (id) =>
-                                              branchNames[id ?? MAIN] ?? branchNames[MAIN] ?? 'Main branch'
+                            )
+                          ) : page === 'My Account' ? (
+                            <>
+                              {businessSignOut &&
+                                (shop?.accessLevel ?? 0) >= 3 &&
+                                !allowed('Business Settings') && (
+                                  <section className="panel device-sign-out">{businessSignOut}</section>
+                                )}
+                              <AccountPage
+                                navigation={
+                                  <PhoneTabs
+                                    config={shortcuts}
+                                    label={(item) => pageName(item, branding.settings.terms)}
+                                  />
+                                }
+                                key={`${scope}:${shop?.username}:${shop?.initials ?? ''}`}
+                                shopId={shop?.id ?? ''}
+                                userId={session?.user.id ?? ''}
+                                businessAccount={!!session && session.user.id === businessSession?.user.id}
+                                username={shop?.username ?? ''}
+                                online={online}
+                                demo={demo}
+                                themePreference={branding.preference}
+                                setThemePreference={branding.setTheme}
+                                staffName={shop?.staffName ?? ''}
+                                initials={shop?.initials ?? ''}
+                                pin={
+                                  !demo && supabase
+                                    ? {
+                                        has: pinLock.hasPin,
+                                        min: lockChoices.minPinLength,
+                                        required: lockChoices.requirePin && lockMinutes > 0,
+                                        save: savePin,
+                                      }
+                                    : undefined
+                                }
+                                deviceControls={
+                                  !demo && supabase && shop && session ? (
+                                    <DeviceLockOptions
+                                      name={shop.staffName || shop.username}
+                                      remembering={remembering}
+                                      rememberDays={lockChoices.rememberDays}
+                                      onForgetMe={async () => {
+                                        await forgetPerson(shop.id, session.user.id);
+                                      }}
+                                      biometric={
+                                        lockChoices.allowBiometric && canBiometric
+                                          ? {
+                                              owner: biometric?.name || biometric?.username || null,
+                                              mine: biometric?.userId === session.user.id,
+                                              hasPin: pinLock.hasPin,
+                                              onTurnOn: async () => {
+                                                const scopeHere = `${session.user.id}:${shop.id}`;
+                                                const record = await readPin(scopeHere, session.user.id);
+                                                if (!record) throw Error('Set a PIN first.');
+                                                await registerBiometric(shop.id, {
+                                                  userId: session.user.id,
+                                                  name: shop.staffName || shop.username,
+                                                  username: shop.username,
+                                                  pinHash: record.hash,
+                                                });
+                                                setBiometricEpoch((value) => value + 1);
+                                              },
+                                              onTurnOff: async () => {
+                                                await removeBiometric(shop.id);
+                                                setBiometricEpoch((value) => value + 1);
+                                              },
+                                            }
                                           : undefined
                                       }
-                                      online={online}
-                                      onReview={reviewDrawer}
+                                      disabled={busy}
+                                      setBusy={setBusy}
+                                      onMessage={(text, tone) => setMessage(text, tone ?? 'success')}
                                     />
-                                  )}
-                                  <ConflictInbox
-                                    ledger={ledger}
-                                    canConfigureAccounts={shop?.accessLevel === 5}
-                                    key={scope}
-                                    scope={scope}
-                                    shopId={shop!.id}
-                                    online={online}
-                                    onChanged={() => {
-                                      if (activeScope.current !== scope) return;
-                                      void readState(scope).then((next) => {
-                                        if (activeScope.current === scope) setState(next);
-                                      });
-                                      setMessage(
-                                        'Review saved. The original device will receive it automatically when connected.',
-                                      );
-                                    }}
-                                  />
-                                </>
-                              )
-                            ) : page === 'My Account' ? (
-                              <>
-                                {businessSignOut &&
-                                  (shop?.accessLevel ?? 0) >= 3 &&
-                                  !allowed('Business Settings') && (
-                                    <section className="panel device-sign-out">{businessSignOut}</section>
-                                  )}
-                                <AccountPage
-                                  navigation={
-                                    <PhoneTabs
-                                      config={shortcuts}
-                                      label={(item) => pageName(item, branding.settings.terms)}
-                                    />
-                                  }
-                                  key={`${scope}:${shop?.username}:${shop?.initials ?? ''}`}
-                                  shopId={shop?.id ?? ''}
-                                  userId={session?.user.id ?? ''}
-                                  businessAccount={!!session && session.user.id === businessSession?.user.id}
-                                  username={shop?.username ?? ''}
-                                  online={online}
-                                  demo={demo}
-                                  themePreference={branding.preference}
-                                  setThemePreference={branding.setTheme}
-                                  staffName={shop?.staffName ?? ''}
-                                  initials={shop?.initials ?? ''}
-                                  pin={
-                                    !demo && supabase
-                                      ? {
-                                          has: pinLock.hasPin,
-                                          min: lockChoices.minPinLength,
-                                          required: lockChoices.requirePin && lockMinutes > 0,
-                                          save: savePin,
-                                        }
-                                      : undefined
-                                  }
-                                  deviceControls={
-                                    !demo && supabase && shop && session ? (
-                                      <DeviceLockOptions
-                                        name={shop.staffName || shop.username}
-                                        remembering={remembering}
-                                        rememberDays={lockChoices.rememberDays}
-                                        onForgetMe={async () => {
-                                          await forgetPerson(shop.id, session.user.id);
-                                        }}
-                                        biometric={
-                                          lockChoices.allowBiometric && canBiometric
-                                            ? {
-                                                owner: biometric?.name || biometric?.username || null,
-                                                mine: biometric?.userId === session.user.id,
-                                                hasPin: pinLock.hasPin,
-                                                onTurnOn: async () => {
-                                                  const scopeHere = `${session.user.id}:${shop.id}`;
-                                                  const record = await readPin(scopeHere, session.user.id);
-                                                  if (!record) throw Error('Set a PIN first.');
-                                                  await registerBiometric(shop.id, {
-                                                    userId: session.user.id,
-                                                    name: shop.staffName || shop.username,
-                                                    username: shop.username,
-                                                    pinHash: record.hash,
-                                                  });
-                                                  setBiometricEpoch((value) => value + 1);
-                                                },
-                                                onTurnOff: async () => {
-                                                  await removeBiometric(shop.id);
-                                                  setBiometricEpoch((value) => value + 1);
-                                                },
-                                              }
-                                            : undefined
-                                        }
-                                        disabled={busy}
-                                        setBusy={setBusy}
-                                        onMessage={(text, tone) => setMessage(text, tone ?? 'success')}
-                                      />
-                                    ) : undefined
-                                  }
-                                  onChanged={(message) => {
-                                    setMessage(message);
-                                    setStaffEpoch((value) => value + 1);
-                                  }}
-                                />
-                                {branchChoices.length > 1 && (
-                                  <BranchSwitch
-                                    branches={branchChoices}
-                                    activeId={activeBranch?.id ?? ''}
-                                    activeName={activeBranch?.name ?? ''}
-                                    pending={state.pending.length}
-                                    onChange={(id) => void changeBranch(id)}
-                                  />
-                                )}
-                                <DeviceStorageCard
-                                  lastVerifiedAt={state.lastVerifiedAt ?? state.fullSyncAt}
+                                  ) : undefined
+                                }
+                                onChanged={(message) => {
+                                  setMessage(message);
+                                  setStaffEpoch((value) => value + 1);
+                                }}
+                              />
+                              {branchChoices.length > 1 && (
+                                <BranchSwitch
+                                  branches={branchChoices}
+                                  activeId={activeBranch?.id ?? ''}
+                                  activeName={activeBranch?.name ?? ''}
                                   pending={state.pending.length}
-                                  lastSynced={state.lastSynced}
-                                  syncing={syncStatus === 'syncing'}
-                                  history={scope ? { ledger: state.ledger, scope } : undefined}
-                                  onKeepChange={
-                                    demo || !scope
-                                      ? undefined
-                                      : async (choice) => {
-                                          setKeepChoice(scope, choice);
-                                          await downloadAgain(scope);
-                                        }
-                                  }
-                                  onSyncAll={demo || !scope ? undefined : () => downloadAgain(scope)}
+                                  onChange={(id) => void changeBranch(id)}
                                 />
-                              </>
-                            ) : page === 'Edit Products' ? (
-                              <>
-                                {materialTabs}
-                                <EditProductsPage
-                                  filterScope={`${scope}:${locationId}`}
-                                  key={scope}
-                                  ledger={ledger}
-                                  ready={ready}
-                                  busy={busy || hasConflict}
-                                  onEdit={(id) => setProductEdit(id)}
-                                  actor={catalogueActor}
-                                  onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
-                                  onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
-                                  businessName={businessName}
-                                  canRecordPurchase={demo || allowed('Expenses')}
-                                  onSaveExpense={saveCatalogue}
-                                />
-                              </>
-                            ) : page === 'Price & compare' ? (
-                              <section className="panel editor">
-                                <TemplateCalculator
-                                  key={scope}
-                                  ledger={ledger}
-                                  templates={branding.settings.pricing.templates}
-                                  onCheckout={(start) => {
-                                    setQuickSale(false);
-                                    setPaymentCustomer('');
-                                    setCheckoutStart(start);
-                                    setForm('job');
-                                  }}
-                                  onQuotation={(start) => {
-                                    setQuotationStart(start);
-                                    setPage('Quotations');
-                                  }}
-                                />
-                              </section>
-                            ) : page === 'Pricing Templates' ? (
-                              <PricingTemplatesPage
-                                key={scope + ':' + locationId + ':' + (owner ?? 'shared')}
-                                inherited={inheritedTemplates}
-                                catalogueLabel={
-                                  multiBranch
-                                    ? (businessBranding.settings.branches.find((b) => b.id === owner)?.name ??
-                                      'Shared business catalogue')
-                                    : ''
-                                }
-                                settings={branding.settings}
-                                version={branding.version}
-                                ledger={ledger}
-                                ready={branding.ready && ready}
-                                online={online}
-                                demo={demo}
-                                actor={salesActor}
-                                onSave={(next, version) => saveTemplates(next.pricing.templates, version)}
-                                onReload={branding.reload}
-                                onSaveService={saveCatalogue}
-                                onSaveCosts={saveCatalogueMany}
-                                canManage={canManageTemplates}
-                                canEditCosts={canEditCatalogue && rights.editCosts}
-                                templates={allTemplates(businessBranding.settings)}
-                              />
-                            ) : page === 'Business Settings' ? (
-                              <BusinessSettingsPage
-                                key={scope}
-                                teamReady={demo || teamReady(state.ledger)}
-                                settings={businessBranding.settings}
-                                branchList={
-                                  !demo && multiBranch
-                                    ? branchChoices.filter((b) => b.kind !== 'store')
-                                    : undefined
-                                }
-                                branchItems={
-                                  chooseItems
-                                    ? { services: state.ledger.services, save: saveBranchItems, online }
-                                    : undefined
-                                }
-                                version={branding.version}
-                                ready={branding.ready}
-                                online={online}
-                                demo={demo}
-                                modifiedAt={branding.modifiedAt}
-                                accessLevel={demo ? 5 : (shop?.accessLevel ?? 0)}
-                                onSave={branding.save}
-                                onReload={branding.reload}
-                                deviceSignOut={businessSignOut}
-                                accountSettings={
-                                  <AccountsPage
-                                    configurationOnly
-                                    canConfigure={demo || (shop?.accessLevel ?? 0) >= 4}
-                                    ledger={allBranchesLedger({
-                                      ...state.ledger,
-                                      pricing: branding.settings.pricing,
-                                    })}
-                                    branches={multiBranch ? openBranches : undefined}
-                                    seesAll={ownerView}
-                                    currentBranch={activeBranch?.id ?? 'main'}
-                                    busy={busy || hasConflict}
-                                    actor={salesActor}
-                                    onSave={saveCatalogue}
-                                    brand={docBusiness}
-                                  />
-                                }
-                                loadStaff={
-                                  demo || !shop
+                              )}
+                              <DeviceStorageCard
+                                lastVerifiedAt={state.lastVerifiedAt ?? state.fullSyncAt}
+                                pending={state.pending.length}
+                                lastSynced={state.lastSynced}
+                                syncing={syncStatus === 'syncing'}
+                                history={scope ? { ledger: state.ledger, scope } : undefined}
+                                onKeepChange={
+                                  demo || !scope
                                     ? undefined
-                                    : async () => {
-                                        // The owner sees every branch's staff here, from any branch.
-                                        let { data, error } = await supabase!.rpc(
-                                          (shop.accessLevel ?? 0) >= 4 ? 'list_all_staff' : 'list_shop_users',
-                                          { p_shop: shop.id },
-                                        );
-                                        // Until the server has list_all_staff: this branch's staff.
-                                        if (error?.code === 'PGRST202')
-                                          ({ data, error } = await supabase!.rpc('list_shop_users', {
-                                            p_shop: shop.id,
-                                          }));
-                                        if (error) throw error;
-                                        return data ?? [];
+                                    : async (choice) => {
+                                        setKeepChoice(scope, choice);
+                                        await downloadAgain(scope);
                                       }
                                 }
+                                onSyncAll={demo || !scope ? undefined : () => downloadAgain(scope)}
                               />
-                            ) : page === 'Payees' ? (
-                              <PayeesPage
+                            </>
+                          ) : page === 'Edit Products' ? (
+                            <>
+                              {materialTabs}
+                              <EditProductsPage
+                                filterScope={`${scope}:${locationId}`}
+                                key={scope}
                                 ledger={ledger}
+                                ready={ready}
+                                busy={busy || hasConflict}
+                                onEdit={(id) => setProductEdit(id)}
+                                actor={catalogueActor}
+                                onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
+                                onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
                                 businessName={businessName}
-                                onStatement={
-                                  demo || canAccessPage('Reports', shop?.accessLevel ?? 0, pageAccess)
-                                    ? (id) => {
-                                        setReportPayee(id);
-                                        setPage('Reports');
-                                      }
-                                    : undefined
-                                }
-                                branches={ownerBranches}
-                                busy={busy || hasConflict}
-                                actor={salesActor}
-                                onSave={saveCatalogue}
-                              />
-                            ) : page === 'Accounts' ? (
-                              <AccountsPage
-                                canHide={demo || (shop?.accessLevel ?? 0) >= 4}
-                                ledger={
-                                  ownerView
-                                    ? allBranchesLedger({
-                                        ...state.ledger,
-                                        pricing: branding.settings.pricing,
-                                      })
-                                    : ledger
-                                }
-                                branches={multiBranch ? openBranches : undefined}
-                                seesAll={ownerView}
-                                currentBranch={activeBranch?.id ?? 'main'}
-                                busy={busy || hasConflict}
-                                actor={salesActor}
-                                onSave={saveCatalogue}
-                                brand={docBusiness}
+                                canRecordPurchase={demo || allowed('Expenses')}
                                 onSaveExpense={saveCatalogue}
                               />
-                            ) : page === 'Expenses' ? (
-                              <ExpensesPage
+                            </>
+                          ) : page === 'Price & compare' ? (
+                            <section className="panel editor">
+                              <TemplateCalculator
                                 key={scope}
                                 ledger={ledger}
-                                ready={ready}
-                                busy={(!demo && (shop?.accessLevel ?? 0) < 2) || busy || hasConflict}
-                                actor={salesActor}
-                                pending={state.pending}
-                                onSave={saveCatalogue}
+                                templates={branding.settings.pricing.templates}
+                                onCheckout={(start) => {
+                                  setQuickSale(false);
+                                  setPaymentCustomer('');
+                                  setCheckoutStart(start);
+                                  setForm('job');
+                                }}
+                                onQuotation={(start) => {
+                                  setQuotationStart(start);
+                                  setPage('Quotations');
+                                }}
                               />
-                            ) : page === 'My Sales' ? (
-                              <>
-                                <MySalesPage
-                                  key={scope}
+                            </section>
+                          ) : page === 'Pricing Templates' ? (
+                            <PricingTemplatesPage
+                              key={scope + ':' + locationId + ':' + (owner ?? 'shared')}
+                              inherited={inheritedTemplates}
+                              catalogueLabel={
+                                multiBranch
+                                  ? (businessBranding.settings.branches.find((b) => b.id === owner)?.name ??
+                                    'Shared business catalogue')
+                                  : ''
+                              }
+                              settings={branding.settings}
+                              version={branding.version}
+                              ledger={ledger}
+                              ready={branding.ready && ready}
+                              online={online}
+                              demo={demo}
+                              actor={salesActor}
+                              onSave={(next, version) => saveTemplates(next.pricing.templates, version)}
+                              onReload={branding.reload}
+                              onSaveService={saveCatalogue}
+                              onSaveCosts={saveCatalogueMany}
+                              canManage={canManageTemplates}
+                              canEditCosts={canEditCatalogue && rights.editCosts}
+                              templates={allTemplates(businessBranding.settings)}
+                            />
+                          ) : page === 'Business Settings' ? (
+                            <BusinessSettingsPage
+                              key={scope}
+                              teamReady={demo || teamReady(state.ledger)}
+                              settings={businessBranding.settings}
+                              branchList={
+                                !demo && multiBranch
+                                  ? branchChoices.filter((b) => b.kind !== 'store')
+                                  : undefined
+                              }
+                              branchItems={
+                                chooseItems
+                                  ? { services: state.ledger.services, save: saveBranchItems, online }
+                                  : undefined
+                              }
+                              version={branding.version}
+                              ready={branding.ready}
+                              online={online}
+                              demo={demo}
+                              modifiedAt={branding.modifiedAt}
+                              accessLevel={demo ? 5 : (shop?.accessLevel ?? 0)}
+                              onSave={branding.save}
+                              onReload={branding.reload}
+                              deviceSignOut={businessSignOut}
+                              accountSettings={
+                                <AccountsPage
+                                  configurationOnly
+                                  canConfigure={demo || (shop?.accessLevel ?? 0) >= 4}
+                                  ledger={allBranchesLedger({
+                                    ...state.ledger,
+                                    pricing: branding.settings.pricing,
+                                  })}
+                                  branches={multiBranch ? openBranches : undefined}
+                                  seesAll={ownerView}
+                                  currentBranch={activeBranch?.id ?? 'main'}
+                                  busy={busy || hasConflict}
+                                  actor={salesActor}
+                                  onSave={saveCatalogue}
+                                  brand={docBusiness}
+                                />
+                              }
+                              loadStaff={
+                                demo || !shop
+                                  ? undefined
+                                  : async () => {
+                                      // The owner sees every branch's staff here, from any branch.
+                                      let { data, error } = await supabase!.rpc(
+                                        (shop.accessLevel ?? 0) >= 4 ? 'list_all_staff' : 'list_shop_users',
+                                        { p_shop: shop.id },
+                                      );
+                                      // Until the server has list_all_staff: this branch's staff.
+                                      if (error?.code === 'PGRST202')
+                                        ({ data, error } = await supabase!.rpc('list_shop_users', {
+                                          p_shop: shop.id,
+                                        }));
+                                      if (error) throw error;
+                                      return data ?? [];
+                                    }
+                              }
+                            />
+                          ) : page === 'Payees' ? (
+                            <PayeesPage
+                              ledger={ledger}
+                              businessName={businessName}
+                              onStatement={
+                                demo || canAccessPage('Reports', shop?.accessLevel ?? 0, pageAccess)
+                                  ? (id) => {
+                                      setReportPayee(id);
+                                      setPage('Reports');
+                                    }
+                                  : undefined
+                              }
+                              branches={ownerBranches}
+                              busy={busy || hasConflict}
+                              actor={salesActor}
+                              onSave={saveCatalogue}
+                            />
+                          ) : page === 'Accounts' ? (
+                            <AccountsPage
+                              canHide={demo || (shop?.accessLevel ?? 0) >= 4}
+                              ledger={
+                                ownerView
+                                  ? allBranchesLedger({
+                                      ...state.ledger,
+                                      pricing: branding.settings.pricing,
+                                    })
+                                  : ledger
+                              }
+                              branches={multiBranch ? openBranches : undefined}
+                              seesAll={ownerView}
+                              currentBranch={activeBranch?.id ?? 'main'}
+                              busy={busy || hasConflict}
+                              actor={salesActor}
+                              onSave={saveCatalogue}
+                              brand={docBusiness}
+                              onSaveExpense={saveCatalogue}
+                            />
+                          ) : page === 'Expenses' ? (
+                            <ExpensesPage
+                              key={scope}
+                              ledger={ledger}
+                              ready={ready}
+                              busy={(!demo && (shop?.accessLevel ?? 0) < 2) || busy || hasConflict}
+                              actor={salesActor}
+                              pending={state.pending}
+                              onSave={saveCatalogue}
+                            />
+                          ) : page === 'My Sales' ? (
+                            <>
+                              <MySalesPage
+                                key={scope}
+                                ledger={ledger}
+                                userId={demo ? 'local-trial' : session!.user.id}
+                                username={demo ? 'trial' : (shop?.username ?? '')}
+                                name={demo ? 'Local trial user' : (shop?.staffName ?? '')}
+                                ready={ready}
+                                busy={busy || hasConflict}
+                                online={online}
+                                demo={demo}
+                                pending={state.pending.length}
+                                onReceipt={setReceipt}
+                                onHandover={closeDrawer}
+                              />
+                              {!demo && shop && shop.accessLevel < 2 && (
+                                <MyCorrectionsPanel
                                   ledger={ledger}
-                                  userId={demo ? 'local-trial' : session!.user.id}
-                                  username={demo ? 'trial' : (shop?.username ?? '')}
-                                  name={demo ? 'Local trial user' : (shop?.staffName ?? '')}
-                                  ready={ready}
+                                  userId={session!.user.id}
                                   busy={busy || hasConflict}
                                   online={online}
-                                  demo={demo}
-                                  pending={state.pending.length}
-                                  onReceipt={setReceipt}
-                                  onHandover={closeDrawer}
+                                  version={requestsVersion}
+                                  load={() => listCorrectionRequests(shop.id)}
+                                  onRequest={setRequestingJob}
+                                  onWithdraw={(id) => withdrawCorrectionRequest(shop.id, id)}
                                 />
-                                {!demo && shop && shop.accessLevel < 2 && (
-                                  <MyCorrectionsPanel
-                                    ledger={ledger}
-                                    userId={session!.user.id}
-                                    busy={busy || hasConflict}
-                                    online={online}
-                                    version={requestsVersion}
-                                    load={() => listCorrectionRequests(shop.id)}
-                                    onRequest={setRequestingJob}
-                                    onWithdraw={(id) => withdrawCorrectionRequest(shop.id, id)}
-                                  />
-                                )}
-                              </>
-                            ) : page === 'Payment Reminders' ? (
-                              <RemindersPage
-                                key={scope}
-                                ledger={ledger}
-                                ready={ready}
-                                busy={busy || legacyConflict}
-                                branding={docBusiness}
-                                actor={salesActor}
-                                onSave={saveCatalogue}
-                                onReceivePayment={(id) => openPayment(id)}
-                                onOpenCustomer={
-                                  demo || canAccessPage('Customers', shop?.accessLevel ?? 0, pageAccess)
-                                    ? (id) => {
-                                        setCustomerToOpen(id);
-                                        setPage('Customers');
-                                      }
-                                    : undefined
-                                }
-                              />
-                            ) : page === 'Quotations' ? (
-                              <QuotationsPage
-                                key={scope}
-                                ledger={ledger}
-                                scope={scope}
-                                ready={ready}
-                                busy={busy || legacyConflict}
-                                branding={docBusiness}
-                                actor={salesActor}
-                                discountPolicy={discountPolicy(
-                                  branding.settings.discounts,
-                                  demo ? 5 : (shop?.accessLevel ?? 0),
-                                )}
-                                canDeleteAny={demo || (shop?.accessLevel ?? 0) >= 2}
-                                onSave={saveCatalogue}
-                                onCreateOrder={(quote) => {
-                                  setForm(null);
-                                  setQuoteOrder(quote);
-                                }}
-                                start={quotationStart}
-                              />
-                            ) : page === 'Point of Service' &&
-                              branding.settings.businessType === 'retail' &&
-                              !posOrders ? (
-                              <QuickSale
-                                key={resuming?.kind === 'quick' ? resuming.id : 'pos'}
-                                embedded
-                                servicesOn={featureOn(branding.settings, 'Services')}
-                                ledger={ledger}
-                                actor={salesActor}
-                                busy={busy || legacyConflict}
-                                held={resuming?.kind === 'quick' ? resuming : undefined}
-                                onHold={holdCurrentSale}
-                                heldList={heldHere}
-                                onResumeHeld={(sale) => setResuming(sale)}
-                                onDiscardHeld={(sale) =>
-                                  scope && setHeld(removeHeld(deviceStorage(), scope, sale.id))
-                                }
-                                onOrders={() => setPosOrders(true)}
-                                onSave={completeHeldCheckout}
-                                onClose={() => setResuming(null)}
-                                onReceipt={setReceipt}
-                                jobSettings={branding.settings.jobs}
-                                canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
-                                tileSettings={branding.settings.tiles}
-                                brand={{
-                                  primary: branding.settings.primary,
-                                  accent: branding.settings.accent,
-                                }}
-                                defaultTerms={branding.settings.documents.invoiceTerms}
-                                discountPolicy={discountPolicy(
-                                  branding.settings.discounts,
-                                  demo ? 5 : (shop?.accessLevel ?? 0),
-                                )}
-                              />
-                            ) : page === 'Point of Service' ? (
-                              <PointOfServicePage
-                                ledger={ledger}
-                                busy={busy || legacyConflict}
-                                ready={ready}
-                                onCheckout={
-                                  featureOn(branding.settings, 'Jobs')
-                                    ? () => {
-                                        setPaymentCustomer('');
-                                        setForm('job');
-                                      }
-                                    : undefined
-                                }
-                                onPayment={() => openPayment()}
-                                onQuickSale={() => {
+                              )}
+                            </>
+                          ) : page === 'Payment Reminders' ? (
+                            <RemindersPage
+                              key={scope}
+                              ledger={ledger}
+                              ready={ready}
+                              busy={busy || legacyConflict}
+                              branding={docBusiness}
+                              actor={salesActor}
+                              onSave={saveCatalogue}
+                              onReceivePayment={(id) => openPayment(id)}
+                              onOpenCustomer={
+                                demo || canAccessPage('Customers', shop?.accessLevel ?? 0, pageAccess)
+                                  ? (id) => {
+                                      setCustomerToOpen(id);
+                                      setPage('Customers');
+                                    }
+                                  : undefined
+                              }
+                            />
+                          ) : page === 'Quotations' ? (
+                            <QuotationsPage
+                              key={scope}
+                              ledger={ledger}
+                              scope={scope}
+                              ready={ready}
+                              busy={busy || legacyConflict}
+                              branding={docBusiness}
+                              actor={salesActor}
+                              discountPolicy={discountPolicy(
+                                branding.settings.discounts,
+                                demo ? 5 : (shop?.accessLevel ?? 0),
+                              )}
+                              canDeleteAny={demo || (shop?.accessLevel ?? 0) >= 2}
+                              onSave={saveCatalogue}
+                              onCreateOrder={(quote) => {
+                                setForm(null);
+                                setQuoteOrder(quote);
+                              }}
+                              start={quotationStart}
+                            />
+                          ) : page === 'Point of Service' &&
+                            branding.settings.businessType === 'retail' &&
+                            !posOrders ? (
+                            <QuickSale
+                              key={resuming?.kind === 'quick' ? resuming.id : 'pos'}
+                              embedded
+                              servicesOn={featureOn(branding.settings, 'Services')}
+                              ledger={ledger}
+                              actor={salesActor}
+                              busy={busy || legacyConflict}
+                              held={resuming?.kind === 'quick' ? resuming : undefined}
+                              onHold={holdCurrentSale}
+                              heldList={heldHere}
+                              onResumeHeld={(sale) => setResuming(sale)}
+                              onDiscardHeld={(sale) =>
+                                scope && setHeld(removeHeld(deviceStorage(), scope, sale.id))
+                              }
+                              onOrders={() => setPosOrders(true)}
+                              onSave={completeHeldCheckout}
+                              onClose={() => setResuming(null)}
+                              onReceipt={setReceipt}
+                              jobSettings={branding.settings.jobs}
+                              canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
+                              tileSettings={branding.settings.tiles}
+                              brand={{
+                                primary: branding.settings.primary,
+                                accent: branding.settings.accent,
+                              }}
+                              defaultTerms={branding.settings.documents.invoiceTerms}
+                              discountPolicy={discountPolicy(
+                                branding.settings.discounts,
+                                demo ? 5 : (shop?.accessLevel ?? 0),
+                              )}
+                            />
+                          ) : page === 'Point of Service' ? (
+                            <PointOfServicePage
+                              ledger={ledger}
+                              busy={busy || legacyConflict}
+                              ready={ready}
+                              onCheckout={
+                                featureOn(branding.settings, 'Jobs')
+                                  ? () => {
+                                      setPaymentCustomer('');
+                                      setForm('job');
+                                    }
+                                  : undefined
+                              }
+                              onPayment={() => openPayment()}
+                              onQuickSale={() => {
+                                setForm(null);
+                                if (branding.settings.businessType === 'retail') setPosOrders(false);
+                                else setQuickSale(true);
+                              }}
+                              onJob={setSelectedJob}
+                              onNext={(job, mode) => setJobToAdvance({ job, mode })}
+                              onBulkAction={(jobs, mode) => setBatchToAdvance({ jobs, mode })}
+                              onDue={canChangeDue ? setDeadlineJobs : undefined}
+                              onReceipt={setReceipt}
+                              held={heldHere}
+                              onResumeHeld={(sale) => {
+                                setPaymentCustomer('');
+                                setCheckoutStart(null);
+                                setResuming(sale);
+                                if (sale.kind === 'quick') {
                                   setForm(null);
                                   if (branding.settings.businessType === 'retail') setPosOrders(false);
                                   else setQuickSale(true);
-                                }}
-                                onJob={setSelectedJob}
-                                onNext={(job, mode) => setJobToAdvance({ job, mode })}
-                                onBulkAction={(jobs, mode) => setBatchToAdvance({ jobs, mode })}
-                                onDue={canChangeDue ? setDeadlineJobs : undefined}
-                                onReceipt={setReceipt}
-                                held={heldHere}
-                                onResumeHeld={(sale) => {
-                                  setPaymentCustomer('');
-                                  setCheckoutStart(null);
-                                  setResuming(sale);
-                                  if (sale.kind === 'quick') {
-                                    setForm(null);
-                                    if (branding.settings.businessType === 'retail') setPosOrders(false);
-                                    else setQuickSale(true);
-                                  } else {
-                                    setQuickSale(false);
-                                    setForm('job');
-                                  }
-                                }}
-                                onDiscardHeld={(sale) =>
-                                  scope && setHeld(removeHeld(deviceStorage(), scope, sale.id))
+                                } else {
+                                  setQuickSale(false);
+                                  setForm('job');
                                 }
+                              }}
+                              onDiscardHeld={(sale) =>
+                                scope && setHeld(removeHeld(deviceStorage(), scope, sale.id))
+                              }
+                            />
+                          ) : page === 'Users' && teamWork.on && usersTab !== 'users' ? (
+                            <>
+                              <UsersTabs value={usersTab} onChange={setUsersTab} />
+                              <TeamPage
+                                section={usersTab}
+                                branches={multiBranch ? openBranches : undefined}
+                                refused={state.teamRefused}
                               />
-                            ) : page === 'Users' && teamWork.on && usersTab !== 'users' ? (
-                              <>
-                                <UsersTabs value={usersTab} onChange={setUsersTab} />
-                                <TeamPage
-                                  section={usersTab}
-                                  branches={multiBranch ? openBranches : undefined}
-                                  refused={state.teamRefused}
-                                />
-                              </>
-                            ) : page === 'Users' ? (
-                              <>
-                                {teamWork.on && <UsersTabs value={usersTab} onChange={setUsersTab} />}
-                                <UsersPage
-                                  key={scope}
-                                  shopId={shop?.id ?? ''}
-                                  actorId={session?.user.id ?? ''}
-                                  businessUserId={businessSession?.user.id ?? ''}
-                                  role={shop?.role ?? ''}
-                                  online={online}
-                                  demo={demo}
-                                  onChanged={() => setStaffEpoch((value) => value + 1)}
-                                  branchNames={multiBranch ? branchNames : undefined}
-                                  branchName={multiBranch ? activeBranch?.name : undefined}
-                                  pageAccess={branding.settings.pageAccess}
-                                  branches={multiBranch ? openBranches : undefined}
-                                  onPagesChanged={pageLimit.reload}
-                                />
-                              </>
-                            ) : page === 'Print Settings' ? (
-                              <PrintSettingsPage
+                            </>
+                          ) : page === 'Users' ? (
+                            <>
+                              {teamWork.on && <UsersTabs value={usersTab} onChange={setUsersTab} />}
+                              <UsersPage
                                 key={scope}
-                                scope={scope}
-                                ready={ready}
-                                trusted={!!signingShop}
-                                business={docBusiness}
+                                shopId={shop?.id ?? ''}
+                                actorId={session?.user.id ?? ''}
+                                businessUserId={businessSession?.user.id ?? ''}
+                                role={shop?.role ?? ''}
+                                online={online}
+                                demo={demo}
+                                onChanged={() => setStaffEpoch((value) => value + 1)}
+                                branchNames={multiBranch ? branchNames : undefined}
+                                branchName={multiBranch ? activeBranch?.name : undefined}
+                                pageAccess={branding.settings.pageAccess}
+                                branches={multiBranch ? openBranches : undefined}
+                                onPagesChanged={pageLimit.reload}
                               />
-                            ) : page === 'Customers' ? (
-                              <CustomersPage
-                                key={`${scope}:${customerToOpen}`}
-                                initialAccountId={customerToOpen}
-                                walletTools={
-                                  !demo && shop && shop.accessLevel >= 4 && multiBranch
-                                    ? {
-                                        shopId: shop.id,
-                                        enabled: salesBranches
-                                          .filter((b) => b.walletTransfers && b.customers !== 'own')
-                                          .map((b) => b.id),
-                                        available:
-                                          online &&
-                                          !restriction &&
-                                          !busy &&
-                                          !hasConflict &&
-                                          !state.pending.length,
-                                        refresh: syncNow,
-                                      }
-                                    : undefined
-                                }
-                                branches={ownerBranches}
-                                onStatement={
-                                  demo ||
-                                  (['Reports', 'Jobs', 'Payments'] as const).every((name) =>
-                                    canAccessPage(name, shop?.accessLevel ?? 0, pageAccess),
-                                  )
-                                    ? (id) => {
-                                        setReportCustomer(id);
-                                        setReportPayee('');
-                                        setPage('Reports');
-                                      }
-                                    : undefined
-                                }
-                                ledger={customersPageLedger}
-                                ready={ready}
-                                busy={busy || hasConflict}
-                                actor={catalogueActor}
-                                onSave={saveCatalogue}
-                                onSaveField={saveCatalogue}
-                                onRecordPayment={(id) => openPayment(id)}
-                                onRefundCredit={
-                                  demo || (canCorrectPayments && (shop?.accessLevel ?? 0) >= depositRank)
-                                    ? setRefundingCustomer
-                                    : undefined
-                                }
-                              />
-                            ) : page === 'Materials' ? (
-                              <>
-                                {materialTabs}
-                                <MaterialsPage
-                                  key={scope}
-                                  materials={ledger.materials.filter((m) => !m.hiddenHere)}
-                                  services={ledger.services}
-                                  history={ledger.materialHistory}
-                                  valuation={stockValuation(ledger)}
-                                  unitCost={(materialId) => materialUnitCost(ledger, materialId)}
-                                  ready={ready}
-                                  busy={(!demo && shop?.role === 'cashier') || busy || hasConflict}
-                                  actor={catalogueActor}
-                                  onSave={saveCatalogue}
-                                  reserved={reservedMap(ledger)}
-                                  shelves={Object.fromEntries(
-                                    (ledger.materialShelves ?? []).map((x) => [x.id, x.shelf]),
-                                  )}
-                                  onSetShelf={
-                                    demo || (shop?.accessLevel ?? 0) >= 2 ? setMaterialShelf : undefined
-                                  }
-                                  expenses={ledger.expenses}
-                                  payees={ledger.payees}
-                                  accounts={ledger.moneyAccounts}
-                                  businessName={businessName}
-                                  canRecordPurchase={demo || allowed('Expenses')}
-                                  onSaveExpense={saveCatalogue}
-                                  locations={
-                                    !demo && multiBranch && activeBranch
-                                      ? {
-                                          here: activeBranch.id,
-                                          list: openBranches,
-                                          stock: state.ledger.locationStock,
-                                          // Admin and higher may send from any location they work in.
-                                          sendFrom:
-                                            ownerView || (shop?.accessLevel ?? 0) >= 2
-                                              ? branchChoices.map((b) => b.id)
-                                              : [activeBranch.id],
-                                          userId: shop?.userId ?? '',
-                                          seesAll: ownerView,
-                                          requests: state.ledger.stockRequests ?? [],
-                                          request: async (materialId, from, quantity, note) => {
-                                            await requestStock(shop!.id, materialId, from, quantity, note);
-                                            setMessage(
-                                              'Request sent. It shows under Stock requests after the next sync.',
-                                            );
-                                            syncNow();
-                                          },
-                                          answer: async (id, send, quantity, reply) => {
-                                            const asked = (state.ledger.stockRequests ?? []).find(
-                                              (r) => r.id === id,
-                                            );
-                                            await answerStockRequest(
-                                              shop!.id,
-                                              id,
-                                              send,
-                                              quantity,
-                                              reply,
-                                              asked
-                                                ? locationUnitCost(state.ledger, asked.materialId, asked.from)
-                                                : null,
-                                            );
-                                            setMessage(send ? 'Stock sent.' : 'Request declined.');
-                                            syncNow();
-                                          },
-                                          cancel: async (id) => {
-                                            await cancelStockRequest(shop!.id, id);
-                                            setMessage('Request withdrawn.');
-                                            syncNow();
-                                          },
-                                          minimums: branding.settings.stockMinimums,
-                                          setMinimum:
-                                            activeBranch.id !== MAIN && (shop?.accessLevel ?? 0) >= 2
-                                              ? async (materialId, minimum) => {
-                                                  const { error } = await supabase!.rpc(
-                                                    'set_location_minimum',
-                                                    {
-                                                      p_shop: shop!.id,
-                                                      p_location: activeBranch.id,
-                                                      p_material: materialId,
-                                                      p_minimum: minimum,
-                                                    },
-                                                  );
-                                                  if (error) throw Error(error.message);
-                                                  await businessBranding.reload();
-                                                  setMessage(
-                                                    `Minimum saved for ${activeBranch.name}.`,
-                                                    'success',
-                                                  );
-                                                }
-                                              : undefined,
-                                          transfer: async (materialId, from, to, quantity, reason) => {
-                                            await transferStock(
-                                              shop!.id,
-                                              materialId,
-                                              from,
-                                              to,
-                                              quantity,
-                                              reason,
-                                              // What it cost where it leaves, so it arrives at that value.
-                                              locationUnitCost(state.ledger, materialId, from),
-                                            );
-                                            setMessage(
-                                              'Stock transferred. Quantities update with the next sync.',
-                                            );
-                                            syncNow();
-                                          },
-                                        }
-                                      : undefined
-                                  }
-                                />
-                              </>
-                            ) : page === 'Services' ? (
-                              <ServicesPage
-                                filterScope={`${scope}:${locationId}`}
-                                templates={allTemplates(businessBranding.settings)}
-                                branchPrice={
-                                  !demo &&
-                                  multiBranch &&
-                                  activeBranch &&
-                                  ownPrices(branding.settings, activeBranch.id)
-                                    ? {
-                                        branchName: activeBranch.name,
-                                        set: async (serviceId, price) => {
-                                          const { error } = await supabase!.rpc('set_branch_price', {
-                                            p_shop: shop!.id,
-                                            p_service: serviceId,
-                                            p_price: price,
-                                          });
-                                          if (error) throw Error(error.message);
-                                          setMessage(
-                                            price === null
-                                              ? `${activeBranch.name} now uses the business price.`
-                                              : `Price saved for ${activeBranch.name}. It shows after the next sync.`,
-                                          );
-                                          syncNow();
-                                        },
-                                        setLists: async (serviceId, listPrices) => {
-                                          const { error } = await supabase!.rpc('set_branch_list_prices', {
-                                            p_shop: shop!.id,
-                                            p_service: serviceId,
-                                            p_list_prices: listPrices,
-                                          });
-                                          if (error) throw Error(error.message);
-                                          setMessage(
-                                            `List prices saved for ${activeBranch.name}. They show after the next sync.`,
-                                          );
-                                          syncNow();
-                                        },
-                                      }
-                                    : undefined
-                                }
+                            </>
+                          ) : page === 'Print Settings' ? (
+                            <PrintSettingsPage
+                              key={scope}
+                              scope={scope}
+                              ready={ready}
+                              trusted={!!signingShop}
+                              business={docBusiness}
+                            />
+                          ) : page === 'Customers' ? (
+                            <CustomersPage
+                              key={`${scope}:${customerToOpen}`}
+                              initialAccountId={customerToOpen}
+                              walletTools={
+                                !demo && shop && shop.accessLevel >= 4 && multiBranch
+                                  ? {
+                                      shopId: shop.id,
+                                      enabled: salesBranches
+                                        .filter((b) => b.walletTransfers && b.customers !== 'own')
+                                        .map((b) => b.id),
+                                      available:
+                                        online &&
+                                        !restriction &&
+                                        !busy &&
+                                        !hasConflict &&
+                                        !state.pending.length,
+                                      refresh: syncNow,
+                                    }
+                                  : undefined
+                              }
+                              branches={ownerBranches}
+                              onStatement={
+                                demo ||
+                                (['Reports', 'Jobs', 'Payments'] as const).every((name) =>
+                                  canAccessPage(name, shop?.accessLevel ?? 0, pageAccess),
+                                )
+                                  ? (id) => {
+                                      setReportCustomer(id);
+                                      setReportPayee('');
+                                      setPage('Reports');
+                                    }
+                                  : undefined
+                              }
+                              ledger={customersPageLedger}
+                              ready={ready}
+                              busy={busy || hasConflict}
+                              actor={catalogueActor}
+                              onSave={saveCatalogue}
+                              onSaveField={saveCatalogue}
+                              onRecordPayment={(id) => openPayment(id)}
+                              onRefundCredit={
+                                demo || (canCorrectPayments && (shop?.accessLevel ?? 0) >= depositRank)
+                                  ? setRefundingCustomer
+                                  : undefined
+                              }
+                            />
+                          ) : page === 'Materials' ? (
+                            <>
+                              {materialTabs}
+                              <MaterialsPage
                                 key={scope}
-                                services={
-                                  chooseItems
-                                    ? state.ledger.services
-                                    : ledger.services.filter((item) => !item.notSoldHere)
-                                }
-                                soldAt={
-                                  chooseItems
-                                    ? {
-                                        branches: chosenBranches,
-                                        locationsFor: (item) =>
-                                          openBranches
-                                            .filter(
-                                              (b) =>
-                                                b.kind !== 'store' && soldAt(branding.settings, item, b.id),
-                                            )
-                                            .map((b) => b.name),
-                                        current: catalogueSource(branding.settings, activeBranch?.id),
-                                        set: saveItemBranches,
-                                      }
-                                    : undefined
-                                }
-                                owners={
-                                  multiBranch
-                                    ? {
-                                        block: (item) =>
-                                          serviceEditBlock(
-                                            branding.settings,
-                                            item,
-                                            activeBranch?.id ?? MAIN,
-                                            shop?.rank ?? 0,
-                                          ),
-                                        ownerName: (item) => {
-                                          const owner = branchOf(branding.settings, item.ownerBranch);
-                                          return `${owner?.name ?? 'A branch'}'s item`;
-                                        },
-                                        give:
-                                          !demo && (shop?.rank ?? 0) >= 4
-                                            ? {
-                                                branches: openBranches.filter(
-                                                  (b) => b.kind !== 'store' && b.id !== MAIN,
-                                                ),
-                                                set: async (serviceId, branch, reason) => {
-                                                  const { error } = await supabase!.rpc('set_service_owner', {
-                                                    p_shop: shop!.id,
-                                                    p_service: serviceId,
-                                                    p_branch: branch,
-                                                    p_reason: reason,
-                                                  });
-                                                  if (error) throw Error(error.message);
-                                                  setMessage(ownerMessages[branch ? 'branch' : 'shared']);
-                                                  syncNow();
-                                                },
-                                              }
-                                            : undefined,
-                                      }
-                                    : undefined
-                                }
-                                materials={ledger.materials}
+                                materials={ledger.materials.filter((m) => !m.hiddenHere)}
+                                services={ledger.services}
+                                history={ledger.materialHistory}
+                                valuation={stockValuation(ledger)}
+                                unitCost={(materialId) => materialUnitCost(ledger, materialId)}
                                 ready={ready}
                                 busy={(!demo && shop?.role === 'cashier') || busy || hasConflict}
                                 actor={catalogueActor}
                                 onSave={saveCatalogue}
-                                onSaveMany={saveCatalogueMany}
-                                onEditProduct={canEditCatalogue ? (id) => setProductEdit(id) : undefined}
-                              />
-                            ) : page === 'Stock History' ? (
-                              <StockHistoryPage
-                                key={scope}
-                                online={online}
-                                cutoff={state.ledger.historySummary?.cutoff ?? ''}
-                                loadOlder={
-                                  shop && !demo && state.ledger.historySummary?.cutoff
-                                    ? async () =>
-                                        viewOf(await fetchFullLedger(scope, shop.id)).materialHistory
-                                    : undefined
+                                reserved={reservedMap(ledger)}
+                                shelves={Object.fromEntries(
+                                  (ledger.materialShelves ?? []).map((x) => [x.id, x.shelf]),
+                                )}
+                                onSetShelf={
+                                  demo || (shop?.accessLevel ?? 0) >= 2 ? setMaterialShelf : undefined
                                 }
-                                history={ledger.materialHistory}
-                                materials={ledger.materials}
-                                pending={state.pending}
-                                ready={ready}
-                                demo={demo}
-                              />
-                            ) : (
-                              <JobsPaymentsPage
-                                key={page}
-                                page={page === 'Payments' ? 'Payments' : 'Jobs'}
-                                ledger={ledger}
-                                ready={ready}
-                                busy={busy}
-                                legacyConflict={legacyConflict}
-                                query={query}
-                                onQuery={setQuery}
-                                onCreate={() => {
-                                  setMessage('');
-                                  if (page === 'Payments') openPayment();
-                                  else setForm('job');
-                                }}
-                                onAddCustomer={() => setForm('customer')}
-                                onJob={setSelectedJob}
-                                onAction={(job, mode) => setJobToAdvance({ job, mode })}
-                                onHold={holdJob}
-                                onBulkAction={(jobs, mode) => setBatchToAdvance({ jobs, mode })}
-                                onDue={canChangeDue ? setDeadlineJobs : undefined}
-                                onReceipt={setReceipt}
-                                onCorrectPayment={correctPaymentAction}
-                                canCorrectPayment={(p) =>
-                                  canCorrectPayments || isDepositWithoutJob(ledger, p)
-                                }
-                                jobSheet={
-                                  (demo ? 5 : (shop?.accessLevel ?? 0)) >=
-                                  (branding.settings.production.jobSheets?.printRank ?? 2)
+                                expenses={ledger.expenses}
+                                payees={ledger.payees}
+                                accounts={ledger.moneyAccounts}
+                                businessName={businessName}
+                                canRecordPurchase={demo || allowed('Expenses')}
+                                onSaveExpense={saveCatalogue}
+                                locations={
+                                  !demo && multiBranch && activeBranch
                                     ? {
-                                        scope,
-                                        business: docBusiness,
-                                        printedBy: salesActor.label,
-                                        settings: branding.settings.production.jobSheets,
-                                      }
-                                    : undefined
-                                }
-                                sheetEntry={
-                                  (demo ? 5 : (shop?.accessLevel ?? 0)) >=
-                                  (branding.settings.production.jobSheets?.enterRank ?? 2)
-                                    ? {
-                                        actor: salesActor,
-                                        onSave: async (events) => {
-                                          if (busy || !ready || !scope || legacyConflict)
-                                            throw Error('Wait until the workspace is ready.');
-                                          const targetScope = scope;
-                                          setBusy(true);
-                                          try {
-                                            const next = await saveEvents(targetScope, events, !demo);
-                                            if (activeScope.current === targetScope) {
-                                              setState(next);
-                                              channel.current?.postMessage('changed');
-                                            }
-                                          } finally {
-                                            setBusy(false);
-                                          }
+                                        here: activeBranch.id,
+                                        list: openBranches,
+                                        stock: state.ledger.locationStock,
+                                        // Admin and higher may send from any location they work in.
+                                        sendFrom:
+                                          ownerView || (shop?.accessLevel ?? 0) >= 2
+                                            ? branchChoices.map((b) => b.id)
+                                            : [activeBranch.id],
+                                        userId: shop?.userId ?? '',
+                                        seesAll: ownerView,
+                                        requests: state.ledger.stockRequests ?? [],
+                                        request: async (materialId, from, quantity, note) => {
+                                          await requestStock(shop!.id, materialId, from, quantity, note);
+                                          setMessage(
+                                            'Request sent. It shows under Stock requests after the next sync.',
+                                          );
+                                          syncNow();
+                                        },
+                                        answer: async (id, send, quantity, reply) => {
+                                          const asked = (state.ledger.stockRequests ?? []).find(
+                                            (r) => r.id === id,
+                                          );
+                                          await answerStockRequest(
+                                            shop!.id,
+                                            id,
+                                            send,
+                                            quantity,
+                                            reply,
+                                            asked
+                                              ? locationUnitCost(state.ledger, asked.materialId, asked.from)
+                                              : null,
+                                          );
+                                          setMessage(send ? 'Stock sent.' : 'Request declined.');
+                                          syncNow();
+                                        },
+                                        cancel: async (id) => {
+                                          await cancelStockRequest(shop!.id, id);
+                                          setMessage('Request withdrawn.');
+                                          syncNow();
+                                        },
+                                        minimums: branding.settings.stockMinimums,
+                                        setMinimum:
+                                          activeBranch.id !== MAIN && (shop?.accessLevel ?? 0) >= 2
+                                            ? async (materialId, minimum) => {
+                                                const { error } = await supabase!.rpc(
+                                                  'set_location_minimum',
+                                                  {
+                                                    p_shop: shop!.id,
+                                                    p_location: activeBranch.id,
+                                                    p_material: materialId,
+                                                    p_minimum: minimum,
+                                                  },
+                                                );
+                                                if (error) throw Error(error.message);
+                                                await businessBranding.reload();
+                                                setMessage(
+                                                  `Minimum saved for ${activeBranch.name}.`,
+                                                  'success',
+                                                );
+                                              }
+                                            : undefined,
+                                        transfer: async (materialId, from, to, quantity, reason) => {
+                                          await transferStock(
+                                            shop!.id,
+                                            materialId,
+                                            from,
+                                            to,
+                                            quantity,
+                                            reason,
+                                            // What it cost where it leaves, so it arrives at that value.
+                                            locationUnitCost(state.ledger, materialId, from),
+                                          );
+                                          setMessage(
+                                            'Stock transferred. Quantities update with the next sync.',
+                                          );
+                                          syncNow();
                                         },
                                       }
                                     : undefined
                                 }
                               />
-                            )}
-                            <p className="footnote">
-                              {demo
-                                ? 'Local trial · This device only · No cloud uploads'
-                                : `Last synced: ${state.lastSynced ? new Date(state.lastSynced).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' }) : 'Not yet synced'}`}{' '}
-                              · Currency: NGN
-                            </p>
-                          </>
-                        )}
-                        {deadlineJobs && (
-                          <DueDateDialog
-                            jobs={deadlineJobs}
-                            busy={busy}
-                            actor={salesActor}
-                            onSave={saveCatalogue}
-                            onClose={() => setDeadlineJobs(null)}
-                          />
-                        )}
-                        {currentJob && (
-                          <JobDetails
-                            onDue={canChangeDue ? setDeadlineJobs : undefined}
-                            job={currentJob}
-                            ledger={ledger}
-                            busy={busy}
-                            hasConflict={hasConflict}
-                            legacyConflict={legacyConflict}
-                            customerHeld={heldWork.resources.has('customer:' + currentJob.customerId)}
-                            canAdjust={
-                              demo || canAccessPage('Sale Adjustments', shop?.accessLevel ?? 0, pageAccess)
-                            }
-                            canSave={demo || online}
-                            onClose={() => setSelectedJob(null)}
-                            onAdjust={(job) => {
-                              setSelectedJob(null);
-                              setAdjustingJob(job);
-                            }}
-                            onAction={(job, mode) => setJobToAdvance({ job, mode })}
-                            onPayment={openPayment}
-                            actor={catalogueActor}
-                            checkActor={checkActor}
-                            onMaterialsCheck={async (event) => {
-                              await save(event);
-                            }}
-                            onHold={holdJob}
-                            onParts={async (event) => {
-                              await save(event as LedgerEvent);
-                            }}
-                            canRemoveHandover={demo || (shop?.accessLevel ?? 0) >= 2}
-                            onExtraMaterials={
-                              demo || (shop?.accessLevel ?? 0) >= extraMaterialsRank(branding.settings)
-                                ? async (event) => {
-                                    await save(event);
-                                  }
-                                : undefined
-                            }
-                          />
-                        )}
-                        {form === 'customer' && (
-                          <CustomerEditor
-                            customers={ledger.customers}
-                            busy={busy}
-                            actor={catalogueActor}
-                            onSave={saveCatalogue}
-                            onClose={() => setForm(null)}
-                          />
-                        )}
-                        {form && form !== 'customer' && (
-                          <CheckoutEditor
-                            key={form === 'job' && resuming?.kind === 'checkout' ? resuming.id : (form ?? '')}
-                            ledger={ledger}
-                            actor={salesActor}
-                            busy={busy}
-                            paymentOnly={form === 'payment'}
-                            initialCustomer={form === 'payment' ? paymentCustomer : ''}
-                            startTemplate={form === 'job' ? (checkoutStart ?? undefined) : undefined}
-                            held={form === 'job' && resuming?.kind === 'checkout' ? resuming : undefined}
-                            fromQuotation={form === 'job' ? heldQuotation(resuming) : undefined}
-                            renderQuote={
-                              form === 'job' && allowed('Quotations')
-                                ? (order, back) => (
-                                    <QuotationEditor
-                                      order={order}
-                                      quote={null}
-                                      start={null}
-                                      ledger={ledger}
-                                      actor={salesActor}
-                                      busy={busy || legacyConflict}
-                                      descriptionMode={branding.settings.jobs.descriptionMode}
-                                      defaultTerms={branding.settings.documents.quotationTerms}
-                                      discountPolicy={discountPolicy(
-                                        branding.settings.discounts,
-                                        demo ? 5 : (shop?.accessLevel ?? 0),
-                                      )}
-                                      onClose={back}
-                                      onSave={async (event) => {
-                                        await saveCatalogue(event);
-                                        if (resuming && scope) {
-                                          setHeld(removeHeld(deviceStorage(), scope, resuming.id));
+                            </>
+                          ) : page === 'Services' ? (
+                            <ServicesPage
+                              filterScope={`${scope}:${locationId}`}
+                              templates={allTemplates(businessBranding.settings)}
+                              branchPrice={
+                                !demo &&
+                                multiBranch &&
+                                activeBranch &&
+                                ownPrices(branding.settings, activeBranch.id)
+                                  ? {
+                                      branchName: activeBranch.name,
+                                      set: async (serviceId, price) => {
+                                        const { error } = await supabase!.rpc('set_branch_price', {
+                                          p_shop: shop!.id,
+                                          p_service: serviceId,
+                                          p_price: price,
+                                        });
+                                        if (error) throw Error(error.message);
+                                        setMessage(
+                                          price === null
+                                            ? `${activeBranch.name} now uses the business price.`
+                                            : `Price saved for ${activeBranch.name}. It shows after the next sync.`,
+                                        );
+                                        syncNow();
+                                      },
+                                      setLists: async (serviceId, listPrices) => {
+                                        const { error } = await supabase!.rpc('set_branch_list_prices', {
+                                          p_shop: shop!.id,
+                                          p_service: serviceId,
+                                          p_list_prices: listPrices,
+                                        });
+                                        if (error) throw Error(error.message);
+                                        setMessage(
+                                          `List prices saved for ${activeBranch.name}. They show after the next sync.`,
+                                        );
+                                        syncNow();
+                                      },
+                                    }
+                                  : undefined
+                              }
+                              key={scope}
+                              services={
+                                chooseItems
+                                  ? state.ledger.services
+                                  : ledger.services.filter((item) => !item.notSoldHere)
+                              }
+                              soldAt={
+                                chooseItems
+                                  ? {
+                                      branches: chosenBranches,
+                                      locationsFor: (item) =>
+                                        openBranches
+                                          .filter(
+                                            (b) =>
+                                              b.kind !== 'store' && soldAt(branding.settings, item, b.id),
+                                          )
+                                          .map((b) => b.name),
+                                      current: catalogueSource(branding.settings, activeBranch?.id),
+                                      set: saveItemBranches,
+                                    }
+                                  : undefined
+                              }
+                              owners={
+                                multiBranch
+                                  ? {
+                                      block: (item) =>
+                                        serviceEditBlock(
+                                          branding.settings,
+                                          item,
+                                          activeBranch?.id ?? MAIN,
+                                          shop?.rank ?? 0,
+                                        ),
+                                      ownerName: (item) => {
+                                        const owner = branchOf(branding.settings, item.ownerBranch);
+                                        return `${owner?.name ?? 'A branch'}'s item`;
+                                      },
+                                      give:
+                                        !demo && (shop?.rank ?? 0) >= 4
+                                          ? {
+                                              branches: openBranches.filter(
+                                                (b) => b.kind !== 'store' && b.id !== MAIN,
+                                              ),
+                                              set: async (serviceId, branch, reason) => {
+                                                const { error } = await supabase!.rpc('set_service_owner', {
+                                                  p_shop: shop!.id,
+                                                  p_service: serviceId,
+                                                  p_branch: branch,
+                                                  p_reason: reason,
+                                                });
+                                                if (error) throw Error(error.message);
+                                                setMessage(ownerMessages[branch ? 'branch' : 'shared']);
+                                                syncNow();
+                                              },
+                                            }
+                                          : undefined,
+                                    }
+                                  : undefined
+                              }
+                              materials={ledger.materials}
+                              ready={ready}
+                              busy={(!demo && shop?.role === 'cashier') || busy || hasConflict}
+                              actor={catalogueActor}
+                              onSave={saveCatalogue}
+                              onSaveMany={saveCatalogueMany}
+                              onEditProduct={canEditCatalogue ? (id) => setProductEdit(id) : undefined}
+                            />
+                          ) : page === 'Stock History' ? (
+                            <StockHistoryPage
+                              key={scope}
+                              online={online}
+                              cutoff={state.ledger.historySummary?.cutoff ?? ''}
+                              loadOlder={
+                                shop && !demo && state.ledger.historySummary?.cutoff
+                                  ? async () => viewOf(await fetchFullLedger(scope, shop.id)).materialHistory
+                                  : undefined
+                              }
+                              history={ledger.materialHistory}
+                              materials={ledger.materials}
+                              pending={state.pending}
+                              ready={ready}
+                              demo={demo}
+                            />
+                          ) : (
+                            <JobsPaymentsPage
+                              key={page}
+                              page={page === 'Payments' ? 'Payments' : 'Jobs'}
+                              ledger={ledger}
+                              ready={ready}
+                              busy={busy}
+                              legacyConflict={legacyConflict}
+                              query={query}
+                              onQuery={setQuery}
+                              onCreate={() => {
+                                setMessage('');
+                                if (page === 'Payments') openPayment();
+                                else setForm('job');
+                              }}
+                              onAddCustomer={() => setForm('customer')}
+                              onJob={setSelectedJob}
+                              onAction={(job, mode) => setJobToAdvance({ job, mode })}
+                              onHold={holdJob}
+                              onBulkAction={(jobs, mode) => setBatchToAdvance({ jobs, mode })}
+                              onDue={canChangeDue ? setDeadlineJobs : undefined}
+                              onReceipt={setReceipt}
+                              onCorrectPayment={correctPaymentAction}
+                              canCorrectPayment={(p) => canCorrectPayments || isDepositWithoutJob(ledger, p)}
+                              jobSheet={
+                                (demo ? 5 : (shop?.accessLevel ?? 0)) >=
+                                (branding.settings.production.jobSheets?.printRank ?? 2)
+                                  ? {
+                                      scope,
+                                      business: docBusiness,
+                                      printedBy: salesActor.label,
+                                      settings: branding.settings.production.jobSheets,
+                                    }
+                                  : undefined
+                              }
+                              sheetEntry={
+                                (demo ? 5 : (shop?.accessLevel ?? 0)) >=
+                                (branding.settings.production.jobSheets?.enterRank ?? 2)
+                                  ? {
+                                      actor: salesActor,
+                                      onSave: async (events) => {
+                                        if (busy || !ready || !scope || legacyConflict)
+                                          throw Error('Wait until the workspace is ready.');
+                                        const targetScope = scope;
+                                        setBusy(true);
+                                        try {
+                                          const next = await saveEvents(targetScope, events, !demo);
+                                          if (activeScope.current === targetScope) {
+                                            setState(next);
+                                            channel.current?.postMessage('changed');
+                                          }
+                                        } finally {
+                                          setBusy(false);
                                         }
-                                        setResuming(null);
-                                        setForm(null);
-                                        setMessage('Quotation saved. Find it in Quotations.', 'success');
-                                      }}
-                                    />
-                                  )
-                                : undefined
-                            }
-                            onHold={form === 'job' ? holdCurrentSale : undefined}
-                            onSave={completeHeldCheckout}
-                            onClose={() => {
-                              setForm(null);
-                              setResuming(null);
-                            }}
-                            onReceipt={setReceipt}
-                            jobSettings={branding.settings.jobs}
-                            defaultTerms={branding.settings.documents.invoiceTerms}
-                            canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
-                            discountPolicy={discountPolicy(
-                              branding.settings.discounts,
-                              demo ? 5 : (shop?.accessLevel ?? 0),
-                            )}
-                          />
-                        )}
-                        {productEdit !== null && (
-                          <ProductEditor
-                            key={productEdit}
-                            ledger={ledger}
-                            initialServiceId={productEdit}
-                            templates={allTemplates(businessBranding.settings)}
-                            actor={salesActor}
-                            busy={busy || hasConflict}
-                            onSave={saveCatalogueMany}
-                            onClose={() => setProductEdit(null)}
-                          />
-                        )}
-                        {quickSale && (
-                          <QuickSale
-                            key={resuming?.kind === 'quick' ? resuming.id : 'new'}
-                            servicesOn={featureOn(branding.settings, 'Services')}
-                            ledger={ledger}
-                            actor={salesActor}
-                            busy={busy}
-                            held={resuming?.kind === 'quick' ? resuming : undefined}
-                            onHold={holdCurrentSale}
-                            heldList={heldHere}
-                            onResumeHeld={(sale) => setResuming(sale)}
-                            onDiscardHeld={(sale) =>
-                              scope && setHeld(removeHeld(deviceStorage(), scope, sale.id))
-                            }
-                            onSave={completeHeldCheckout}
-                            onClose={() => {
-                              setQuickSale(false);
-                              setResuming(null);
-                            }}
-                            onReceipt={setReceipt}
-                            jobSettings={branding.settings.jobs}
-                            canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
-                            tileSettings={branding.settings.tiles}
-                            brand={{ primary: branding.settings.primary, accent: branding.settings.accent }}
-                            defaultTerms={branding.settings.documents.invoiceTerms}
-                            discountPolicy={discountPolicy(
-                              branding.settings.discounts,
-                              demo ? 5 : (shop?.accessLevel ?? 0),
-                            )}
-                          />
-                        )}
-                        {quoteOrder &&
-                          !form &&
-                          (() => {
-                            const start = quotationCheckout(ledger, quoteOrder);
-                            return (
-                              <CheckoutEditor
-                                key={quoteOrder.id}
-                                ledger={ledger}
-                                actor={salesActor}
-                                busy={busy}
-                                fromQuotation={{
-                                  quotationId: quoteOrder.id,
-                                  reference: quotationRef(quoteOrder.id),
-                                  customerId: start.customerId,
-                                  customerName: quoteOrder.customerName,
-                                  customerPhone: quoteOrder.customerPhone,
-                                  lines: start.lines,
-                                  orderDiscount: start.orderDiscount,
-                                  changes: start.changes,
-                                }}
-                                onSave={async (operation) => {
-                                  // The sale carries the quotation and marks it converted as it saves.
-                                  const record = await completeCheckout(operation);
-                                  setQuoteOrder(null);
-                                  return record;
-                                }}
-                                onHold={(sale) => {
-                                  holdCurrentSale(sale);
-                                  setQuoteOrder(null);
-                                }}
-                                onClose={() => setQuoteOrder(null)}
-                                onReceipt={setReceipt}
-                                jobSettings={branding.settings.jobs}
-                                defaultTerms={branding.settings.documents.invoiceTerms}
-                                canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
-                                discountPolicy={discountPolicy(
-                                  branding.settings.discounts,
-                                  demo ? 5 : (shop?.accessLevel ?? 0),
-                                )}
-                              />
+                                      },
+                                    }
+                                  : undefined
+                              }
+                            />
+                          )}
+                          <p className="footnote">
+                            {demo
+                              ? 'Local trial · This device only · No cloud uploads'
+                              : `Last synced: ${state.lastSynced ? new Date(state.lastSynced).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' }) : 'Not yet synced'}`}{' '}
+                            · Currency: NGN
+                          </p>
+                        </>
+                      )}
+                      {deadlineJobs && (
+                        <DueDateDialog
+                          jobs={deadlineJobs}
+                          busy={busy}
+                          actor={salesActor}
+                          onSave={saveCatalogue}
+                          onClose={() => setDeadlineJobs(null)}
+                        />
+                      )}
+                      {currentJob && (
+                        <JobDetails
+                          onDue={canChangeDue ? setDeadlineJobs : undefined}
+                          job={currentJob}
+                          ledger={ledger}
+                          busy={busy}
+                          hasConflict={hasConflict}
+                          legacyConflict={legacyConflict}
+                          customerHeld={heldWork.resources.has('customer:' + currentJob.customerId)}
+                          canAdjust={
+                            demo || canAccessPage('Sale Adjustments', shop?.accessLevel ?? 0, pageAccess)
+                          }
+                          canSave={demo || online}
+                          onClose={() => setSelectedJob(null)}
+                          onAdjust={(job) => {
+                            setSelectedJob(null);
+                            setAdjustingJob(job);
+                          }}
+                          onAction={(job, mode) => setJobToAdvance({ job, mode })}
+                          onPayment={openPayment}
+                          actor={catalogueActor}
+                          checkActor={checkActor}
+                          onMaterialsCheck={async (event) => {
+                            await save(event);
+                          }}
+                          onHold={holdJob}
+                          onParts={async (event) => {
+                            await save(event as LedgerEvent);
+                          }}
+                          canRemoveHandover={demo || (shop?.accessLevel ?? 0) >= 2}
+                          onExtraMaterials={
+                            demo || (shop?.accessLevel ?? 0) >= extraMaterialsRank(branding.settings)
+                              ? async (event) => {
+                                  await save(event);
+                                }
+                              : undefined
+                          }
+                        />
+                      )}
+                      {form === 'customer' && (
+                        <CustomerEditor
+                          customers={ledger.customers}
+                          busy={busy}
+                          actor={catalogueActor}
+                          onSave={saveCatalogue}
+                          onClose={() => setForm(null)}
+                        />
+                      )}
+                      {form && form !== 'customer' && (
+                        <CheckoutEditor
+                          key={form === 'job' && resuming?.kind === 'checkout' ? resuming.id : (form ?? '')}
+                          ledger={ledger}
+                          actor={salesActor}
+                          busy={busy}
+                          paymentOnly={form === 'payment'}
+                          initialCustomer={form === 'payment' ? paymentCustomer : ''}
+                          startTemplate={form === 'job' ? (checkoutStart ?? undefined) : undefined}
+                          held={form === 'job' && resuming?.kind === 'checkout' ? resuming : undefined}
+                          fromQuotation={form === 'job' ? heldQuotation(resuming) : undefined}
+                          renderQuote={
+                            form === 'job' && allowed('Quotations')
+                              ? (order, back) => (
+                                  <QuotationEditor
+                                    order={order}
+                                    quote={null}
+                                    start={null}
+                                    ledger={ledger}
+                                    actor={salesActor}
+                                    busy={busy || legacyConflict}
+                                    descriptionMode={branding.settings.jobs.descriptionMode}
+                                    defaultTerms={branding.settings.documents.quotationTerms}
+                                    discountPolicy={discountPolicy(
+                                      branding.settings.discounts,
+                                      demo ? 5 : (shop?.accessLevel ?? 0),
+                                    )}
+                                    onClose={back}
+                                    onSave={async (event) => {
+                                      await saveCatalogue(event);
+                                      if (resuming && scope) {
+                                        setHeld(removeHeld(deviceStorage(), scope, resuming.id));
+                                      }
+                                      setResuming(null);
+                                      setForm(null);
+                                      setMessage('Quotation saved. Find it in Quotations.', 'success');
+                                    }}
+                                  />
+                                )
+                              : undefined
+                          }
+                          onHold={form === 'job' ? holdCurrentSale : undefined}
+                          onSave={completeHeldCheckout}
+                          onClose={() => {
+                            setForm(null);
+                            setResuming(null);
+                          }}
+                          onReceipt={setReceipt}
+                          jobSettings={branding.settings.jobs}
+                          defaultTerms={branding.settings.documents.invoiceTerms}
+                          canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
+                          discountPolicy={discountPolicy(
+                            branding.settings.discounts,
+                            demo ? 5 : (shop?.accessLevel ?? 0),
+                          )}
+                        />
+                      )}
+                      {productEdit !== null && (
+                        <ProductEditor
+                          key={productEdit}
+                          ledger={ledger}
+                          initialServiceId={productEdit}
+                          templates={allTemplates(businessBranding.settings)}
+                          actor={salesActor}
+                          busy={busy || hasConflict}
+                          onSave={saveCatalogueMany}
+                          onClose={() => setProductEdit(null)}
+                        />
+                      )}
+                      {quickSale && (
+                        <QuickSale
+                          key={resuming?.kind === 'quick' ? resuming.id : 'new'}
+                          servicesOn={featureOn(branding.settings, 'Services')}
+                          ledger={ledger}
+                          actor={salesActor}
+                          busy={busy}
+                          held={resuming?.kind === 'quick' ? resuming : undefined}
+                          onHold={holdCurrentSale}
+                          heldList={heldHere}
+                          onResumeHeld={(sale) => setResuming(sale)}
+                          onDiscardHeld={(sale) =>
+                            scope && setHeld(removeHeld(deviceStorage(), scope, sale.id))
+                          }
+                          onSave={completeHeldCheckout}
+                          onClose={() => {
+                            setQuickSale(false);
+                            setResuming(null);
+                          }}
+                          onReceipt={setReceipt}
+                          jobSettings={branding.settings.jobs}
+                          canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
+                          tileSettings={branding.settings.tiles}
+                          brand={{ primary: branding.settings.primary, accent: branding.settings.accent }}
+                          defaultTerms={branding.settings.documents.invoiceTerms}
+                          discountPolicy={discountPolicy(
+                            branding.settings.discounts,
+                            demo ? 5 : (shop?.accessLevel ?? 0),
+                          )}
+                        />
+                      )}
+                      {quoteOrder &&
+                        !form &&
+                        (() => {
+                          const start = quotationCheckout(ledger, quoteOrder);
+                          return (
+                            <CheckoutEditor
+                              key={quoteOrder.id}
+                              ledger={ledger}
+                              actor={salesActor}
+                              busy={busy}
+                              fromQuotation={{
+                                quotationId: quoteOrder.id,
+                                reference: quotationRef(quoteOrder.id),
+                                customerId: start.customerId,
+                                customerName: quoteOrder.customerName,
+                                customerPhone: quoteOrder.customerPhone,
+                                lines: start.lines,
+                                orderDiscount: start.orderDiscount,
+                                changes: start.changes,
+                              }}
+                              onSave={async (operation) => {
+                                // The sale carries the quotation and marks it converted as it saves.
+                                const record = await completeCheckout(operation);
+                                setQuoteOrder(null);
+                                return record;
+                              }}
+                              onHold={(sale) => {
+                                holdCurrentSale(sale);
+                                setQuoteOrder(null);
+                              }}
+                              onClose={() => setQuoteOrder(null)}
+                              onReceipt={setReceipt}
+                              jobSettings={branding.settings.jobs}
+                              defaultTerms={branding.settings.documents.invoiceTerms}
+                              canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
+                              discountPolicy={discountPolicy(
+                                branding.settings.discounts,
+                                demo ? 5 : (shop?.accessLevel ?? 0),
+                              )}
+                            />
+                          );
+                        })()}
+                      {adjustingJob && (
+                        <SaleAdjustmentEditor
+                          ledger={ledger}
+                          job={adjustingJob}
+                          busy={busy}
+                          actor={salesActor}
+                          onClose={() => setAdjustingJob(null)}
+                          onSave={approveOperation}
+                        />
+                      )}
+                      {requestingJob && (
+                        <SaleAdjustmentEditor
+                          request
+                          ledger={ledger}
+                          job={ledger.jobs.find((j) => j.id === requestingJob.id) ?? requestingJob}
+                          busy={busy}
+                          actor={salesActor}
+                          onClose={() => setRequestingJob(null)}
+                          onSave={(event) => sendCorrectionRequest(Array.isArray(event) ? event[0] : event)}
+                        />
+                      )}
+                      {requestingPayment && (
+                        <PaymentCorrectionDialog
+                          request
+                          ledger={ledger}
+                          payment={
+                            ledger.payments.find((p) => p.id === requestingPayment.id) ?? requestingPayment
+                          }
+                          busy={busy}
+                          actor={salesActor}
+                          onClose={() => setRequestingPayment(null)}
+                          onSave={sendCorrectionRequest}
+                        />
+                      )}
+                      {refundingCustomer && (
+                        <CreditRefundDialog
+                          ledger={ledger}
+                          customerId={refundingCustomer}
+                          busy={busy}
+                          actor={salesActor}
+                          onClose={() => setRefundingCustomer('')}
+                          onSave={async (event) => {
+                            await approveOperation(event);
+                            // The refund slip, from the records as the refund leaves them.
+                            const slip = refundSlipFor(
+                              applySaleAdjustment(ledger, event) as Ledger,
+                              event.id,
                             );
-                          })()}
-                        {adjustingJob && (
-                          <SaleAdjustmentEditor
+                            if (slip) setReceipt(slip);
+                          }}
+                        />
+                      )}
+                      {correctingPayment &&
+                        // A part of a split sale: the whole sale is corrected together.
+                        receiptPayments(ledger, correctingPayment.checkoutId ?? correctingPayment.id).length >
+                          1 && (
+                          <SplitCorrectionDialog
                             ledger={ledger}
-                            job={adjustingJob}
+                            payments={receiptPayments(
+                              ledger,
+                              correctingPayment.checkoutId ?? correctingPayment.id,
+                            )}
                             busy={busy}
                             actor={salesActor}
-                            onClose={() => setAdjustingJob(null)}
+                            onClose={() => setCorrectingPayment(null)}
                             onSave={approveOperation}
                           />
                         )}
-                        {requestingJob && (
-                          <SaleAdjustmentEditor
-                            request
-                            ledger={ledger}
-                            job={ledger.jobs.find((j) => j.id === requestingJob.id) ?? requestingJob}
-                            busy={busy}
-                            actor={salesActor}
-                            onClose={() => setRequestingJob(null)}
-                            onSave={(event) => sendCorrectionRequest(Array.isArray(event) ? event[0] : event)}
-                          />
-                        )}
-                        {requestingPayment && (
+                      {correctingPayment &&
+                        receiptPayments(ledger, correctingPayment.checkoutId ?? correctingPayment.id)
+                          .length <= 1 && (
                           <PaymentCorrectionDialog
-                            request
                             ledger={ledger}
                             payment={
-                              ledger.payments.find((p) => p.id === requestingPayment.id) ?? requestingPayment
+                              ledger.payments.find((p) => p.id === correctingPayment.id) ?? correctingPayment
                             }
                             busy={busy}
                             actor={salesActor}
-                            onClose={() => setRequestingPayment(null)}
-                            onSave={sendCorrectionRequest}
+                            onClose={() => setCorrectingPayment(null)}
+                            onSave={approveOperation}
                           />
                         )}
-                        {refundingCustomer && (
-                          <CreditRefundDialog
-                            ledger={ledger}
-                            customerId={refundingCustomer}
-                            busy={busy}
-                            actor={salesActor}
-                            onClose={() => setRefundingCustomer('')}
-                            onSave={async (event) => {
-                              await approveOperation(event);
-                              // The refund slip, from the records as the refund leaves them.
-                              const slip = refundSlipFor(
-                                applySaleAdjustment(ledger, event) as Ledger,
-                                event.id,
-                              );
-                              if (slip) setReceipt(slip);
-                            }}
-                          />
-                        )}
-                        {correctingPayment &&
-                          // A part of a split sale: the whole sale is corrected together.
-                          receiptPayments(ledger, correctingPayment.checkoutId ?? correctingPayment.id)
-                            .length > 1 && (
-                            <SplitCorrectionDialog
-                              ledger={ledger}
-                              payments={receiptPayments(
-                                ledger,
-                                correctingPayment.checkoutId ?? correctingPayment.id,
-                              )}
-                              busy={busy}
-                              actor={salesActor}
-                              onClose={() => setCorrectingPayment(null)}
-                              onSave={approveOperation}
-                            />
+                      {soldAsk && (
+                        <Modal
+                          title={
+                            soldAsk.items.length > 1
+                              ? 'Where are these items sold?'
+                              : 'Where is this item sold?'
+                          }
+                          onClose={() => soldAsk.resolve(null)}
+                        >
+                          <p>
+                            <strong>{soldAsk.items.join(', ')}</strong>
+                          </p>
+                          <p>
+                            Branches that sell every item sell it anyway. Tick the branches that sell only
+                            chosen items and should sell it too. Linked catalogues follow their source.
+                          </p>
+                          {chosenBranches.map((b) => (
+                            <label key={b.id} className="check-label">
+                              <input
+                                type="checkbox"
+                                checked={soldAsk.picks.includes(b.id)}
+                                onChange={(e) =>
+                                  setSoldAsk({
+                                    ...soldAsk,
+                                    picks: e.target.checked
+                                      ? [...soldAsk.picks, b.id]
+                                      : soldAsk.picks.filter((id) => id !== b.id),
+                                  })
+                                }
+                              />
+                              {b.name}
+                            </label>
+                          ))}
+                          <div className="material-actions">
+                            <button type="button" className="secondary" onClick={() => soldAsk.resolve(null)}>
+                              Cancel
+                            </button>
+                            <button type="button" onClick={() => soldAsk.resolve(soldAsk.picks)}>
+                              <Icon name="save" /> Save
+                            </button>
+                          </div>
+                        </Modal>
+                      )}
+                      {receipt && (
+                        <ReceiptView
+                          ledger={ledger}
+                          record={ledger.checkouts.find((r) => r.id === receipt.id) ?? receipt}
+                          scope={scope}
+                          business={docBusiness}
+                          adjustments={ledger.saleAdjustments.filter(
+                            (a) =>
+                              a.before.checkoutId === receipt.id ||
+                              receipt.jobBalances.some((j) => j.id === a.jobId) ||
+                              a.paymentChanges.some(
+                                (p) =>
+                                  p.before.id === receipt.id ||
+                                  p.before.checkoutId === receipt.id ||
+                                  [...p.before.allocations, ...p.after.allocations].some((x) =>
+                                    receipt.jobBalances.some((j) => j.id === x.jobId),
+                                  ),
+                              ),
                           )}
-                        {correctingPayment &&
-                          receiptPayments(ledger, correctingPayment.checkoutId ?? correctingPayment.id)
-                            .length <= 1 && (
-                            <PaymentCorrectionDialog
-                              ledger={ledger}
-                              payment={
-                                ledger.payments.find((p) => p.id === correctingPayment.id) ??
-                                correctingPayment
-                              }
-                              busy={busy}
-                              actor={salesActor}
-                              onClose={() => setCorrectingPayment(null)}
-                              onSave={approveOperation}
-                            />
-                          )}
-                        {soldAsk && (
-                          <Modal
-                            title={
-                              soldAsk.items.length > 1
-                                ? 'Where are these items sold?'
-                                : 'Where is this item sold?'
+                          pending={state.pending.some((e) => e.id === receipt.id)}
+                          onClose={() => setReceipt(null)}
+                          onCorrectPayment={
+                            receipt.kind !== 'refund' &&
+                            receiptPayments(ledger, receipt.id).length &&
+                            (canCorrectPayments ||
+                              (canRequestDeposit &&
+                                receiptPayments(ledger, receipt.id).length === 1 &&
+                                isDepositWithoutJob(ledger, receiptPayments(ledger, receipt.id)[0])))
+                              ? () => {
+                                  const [payment] = receiptPayments(ledger, receipt.id);
+                                  setReceipt(null);
+                                  correctPaymentAction?.(payment);
+                                }
+                              : undefined
+                          }
+                        />
+                      )}
+                      {batchToAdvance && (
+                        <BatchJobProgressDialog
+                          ledger={ledger}
+                          jobs={batchToAdvance.jobs}
+                          mode={batchToAdvance.mode}
+                          busy={busy}
+                          confirms={checkActor.confirms}
+                          onClose={() => setBatchToAdvance(null)}
+                          onSave={async (targetStage, usages) => {
+                            if (busy || !ready || !scope || legacyConflict)
+                              throw Error('Wait until the workspace is ready.');
+                            const targetScope = scope;
+                            for (const item of batchToAdvance.jobs) {
+                              const current = state.ledger.jobs.find((job) => job.id === item.id);
+                              if (
+                                !current ||
+                                current.version !== item.version ||
+                                current.productionStatus !== item.productionStatus
+                              )
+                                throw Error('An item changed. Close this window and select the items again.');
                             }
-                            onClose={() => soldAsk.resolve(null)}
-                          >
-                            <p>
-                              <strong>{soldAsk.items.join(', ')}</strong>
-                            </p>
-                            <p>
-                              Branches that sell every item sell it anyway. Tick the branches that sell only
-                              chosen items and should sell it too. Linked catalogues follow their source.
-                            </p>
-                            {chosenBranches.map((b) => (
-                              <label key={b.id} className="check-label">
-                                <input
-                                  type="checkbox"
-                                  checked={soldAsk.picks.includes(b.id)}
-                                  onChange={(e) =>
-                                    setSoldAsk({
-                                      ...soldAsk,
-                                      picks: e.target.checked
-                                        ? [...soldAsk.picks, b.id]
-                                        : soldAsk.picks.filter((id) => id !== b.id),
-                                    })
-                                  }
-                                />
-                                {b.name}
-                              </label>
-                            ))}
-                            <div className="material-actions">
-                              <button
-                                type="button"
-                                className="secondary"
-                                onClick={() => soldAsk.resolve(null)}
-                              >
-                                Cancel
-                              </button>
-                              <button type="button" onClick={() => soldAsk.resolve(soldAsk.picks)}>
-                                <Icon name="save" /> Save
-                              </button>
-                            </div>
-                          </Modal>
-                        )}
-                        {receipt && (
-                          <ReceiptView
-                            ledger={ledger}
-                            record={ledger.checkouts.find((r) => r.id === receipt.id) ?? receipt}
-                            scope={scope}
-                            business={docBusiness}
-                            adjustments={ledger.saleAdjustments.filter(
-                              (a) =>
-                                a.before.checkoutId === receipt.id ||
-                                receipt.jobBalances.some((j) => j.id === a.jobId) ||
-                                a.paymentChanges.some(
-                                  (p) =>
-                                    p.before.id === receipt.id ||
-                                    p.before.checkoutId === receipt.id ||
-                                    [...p.before.allocations, ...p.after.allocations].some((x) =>
-                                      receipt.jobBalances.some((j) => j.id === x.jobId),
-                                    ),
-                                ),
-                            )}
-                            pending={state.pending.some((e) => e.id === receipt.id)}
-                            onClose={() => setReceipt(null)}
-                            onCorrectPayment={
-                              receipt.kind !== 'refund' &&
-                              receiptPayments(ledger, receipt.id).length &&
-                              (canCorrectPayments ||
-                                (canRequestDeposit &&
-                                  receiptPayments(ledger, receipt.id).length === 1 &&
-                                  isDepositWithoutJob(ledger, receiptPayments(ledger, receipt.id)[0])))
-                                ? () => {
-                                    const [payment] = receiptPayments(ledger, receipt.id);
-                                    setReceipt(null);
-                                    correctPaymentAction?.(payment);
-                                  }
-                                : undefined
-                            }
-                          />
-                        )}
-                        {batchToAdvance && (
-                          <BatchJobProgressDialog
-                            ledger={ledger}
-                            jobs={batchToAdvance.jobs}
-                            mode={batchToAdvance.mode}
-                            busy={busy}
-                            confirms={checkActor.confirms}
-                            onClose={() => setBatchToAdvance(null)}
-                            onSave={async (targetStage, usages) => {
-                              if (busy || !ready || !scope || legacyConflict)
-                                throw Error('Wait until the workspace is ready.');
-                              const targetScope = scope;
-                              for (const item of batchToAdvance.jobs) {
-                                const current = state.ledger.jobs.find((job) => job.id === item.id);
-                                if (
-                                  !current ||
-                                  current.version !== item.version ||
-                                  current.productionStatus !== item.productionStatus
-                                )
-                                  throw Error(
-                                    'An item changed. Close this window and select the items again.',
+                            const events = batchProgressEvents(
+                              batchToAdvance.jobs,
+                              batchToAdvance.mode,
+                              targetStage,
+                              {
+                                id: demo ? 'local-trial' : session!.user.id,
+                                label: demo
+                                  ? 'Local trial user'
+                                  : shop?.staffName || session!.user.email || session!.user.id,
+                                level: demo ? 5 : (shop?.accessLevel ?? 0),
+                                confirms: checkActor.confirms,
+                              },
+                              undefined,
+                              { ledger: state.ledger, usages },
+                            );
+                            if (!events.length) throw Error('No selected items can take this action.');
+                            // Team work: moving several at once credits the people assigned.
+                            const teamEvents: TeamEvent[] = !teamWork.on
+                              ? []
+                              : batchProgressPlan(batchToAdvance.jobs, batchToAdvance.mode, targetStage)
+                                  .filter((row) => !row.reason)
+                                  .flatMap((row) =>
+                                    autoWorkEvents(state.ledger, row.job, row.target, teamWork.actor),
                                   );
+                            setBusy(true);
+                            try {
+                              const next = await saveEvents(targetScope, [...events, ...teamEvents], !demo);
+                              if (activeScope.current === targetScope) {
+                                setState(next);
+                                channel.current?.postMessage('changed');
+                                setBatchToAdvance(null);
+                                setMessage(
+                                  'Selected items updated. Changes sync automatically when connected.',
+                                );
                               }
-                              const events = batchProgressEvents(
-                                batchToAdvance.jobs,
-                                batchToAdvance.mode,
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        />
+                      )}
+                      {jobToAdvance && (
+                        <JobProgressDialog
+                          ledger={state.ledger}
+                          job={jobToAdvance.job}
+                          mode={jobToAdvance.mode}
+                          busy={busy}
+                          confirms={checkActor.confirms}
+                          onClose={() => setJobToAdvance(null)}
+                          onSave={async (targetStage, usages, work) => {
+                            if (busy || !ready || !scope || legacyConflict)
+                              throw Error('Wait until the workspace is ready.');
+                            const targetScope = scope;
+                            setBusy(true);
+                            try {
+                              // A choice-of-materials job confirms its material first, then moves.
+                              const events = stageMoveEvents(
+                                state.ledger,
+                                jobToAdvance.job,
                                 targetStage,
                                 {
                                   id: demo ? 'local-trial' : session!.user.id,
@@ -4768,140 +4803,74 @@ export default function App() {
                                   level: demo ? 5 : (shop?.accessLevel ?? 0),
                                   confirms: checkActor.confirms,
                                 },
-                                undefined,
-                                { ledger: state.ledger, usages },
+                                usages,
                               );
-                              if (!events.length) throw Error('No selected items can take this action.');
-                              // Team work: moving several at once credits the people assigned.
-                              const teamEvents: TeamEvent[] = !teamWork.on
-                                ? []
-                                : batchProgressPlan(batchToAdvance.jobs, batchToAdvance.mode, targetStage)
-                                    .filter((row) => !row.reason)
-                                    .flatMap((row) =>
-                                      autoWorkEvents(state.ledger, row.job, row.target, teamWork.actor),
-                                    );
-                              setBusy(true);
-                              try {
-                                const next = await saveEvents(targetScope, [...events, ...teamEvents], !demo);
-                                if (activeScope.current === targetScope) {
-                                  setState(next);
-                                  channel.current?.postMessage('changed');
-                                  setBatchToAdvance(null);
-                                  setMessage(
-                                    'Selected items updated. Changes sync automatically when connected.',
+                              // Team work: the "Done by" step's records, or the people assigned.
+                              const job = jobToAdvance.job;
+                              // An outside vendor's cost: an expense for this job, with the vendor
+                              // added to Payees when new (saved before the work that names them).
+                              const extra: Parameters<typeof saveEvents>[1] = [];
+                              let teamEvents: TeamEvent[] = [];
+                              if (teamWork.on && work?.byStage) {
+                                // Each stage on its own: its people, vendor and cost (one payee per new vendor).
+                                const payees = new Map<string, string>();
+                                for (const [stage, one] of Object.entries(
+                                  work.byStage as Record<string, any>,
+                                )) {
+                                  const known =
+                                    one.vendor && payees.get(one.vendor.name.trim().toLowerCase());
+                                  const stageWork =
+                                    known && one.vendorExpense && !one.vendorExpense.payeeId
+                                      ? { ...one, vendorExpense: { ...one.vendorExpense, payeeId: known } }
+                                      : one;
+                                  const v = vendorExpenseEvents(
+                                    state.ledger,
+                                    job,
+                                    targetStage,
+                                    stageWork,
+                                    teamWork.actor,
+                                    undefined,
+                                    [stage],
                                   );
+                                  for (const e of v.events)
+                                    if (e.kind === 'payee.created')
+                                      payees.set(String(e.data.name).trim().toLowerCase(), String(e.data.id));
+                                  extra.push(...v.events);
+                                  teamEvents.push(...stageWorkEvents(job, [stage], v.work, teamWork.actor));
                                 }
-                              } finally {
-                                setBusy(false);
+                              } else if (teamWork.on) {
+                                const vendorEvents = work
+                                  ? vendorExpenseEvents(state.ledger, job, targetStage, work, teamWork.actor)
+                                  : null;
+                                extra.push(...(vendorEvents?.events ?? []));
+                                teamEvents = work
+                                  ? workEvents(job, targetStage, vendorEvents?.work ?? work, teamWork.actor)
+                                  : autoWorkEvents(state.ledger, job, targetStage, teamWork.actor);
                               }
-                            }}
-                          />
-                        )}
-                        {jobToAdvance && (
-                          <JobProgressDialog
-                            ledger={state.ledger}
-                            job={jobToAdvance.job}
-                            mode={jobToAdvance.mode}
-                            busy={busy}
-                            confirms={checkActor.confirms}
-                            onClose={() => setJobToAdvance(null)}
-                            onSave={async (targetStage, usages, work) => {
-                              if (busy || !ready || !scope || legacyConflict)
-                                throw Error('Wait until the workspace is ready.');
-                              const targetScope = scope;
-                              setBusy(true);
-                              try {
-                                // A choice-of-materials job confirms its material first, then moves.
-                                const events = stageMoveEvents(
-                                  state.ledger,
-                                  jobToAdvance.job,
-                                  targetStage,
-                                  {
-                                    id: demo ? 'local-trial' : session!.user.id,
-                                    label: demo
-                                      ? 'Local trial user'
-                                      : shop?.staffName || session!.user.email || session!.user.id,
-                                    level: demo ? 5 : (shop?.accessLevel ?? 0),
-                                    confirms: checkActor.confirms,
-                                  },
-                                  usages,
+                              const next = await saveEvents(
+                                targetScope,
+                                [...events, ...extra, ...teamEvents],
+                                !demo,
+                              );
+                              if (activeScope.current === targetScope) {
+                                setState(next);
+                                channel.current?.postMessage('changed');
+                                setJobToAdvance(null);
+                                setMessage(
+                                  'Job stages saved in order. Changes sync automatically when connected.',
                                 );
-                                // Team work: the "Done by" step's records, or the people assigned.
-                                const job = jobToAdvance.job;
-                                // An outside vendor's cost: an expense for this job, with the vendor
-                                // added to Payees when new (saved before the work that names them).
-                                const extra: Parameters<typeof saveEvents>[1] = [];
-                                let teamEvents: TeamEvent[] = [];
-                                if (teamWork.on && work?.byStage) {
-                                  // Each stage on its own: its people, vendor and cost (one payee per new vendor).
-                                  const payees = new Map<string, string>();
-                                  for (const [stage, one] of Object.entries(
-                                    work.byStage as Record<string, any>,
-                                  )) {
-                                    const known =
-                                      one.vendor && payees.get(one.vendor.name.trim().toLowerCase());
-                                    const stageWork =
-                                      known && one.vendorExpense && !one.vendorExpense.payeeId
-                                        ? { ...one, vendorExpense: { ...one.vendorExpense, payeeId: known } }
-                                        : one;
-                                    const v = vendorExpenseEvents(
-                                      state.ledger,
-                                      job,
-                                      targetStage,
-                                      stageWork,
-                                      teamWork.actor,
-                                      undefined,
-                                      [stage],
-                                    );
-                                    for (const e of v.events)
-                                      if (e.kind === 'payee.created')
-                                        payees.set(
-                                          String(e.data.name).trim().toLowerCase(),
-                                          String(e.data.id),
-                                        );
-                                    extra.push(...v.events);
-                                    teamEvents.push(...stageWorkEvents(job, [stage], v.work, teamWork.actor));
-                                  }
-                                } else if (teamWork.on) {
-                                  const vendorEvents = work
-                                    ? vendorExpenseEvents(
-                                        state.ledger,
-                                        job,
-                                        targetStage,
-                                        work,
-                                        teamWork.actor,
-                                      )
-                                    : null;
-                                  extra.push(...(vendorEvents?.events ?? []));
-                                  teamEvents = work
-                                    ? workEvents(job, targetStage, vendorEvents?.work ?? work, teamWork.actor)
-                                    : autoWorkEvents(state.ledger, job, targetStage, teamWork.actor);
-                                }
-                                const next = await saveEvents(
-                                  targetScope,
-                                  [...events, ...extra, ...teamEvents],
-                                  !demo,
-                                );
-                                if (activeScope.current === targetScope) {
-                                  setState(next);
-                                  channel.current?.postMessage('changed');
-                                  setJobToAdvance(null);
-                                  setMessage(
-                                    'Job stages saved in order. Changes sync automatically when connected.',
-                                  );
-                                }
-                              } finally {
-                                setBusy(false);
                               }
-                            }}
-                          />
-                        )}
-                      </main>
-                    </div>
-                  </PeriodDefaultsContext.Provider>
-                </TemplateDocumentContext.Provider>
-              </TemplateAuditContext.Provider>
-            </MoneyRightsContext.Provider>
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        />
+                      )}
+                    </main>
+                  </div>
+                </PeriodDefaultsContext.Provider>
+              </TemplateDocumentContext.Provider>
+            </MoneyRightsProvider>
           </MessagesContext.Provider>
         </ReadyMessageContext.Provider>
       </TermsProvider>
