@@ -155,6 +155,29 @@ try {
   assert.match(await page.locator('table').innerText(), /Bello Stores[\s\S]*Converted/);
   await nav('Jobs');
   assert.match(await page.locator('table').innerText(), /Design[\s\S]*Bello Stores/);
+  // A new order can become a quotation. Back preserves the order without recording it.
+  await nav('Counter');
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+  const order = page.getByRole('dialog', { name: 'Add job' });
+  const asQuote = order.getByRole('button', { name: 'Save as quote' });
+  const review = page.getByRole('dialog', { name: 'New quotation' });
+  await pick(order.locator('.cart-line').first(), 'Service', { index: 0 });
+  await order.getByLabel('Job description').fill('Quote only artwork');
+  await order.getByLabel('Quantity', { exact: true }).fill('4');
+  await asQuote.click();
+  assert.equal(await review.getByLabel('Description').inputValue(), 'Quote only artwork');
+  assert.match(await review.locator('.cart-total').innerText(), /₦40,000\.00/);
+  await review.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await order.getByLabel('Quantity', { exact: true }).inputValue(), '4');
+  await asQuote.click();
+  assert.equal(await review.getByLabel('Phone').inputValue(), '');
+  await review.getByLabel('Customer', { exact: true }).fill('Quote only buyer');
+  await review.getByRole('button', { name: 'Save quotation', exact: true }).click();
+  await review.waitFor({ state: 'detached' });
+  await nav('Jobs');
+  assert.doesNotMatch(await page.locator('table').innerText(), /Quote only artwork/);
+  await nav('Quotations');
+  assert.match(await page.locator('table').innerText(), /Quote only buyer[\s\S]*₦40,000\.00/);
   assert.deepEqual(errors, []);
   console.log('Quotations check passed');
 } finally {
