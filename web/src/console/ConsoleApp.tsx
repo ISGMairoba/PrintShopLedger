@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useRef, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Notice from './Notice';
 import Icon from '../Icon';
 import ResponsiveTable from '../ResponsiveTable';
@@ -11,6 +11,7 @@ import type { Branding } from '../useBusinessBranding';
 import { currency } from '../receipts.mjs';
 import {
   activity,
+  activityPage,
   business,
   businesses,
   businessBackup,
@@ -39,19 +40,26 @@ import {
   removeBusiness,
   removedBusinesses,
   recoverBusiness,
+  type RemovedBusiness,
   requestRemoval,
-  problems,
   resetBusiness,
   restoreBusiness,
   serverBackups,
   type ServerBackup,
-  type RemovedBusiness,
 } from './console-api';
 import ConsoleProblems from './ConsoleProblems';
+import { ConsoleDashboard, ConsoleBilling } from './ConsoleDashboard';
+import {
+  DeviceDirectory,
+  ReportPagination,
+  useConsoleReport,
+  useSearchQuery,
+  type DeviceDirectoryFilters,
+} from './ConsoleInvestigation';
 import ConsoleConfirm from './ConsoleConfirm';
 import NewPassword from './NewPassword';
 import { deviceState, sortDevices } from './device-status.mjs';
-import { businessShows, findActivity, findBusinesses } from './console-filters.mjs';
+import { businessShows, findBusinesses } from './console-filters.mjs';
 import { actionLabels } from './console-labels.mjs';
 import { ConsoleUsage } from './ConsoleUsage';
 import { Badge, ConsolePlans, ConsoleSubscription, StateBadge } from './ConsoleSubscription';
@@ -84,24 +92,60 @@ const failureText = (d: DeviceRow) => {
 };
 
 type View =
+  | { page: 'dashboard' }
+  | { page: 'billing'; tab?: 'payments' | 'subscriptions'; state?: string }
   | { page: 'businesses' }
-  | { page: 'business'; id: string }
+  | { page: 'business'; id: string; section?: 'subscription' | 'devices'; device?: string }
+  | { page: 'devices' }
   | { page: 'plans' }
-  | { page: 'problems' }
-  | { page: 'activity' }
+  | { page: 'problems'; shop?: string; device?: string }
+  | { page: 'activity'; shop?: string; device?: string }
   | { page: 'team' };
 const readView = (): View => {
   const params = new URLSearchParams(window.location.search);
   const id = params.get('business');
   const page = params.get('page');
-  if (id) return { page: 'business', id };
-  if (page === 'activity' || page === 'team' || page === 'plans' || page === 'problems') return { page };
-  return { page: 'businesses' };
+  if (id)
+    return {
+      page: 'business',
+      id,
+      section:
+        params.get('section') === 'subscription'
+          ? 'subscription'
+          : params.get('section') === 'devices'
+            ? 'devices'
+            : undefined,
+      device: params.get('device') ?? undefined,
+    };
+  if (page === 'billing')
+    return {
+      page,
+      tab: params.get('tab') === 'payments' ? 'payments' : 'subscriptions',
+      state: params.get('state') ?? undefined,
+    };
+  if (page === 'businesses') return { page };
+  if (page === 'activity' || page === 'problems')
+    return { page, shop: params.get('shop') ?? undefined, device: params.get('device') ?? undefined };
+  if (page === 'team' || page === 'plans' || page === 'devices') return { page };
+  return { page: 'dashboard' };
 };
 const writeView = (view: View) => {
   const params = new URLSearchParams();
-  if (view.page === 'business') params.set('business', view.id);
-  else if (view.page !== 'businesses') params.set('page', view.page);
+  if (view.page === 'business') {
+    params.set('business', view.id);
+    if (view.section) params.set('section', view.section);
+    if (view.device) params.set('device', view.device);
+  } else if (view.page !== 'dashboard') {
+    params.set('page', view.page);
+    if (view.page === 'billing') {
+      if (view.tab) params.set('tab', view.tab);
+      if (view.state) params.set('state', view.state);
+    }
+    if (view.page === 'activity' || view.page === 'problems') {
+      if (view.shop) params.set('shop', view.shop);
+      if (view.device) params.set('device', view.device);
+    }
+  }
   const query = params.toString();
   window.history.pushState(null, '', `/console${query ? `?${query}` : ''}`);
 };
@@ -109,6 +153,8 @@ const writeView = (view: View) => {
 /** The PrintShopLedger developer console: every business, for the platform team only. */
 export default function ConsoleApp() {
   const [me, setMe] = useState<ConsoleMember | null | undefined>(undefined);
+  const filters = useRef({ query: '', show: '' as BusinessShow, sort: 'name' as BusinessSort, scroll: 0 });
+  const deviceFilters = useRef<DeviceDirectoryFilters>({ shop: '', state: '', search: '', offset: 0 });
   const [view, setView] = useState<View>(readView);
   useEffect(() => {
     document.title = 'PrintShopLedger console';
@@ -139,9 +185,12 @@ export default function ConsoleApp() {
         <nav className="console-nav" aria-label="Console">
           {(
             [
+              ['dashboard', 'Dashboard', 'dashboard'],
               ['businesses', 'Businesses', 'customers'],
+              ['billing', 'Billing', 'payments'],
+              ['devices', 'Devices', 'drawer'],
               ['problems', 'Problems', 'audit'],
-              ['plans', 'Plans', 'payments'],
+              ['plans', 'Plans', 'settings'],
               ['activity', 'Activity log', 'history'],
               ['team', 'Team', 'users'],
             ] as const
@@ -149,12 +198,14 @@ export default function ConsoleApp() {
             <button
               key={page}
               type="button"
+              aria-label={label}
               aria-current={
                 view.page === page || (page === 'businesses' && view.page === 'business') ? 'page' : undefined
               }
               onClick={() => go({ page } as View)}
             >
-              <Icon name={icon} /> {label}
+              <Icon name={icon} />
+              {label}
             </button>
           ))}
         </nav>
@@ -168,6 +219,10 @@ export default function ConsoleApp() {
             className="secondary"
             onClick={async () => {
               await signOut();
+              window.history.replaceState(null, '', '/console');
+              setView({ page: 'dashboard' });
+              filters.current = { query: '', show: '', sort: 'name', scroll: 0 };
+              deviceFilters.current = { shop: '', state: '', search: '', offset: 0 };
               setMe(null);
             }}
           >
@@ -176,15 +231,70 @@ export default function ConsoleApp() {
         </div>
       </header>
       <main className="console-main">
+        {view.page === 'dashboard' && (
+          <ConsoleDashboard
+            onBusinesses={(show) => {
+              Object.assign(filters.current, {
+                query: '',
+                show,
+                sort: show === 'renewing' ? 'renews' : 'name',
+                scroll: 0,
+              });
+              go({ page: 'businesses' });
+            }}
+            onBilling={(tab, state) => go({ page: 'billing', tab, state })}
+          />
+        )}
+        {view.page === 'billing' && (
+          <ConsoleBilling
+            tab={view.tab ?? 'subscriptions'}
+            state={view.state ?? ''}
+            onTab={(tab, state) => go({ page: 'billing', tab, state })}
+            onOpen={(id) => go({ page: 'business', id, section: 'subscription' })}
+          />
+        )}
         {view.page === 'businesses' && (
-          <Businesses owner={me.role === 'owner'} onOpen={(id) => go({ page: 'business', id })} />
+          <Businesses
+            owner={me.role === 'owner'}
+            filters={filters.current}
+            onOpen={(id) => go({ page: 'business', id })}
+          />
         )}
         {view.page === 'business' && (
-          <Business id={view.id} owner={me.role === 'owner'} onBack={() => go({ page: 'businesses' })} />
+          <Business
+            key={view.id + ':' + (view.device ?? '')}
+            id={view.id}
+            owner={me.role === 'owner'}
+            onBack={() => go({ page: 'businesses' })}
+            onDeviceHistory={(shop, device) => go({ page: 'activity', shop, device })}
+          />
         )}
-        {view.page === 'plans' && <ConsolePlans />}
-        {view.page === 'problems' && <AllProblems />}
-        {view.page === 'activity' && <Activity />}
+        {view.page === 'plans' && <ConsolePlans owner={me.role === 'owner'} />}
+        {view.page === 'devices' && (
+          <DeviceDirectory
+            filters={deviceFilters.current}
+            onOpen={(id, device) => go({ page: 'business', id, section: 'devices', device })}
+            onProblems={(shop, device) => go({ page: 'problems', shop, device })}
+            onHistory={(shop, device) => go({ page: 'activity', shop, device })}
+          />
+        )}
+        {view.page === 'problems' && (
+          <AllProblems
+            key={JSON.stringify(view)}
+            shopId={view.shop}
+            deviceId={view.device}
+            onOpenDevice={(id, device) => go({ page: 'business', id, section: 'devices', device })}
+            onClear={() => go({ page: 'problems' })}
+          />
+        )}
+        {view.page === 'activity' && (
+          <Activity
+            key={JSON.stringify(view)}
+            initialShop={view.shop}
+            device={view.device}
+            onClear={() => go({ page: 'activity' })}
+          />
+        )}
         {view.page === 'team' && <Team me={me} />}
       </main>
     </div>
@@ -258,35 +368,34 @@ function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   return { data, error, reload: () => setTick((n) => n + 1) };
 }
 
-function Businesses({ onOpen, owner }: { onOpen: (id: string) => void; owner: boolean }) {
+function Businesses({
+  owner,
+  onOpen,
+  filters,
+}: {
+  owner: boolean;
+  filters: { query: string; show: BusinessShow; sort: BusinessSort; scroll: number };
+  onOpen: (id: string) => void;
+}) {
   const { data, error, reload } = useLoad(businesses, []);
-  const [query, setQuery] = useState(''),
-    [show, setShow] = useState<BusinessShow>(''),
-    [sort, setSort] = useState<BusinessSort>('name');
+  const [query, setQuery] = useState(filters.query),
+    [show, setShow] = useState<BusinessShow>(filters.show),
+    [sort, setSort] = useState<BusinessSort>(filters.sort);
+  useEffect(() => {
+    Object.assign(filters, { query, show, sort });
+  }, [filters, query, show, sort]);
+  useEffect(() => {
+    if (data && filters.scroll) {
+      window.scrollTo(0, filters.scroll);
+      filters.scroll = 0;
+    }
+  }, [data, filters]);
   const shown = useMemo(
     () => findBusinesses(data ?? [], { query, show, sort }) as BusinessRow[],
     [data, query, show, sort],
   );
-  const total = (key: keyof BusinessRow) => (data ?? []).reduce((n, b) => n + Number(b[key] ?? 0), 0);
   return (
     <>
-      <section className="stats">
-        <article>
-          <span>Businesses</span>
-          <strong>{data?.length ?? '…'}</strong>
-          <small>{(data ?? []).filter((b) => b.events7 > 0).length} active in the last 7 days</small>
-        </article>
-        <article>
-          <span>Jobs recorded</span>
-          <strong>{data ? total('jobs').toLocaleString() : '…'}</strong>
-          <small>{data ? total('customers').toLocaleString() : '…'} customers</small>
-        </article>
-        <article>
-          <span>Sales, last 30 days</span>
-          <strong>{data ? currency(total('sales30')) : '…'}</strong>
-          <small>All businesses</small>
-        </article>
-      </section>
       <section className="panel">
         <div className="toolbar">
           <h2>Businesses</h2>
@@ -338,7 +447,14 @@ function Businesses({ onOpen, owner }: { onOpen: (id: string) => void; owner: bo
                 {shown.map((b) => (
                   <tr key={b.id}>
                     <td>
-                      <button type="button" className="link-button" onClick={() => onOpen(b.id)}>
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => {
+                          filters.scroll = window.scrollY;
+                          onOpen(b.id);
+                        }}
+                      >
                         {b.name}
                       </button>
                       <small>{b.ownerEmail ?? 'No business account'}</small>
@@ -381,7 +497,17 @@ function Businesses({ onOpen, owner }: { onOpen: (id: string) => void; owner: bo
   );
 }
 
-function Business({ id, owner, onBack }: { id: string; owner: boolean; onBack: () => void }) {
+function Business({
+  id,
+  owner,
+  onBack,
+  onDeviceHistory,
+}: {
+  id: string;
+  owner: boolean;
+  onBack: () => void;
+  onDeviceHistory: (shop: string, device: string) => void;
+}) {
   const { data, error, reload } = useLoad(() => business(id), [id]);
   const log = useLoad(() => activity(id), [id]);
   if (error)
@@ -401,6 +527,7 @@ function Business({ id, owner, onBack }: { id: string; owner: boolean; onBack: (
       log={log.data ?? []}
       logError={log.error}
       onBack={onBack}
+      onDeviceHistory={onDeviceHistory}
       onChanged={() => {
         reload();
         log.reload();
@@ -415,6 +542,7 @@ function BusinessView({
   log,
   logError,
   onBack,
+  onDeviceHistory,
   onChanged,
 }: {
   data: BusinessDetail;
@@ -422,13 +550,36 @@ function BusinessView({
   log: ConsoleAction[];
   logError?: string;
   onBack: () => void;
+  onDeviceHistory: (shop: string, device: string) => void;
   onChanged: () => void;
 }) {
   const [tab, setTab] = useState<
     'overview' | 'settings' | 'staff' | 'devices' | 'subscription' | 'usage' | 'problems'
-  >('overview');
-  // A device opened from a problem, or problems opened from a device (console audit C-7).
-  const [deviceFocus, setDeviceFocus] = useState<string | null>(null);
+  >(() => {
+    const section = new URLSearchParams(location.search).get('section');
+    return (
+      (['settings', 'staff', 'devices', 'subscription', 'usage', 'problems'].find((k) => k === section) as
+        | 'settings'
+        | 'staff'
+        | 'devices'
+        | 'subscription'
+        | 'usage'
+        | 'problems'
+        | undefined) ?? 'overview'
+    );
+  });
+  // A device opened from a problem or from the global directory.
+  const [deviceFocus, setDeviceFocus] = useState<string | null>(() =>
+    new URLSearchParams(location.search).get('device'),
+  );
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (tab === 'overview') url.searchParams.delete('section');
+    else url.searchParams.set('section', tab);
+    if (deviceFocus) url.searchParams.set('device', deviceFocus);
+    else url.searchParams.delete('device');
+    history.replaceState(history.state, '', url);
+  }, [tab, deviceFocus]);
   const storage = Object.values(data.storageBytes).reduce((n, b) => n + b, 0);
   const peak = Math.max(1, ...data.daily.map((d) => d.events));
   const staff = data.staff.filter((s) => s.role !== 'developer');
@@ -447,7 +598,31 @@ function BusinessView({
           {data.settingsVersion ?? '—'} ({when(data.settingsChangedAt)})
         </p>
       </section>
-      <div className="settings-tabs" role="tablist" aria-label="Business sections">
+      <div
+        className="settings-tabs"
+        role="tablist"
+        aria-label="Business sections"
+        onKeyDown={(event) => {
+          const buttons = Array.from(event.currentTarget.querySelectorAll('button'));
+          const index = buttons.indexOf(event.target as HTMLButtonElement);
+          if (index < 0) return;
+          const next =
+            event.key === 'ArrowRight'
+              ? (index + 1) % buttons.length
+              : event.key === 'ArrowLeft'
+                ? (index + buttons.length - 1) % buttons.length
+                : event.key === 'Home'
+                  ? 0
+                  : event.key === 'End'
+                    ? buttons.length - 1
+                    : -1;
+          if (next >= 0) {
+            event.preventDefault();
+            buttons[next].focus();
+            buttons[next].click();
+          }
+        }}
+      >
         {(
           [
             ['overview', 'Overview', 'dashboard'],
@@ -464,10 +639,16 @@ function BusinessView({
             type="button"
             role="tab"
             aria-selected={tab === key}
+            tabIndex={tab === key ? 0 : -1}
+            aria-label={label}
             className={tab === key ? 'active' : 'secondary'}
-            onClick={() => setTab(key)}
+            onClick={() => {
+              setDeviceFocus(null);
+              setTab(key);
+            }}
           >
-            <Icon name={icon} /> {label}
+            <Icon name={icon} />
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -480,6 +661,7 @@ function BusinessView({
           shopId={data.id}
           focus={deviceFocus}
           onChanged={onChanged}
+          onHistory={(id) => onDeviceHistory(data.id, id)}
           onProblems={(id) => {
             setDeviceFocus(id);
             setTab('problems');
@@ -496,6 +678,7 @@ function BusinessView({
       {tab === 'usage' && <ConsoleUsage shopId={data.id} />}
       {tab === 'problems' && (
         <ConsoleProblems
+          key={deviceFocus ?? 'all'}
           shopId={data.id}
           onChanged={onChanged}
           deviceId={deviceFocus}
@@ -979,6 +1162,60 @@ function ConsoleStaff({ data, onChanged }: { data: BusinessDetail; onChanged: ()
   );
 }
 
+// Only known safe operational fields are rendered; never dump arbitrary settings or credential payloads.
+function ActivityDetails({ row }: { row: ConsoleAction }) {
+  const details = row.details ?? {};
+  const fields: [string, unknown][] = [];
+  if (row.action.startsWith('device.')) fields.push(['Device ID', details.id]);
+  if (row.action.startsWith('subscription.')) {
+    fields.push(
+      ['Receipt', details.receiptNo],
+      ['Paid on', details.paidOn],
+      ['Method', details.method],
+      ['Amount', typeof details.amount === 'number' ? currency(details.amount) : undefined],
+      ['Extended to', details.extendedTo],
+    );
+    for (const side of ['before', 'after'] as const) {
+      const value = details[side];
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const v = value as Record<string, unknown>;
+        fields.push(
+          [side === 'before' ? 'Previous status' : 'New status', v.status],
+          [side === 'before' ? 'Previous plan' : 'New plan', v.planId ?? v.plan_id],
+          [side === 'before' ? 'Previous end' : 'New end', v.expiresAt ?? v.expires_at],
+        );
+      }
+    }
+  }
+  if (row.action === 'settings.saved') fields.push(['Settings version', details.version]);
+  if (row.action === 'plan.saved')
+    fields.push(
+      ['Plan', details.name],
+      ['Period (days)', details.periodDays],
+      ['Price', typeof details.price === 'number' ? currency(details.price) : undefined],
+      ['Devices', details.maxDevices],
+      ['Branches', details.maxBranches],
+    );
+  if (row.action.startsWith('business.')) fields.push(['Backup', details.backup], ['Records', details.rows]);
+  const shown = fields.filter(
+    ([, value]) => (typeof value === 'string' && value !== '') || typeof value === 'number',
+  );
+  if (!shown.length) return null;
+  return (
+    <details className="console-details">
+      <summary>Details</summary>
+      <dl>
+        {shown.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{String(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
 function ActivityTable({ rows, showBusiness = true }: { rows: ConsoleAction[]; showBusiness?: boolean }) {
   if (!rows.length) return <p className="muted">Nothing yet.</p>;
   return (
@@ -1015,6 +1252,7 @@ function ActivityTable({ rows, showBusiness = true }: { rows: ConsoleAction[]; s
                   <small>Changed: {(a.details.changed as string[]).join(', ')}</small>
                 )}
                 {a.reason && <small>Reason: {a.reason}</small>}
+                <ActivityDetails row={a} />
               </td>
               {showBusiness && <td>{a.business ?? '—'}</td>}
             </tr>
@@ -1025,63 +1263,146 @@ function ActivityTable({ rows, showBusiness = true }: { rows: ConsoleAction[]; s
   );
 }
 
-function Activity() {
-  const [limit, setLimit] = useState(300);
-  const { data, error } = useLoad(() => activity(null, limit), [limit]);
-  const [shopId, setShopId] = useState(''),
+function Activity({
+  initialShop = '',
+  device = '',
+  onClear,
+}: {
+  initialShop?: string;
+  device?: string;
+  onClear: () => void;
+}) {
+  const [shopId, setShopId] = useState(initialShop),
     [actor, setActor] = useState(''),
-    [kind, setKind] = useState(''),
-    [query, setQuery] = useState('');
-  const rows = data ?? [];
-  const pick = (key: (a: ConsoleAction) => string) => [...new Set(rows.map(key).filter(Boolean))].sort();
-  const places = [
-    ...new Map(rows.filter((a) => a.shopId).map((a) => [a.shopId as string, a.business ?? ''])).entries(),
-  ];
-  const shown = findActivity(rows, { shopId, actor, kind, query }, actionLabels) as ConsoleAction[];
+    [kind, setKind] = useState(device ? 'device' : ''),
+    [search, setSearch] = useState(''),
+    [from, setFrom] = useState(''),
+    [to, setTo] = useState(''),
+    [offset, setOffset] = useState(0);
+  const query = useSearchQuery(search);
+  const shops = useConsoleReport(businesses, 'activity-businesses');
+  const report = useConsoleReport(
+    () => activityPage(shopId, device, actor, kind, query, actionLabels, from, to, offset),
+    JSON.stringify([shopId, device, actor, kind, query, from, to, offset]),
+  );
+  const choices = report.data ?? report.previousData;
   return (
     <section className="panel">
-      <div className="toolbar">
+      <div className="toolbar console-report-toolbar">
         <h2>Activity log</h2>
         <input
           type="search"
           aria-label="Search activity"
           placeholder="Search actions, reasons, names"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setOffset(0);
+          }}
         />
-        <select aria-label="Business" value={shopId} onChange={(e) => setShopId(e.target.value)}>
+        <select
+          aria-label="Business"
+          value={shopId}
+          disabled={!!device}
+          onChange={(e) => {
+            setShopId(e.target.value);
+            setOffset(0);
+          }}
+        >
           <option value="">All businesses</option>
-          {places.map(([id, label]) => (
-            <option key={id} value={id}>
-              {label}
+          {shops.data?.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
             </option>
           ))}
         </select>
-        <select aria-label="Person" value={actor} onChange={(e) => setActor(e.target.value)}>
+        <select
+          aria-label="Person"
+          value={actor}
+          onChange={(e) => {
+            setActor(e.target.value);
+            setOffset(0);
+          }}
+        >
           <option value="">Everyone</option>
-          {pick((a) => a.actorName).map((name) => (
+          {choices?.actors.map((name) => (
             <option key={name}>{name}</option>
           ))}
         </select>
-        <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select
+          aria-label="Kind"
+          value={kind}
+          disabled={!!device}
+          onChange={(e) => {
+            setKind(e.target.value);
+            setOffset(0);
+          }}
+        >
           <option value="">All actions</option>
-          {pick((a) => a.action.split('.')[0]).map((k) => (
+          {[...new Set([...(choices?.kinds ?? []), ...(device ? ['device'] : [])])].map((k) => (
             <option key={k} value={k}>
               {actionKinds[k] ?? k}
             </option>
           ))}
         </select>
-      </div>
-      <p className="muted">
-        Newest first: the latest {rows.length.toLocaleString('en-NG')} entries
-        {shown.length !== rows.length ? `, ${shown.length.toLocaleString('en-NG')} shown` : ''}.
-      </p>
-      {error && <p role="alert">{error}</p>}
-      {data ? <ActivityTable rows={shown} /> : !error && <p className="muted">Loading…</p>}
-      {data && rows.length >= limit && limit < 1000 && (
-        <button type="button" className="secondary" onClick={() => setLimit((n) => Math.min(n + 300, 1000))}>
-          Load older
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            report.refresh();
+            shops.refresh();
+          }}
+        >
+          <Icon name="sync" /> Refresh
         </button>
+      </div>
+      <div className="console-activity-dates">
+        <label>
+          From
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              setOffset(0);
+            }}
+          />
+        </label>
+        <label>
+          To
+          <input
+            type="date"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              setOffset(0);
+            }}
+          />
+        </label>
+      </div>
+      {device && (
+        <p className="notice">
+          Remote action history for this device. These entries record requests, not confirmation that the
+          device executed them.{' '}
+          <button type="button" className="link-button" onClick={onClear}>
+            Show all activity
+          </button>
+        </p>
+      )}
+      {shops.error && <p role="alert">Couldn't load the business filter: {shops.error}</p>}
+      {report.error && <p role="alert">{report.error}</p>}
+      {report.data ? (
+        <>
+          <ActivityTable rows={report.data.rows} />
+          <ReportPagination
+            count={report.data.count}
+            rows={report.data.rows.length}
+            offset={offset}
+            onPage={setOffset}
+          />
+        </>
+      ) : (
+        !report.error && <p role="status">Loading activity…</p>
       )}
     </section>
   );
@@ -1123,8 +1444,9 @@ function Team({ me }: { me: ConsoleMember }) {
       <section className="panel">
         <h2>Console team</h2>
         <p className="muted">
-          Owners can do everything, including managing the team. Support members can do everything except
-          manage the team. Each person signs in with their own console email.
+          Owners can do everything, including managing the team. Support can assist businesses and manage
+          billing. Only owners control the team, recovery, receipt settings and token values. Each person
+          signs in with their own console email.
         </p>
         {error && <p role="alert">{error}</p>}
         <Notice text={message} />
@@ -1343,15 +1665,16 @@ function ConsoleDevices({
   focus = null,
   onChanged,
   onProblems,
+  onHistory,
 }: {
   shopId: string;
   focus?: string | null;
   onChanged: () => void;
   onProblems?: (deviceId: string) => void;
+  onHistory?: (deviceId: string) => void;
 }) {
   const { data, error, reload } = useLoad(() => devices(shopId), [shopId]);
-  const open = useLoad(() => problems(shopId, true), [shopId]);
-  const problemCount = (id: string) => (open.data ?? []).filter((p) => p.deviceId === id).length;
+  const problemCount = (id: string) => data?.find((d) => d.id === id)?.openProblems ?? 0;
   useEffect(() => {
     if (focus && data) document.getElementById(`device-${focus}`)?.scrollIntoView({ block: 'center' });
   }, [focus, data]);
@@ -1384,12 +1707,13 @@ function ConsoleDevices({
   return (
     <section className="panel">
       <h2>Devices</h2>
-      <p className="muted">
-        Each phone or computer reports itself when it syncs, at most every few minutes, and when a sync fails.
-        What it shows is what the device said last time: one that has gone quiet is marked, with any work it
-        has not sent. Signing out and fresh copies happen the next time the device syncs; unsent work always
-        stays on it and sends first.
-      </p>
+      <details className="console-details">
+        <summary>How syncing and remote actions work</summary>
+        <p>
+          Each device shows its last report. Sign-out and fresh copy requests wait until it reconnects. Unsent
+          changes stay on the device.
+        </p>
+      </details>
       <Notice text={message} />
       {(problem || error) && (
         <p role="alert">
@@ -1402,6 +1726,9 @@ function ConsoleDevices({
         </p>
       )}
       {!data && !error && <p className="muted">Loading…</p>}
+      {focus && list && !list.some((d) => d.id === focus) && (
+        <p role="status">This device is no longer on the business's device list.</p>
+      )}
       {list && !list.length && (
         <p className="muted">No device has reported yet. Devices appear after their next sync.</p>
       )}
@@ -1426,13 +1753,14 @@ function ConsoleDevices({
               {list.map((d) => {
                 const state = deviceState(d);
                 return (
-                  <tr
-                    key={d.id}
-                    id={`device-${d.id}`}
-                    className={focus === d.id ? 'console-focus' : undefined}
-                  >
+                  <tr key={d.id} className={focus === d.id ? 'console-focus' : undefined}>
                     <td>
-                      {d.name || 'Unknown device'}
+                      <span
+                        id={`device-${d.id}`}
+                        className={focus === d.id ? 'console-device-focus' : undefined}
+                      >
+                        {d.name || 'Unknown device'}
+                      </span>
                       <small>
                         {d.userLabel || 'No staff signed in'} · app {d.appVersion || '—'}
                       </small>
@@ -1446,10 +1774,17 @@ function ConsoleDevices({
                     </td>
                     <td>
                       {d.pending ? `${d.pending} unsent` : 'All sent'}
-                      {d.held > 0 && <small className="danger-text">{d.held} waiting for review</small>}
+                      {d.held > 0 && <small className="danger-text">{d.held} waiting for review</small>}{' '}
                       {!!d.syncFailures && <small className="danger-text">{failureText(d)}</small>}
                       <small>Last good sync {ago(d.lastSynced)}</small>
                       {freshAsked(d) && <small>Fresh copy asked {ago(d.freshCopyRequestedAt ?? null)}</small>}
+                      {onHistory && (
+                        <small>
+                          <button type="button" className="link-button" onClick={() => onHistory(d.id)}>
+                            Action history
+                          </button>
+                        </small>
+                      )}
                       {onProblems && problemCount(d.id) > 0 && (
                         <small>
                           <button type="button" className="link-button" onClick={() => onProblems(d.id)}>
@@ -1581,16 +1916,32 @@ function ConsoleDevices({
 
 /** Backups of removed businesses: what each held when it went (audit C-18). */
 function RemovedBusinesses({ owner, onRecovered }: { owner: boolean; onRecovered: () => void }) {
-  const { data, reload } = useLoad(removedBusinesses, []);
+  const { data, error, reload } = useLoad(removedBusinesses, []);
   const [recovering, setRecovering] = useState<RemovedBusiness | null>(null),
     [message, setMessage] = useState('');
+  if (error)
+    return (
+      <section className="panel">
+        <h2>Removed businesses</h2>
+        <Notice text={message} />
+        <p role="alert">{error}</p>
+        <button type="button" className="secondary" onClick={reload}>
+          Retry loading backups
+        </button>
+      </section>
+    );
   if (!data?.length && !message) return null;
   return (
     <section className="panel">
       <h2>Removed businesses</h2>
       <Notice text={message} />
       <p className="muted">Each one's records, people and payments, as they were when it was removed.</p>
-      <ResponsiveTable columns={[{ index: 0, label: 'Business', details: [1, 2] }]}>
+      <ResponsiveTable
+        columns={[
+          { index: 0, label: 'Business', details: [1, 2] },
+          ...(owner ? [{ index: 3, label: 'Actions', actions: true }] : []),
+        ]}
+      >
         <table aria-label="Removed businesses">
           <thead>
             <tr>
@@ -1930,13 +2281,28 @@ function BackupButton({ shopId, name, onDone }: { shopId: string; name: string; 
   );
 }
 
-function AllProblems() {
+function AllProblems({
+  shopId,
+  deviceId,
+  onOpenDevice,
+  onClear,
+}: {
+  shopId?: string;
+  deviceId?: string;
+  onOpenDevice: (shopId: string, deviceId: string) => void;
+  onClear: () => void;
+}) {
   const { data, error } = useLoad(businesses, []);
   return (
     <>
-      {/* Without the list, the business filter is empty: say why (console audit C-16). */}
       {error && <p role="alert">Couldn't load the businesses for the filter: {error}</p>}
-      <ConsoleProblems businesses={data ?? []} />
+      <ConsoleProblems
+        shopId={shopId ?? null}
+        deviceId={deviceId ?? null}
+        businesses={data ?? []}
+        onOpenDevice={(id, shop) => onOpenDevice(shop, id)}
+        onAllDevices={onClear}
+      />
     </>
   );
 }
