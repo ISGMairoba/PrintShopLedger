@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { defaultBranding } from '../src/business-branding.mjs';
 import { allowedSettingsTabs, menuOrder, canAccessPage, pageAccessKey } from '../src/page-access.mjs';
 import { featureOn } from '../src/business-type.mjs';
-import { canSeeTemplateCosts } from '../src/pricing-templates.mjs';
+import { rightsOf } from '../src/money-rights.mjs';
 import { pageName } from '../src/terms.mjs';
 const server = spawn(
   process.execPath,
@@ -95,7 +95,7 @@ try {
         else if (path.endsWith('/list_correction_requests')) result = [];
         else if (path.endsWith('/business_settings'))
           result = customSettings ? [{ settings: customSettings, version: 1 }] : [];
-        else if (path.endsWith('/report_problems')) result = null;
+        else if (path.endsWith('/report_problems') || path.endsWith('/get_business_settings')) result = null;
         else if (path.endsWith('/my_subscription')) result = { state: 'none' };
         else if (path.endsWith('/get_notices')) result = [];
         else if (path.endsWith('/my_pin')) result = null;
@@ -234,9 +234,7 @@ try {
             (p) =>
               canAccessPage(pageAccessKey(p), rank, customSettings.pageAccess) &&
               featureOn(customSettings, pageAccessKey(p)) &&
-              (p !== 'Pricing Templates' ||
-                canSeeTemplateCosts(customSettings.pricing, rank) ||
-                allowedSettingsTabs(rank, customSettings).includes('Pricing templates')) &&
+              (p !== 'Pricing Templates' || rightsOf(customSettings.pricing, rank).seeCosts) &&
               !(
                 (p === 'Material Waste' || p === 'Stock Count') &&
                 (canAccessPage('Materials', rank, customSettings.pageAccess) ||

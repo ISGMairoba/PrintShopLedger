@@ -15,7 +15,7 @@ import { SortHeader, useTableSort } from './TableSort';
 import { materialCode, stockLevel } from './material-display.mjs';
 import type { Expense, ExpenseEvent, Material, MaterialEvent, MaterialHistoryEntry, Service } from './types';
 import MaterialCostField from './MaterialCostField';
-import { useTemplateAudit } from './TemplateFields';
+import { useMoneyRights } from './MoneyRights';
 import {
   borrowedMaterials,
   costPriceFromFields,
@@ -110,7 +110,9 @@ export default function MaterialsPage({
   const costMethod = useCostMethod();
   // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
   const hiddenAmounts = useAmountsHidden();
-  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
+  const rights = useMoneyRights();
+  const canSeeCosts = rights.seeCosts && !hiddenAmounts;
+  const canEditCosts = canSeeCosts && rights.editCosts;
   // Existing materials that still borrow their cost from an item (owner's decision 2, 26 Dec).
   const borrowed = borrowedMaterials({ materials, services });
   const [reviewing, setReviewing] = useState(false);
@@ -222,7 +224,7 @@ export default function MaterialsPage({
       minimumStock: Number(data.get('minimumStock')),
       // The cost price, as an amount for a quantity (kept exactly); empty clears it. Left out for
       // someone who can't see costs, which keeps it as it is.
-      ...(canSeeCosts ? { costPrice } : {}),
+      ...(canEditCosts ? { costPrice } : {}),
       name: String(data.get('name')).trim(),
       available: editing?.available ?? 0,
       measurementUnit: String(data.get('measurementUnit')).trim(),
@@ -356,7 +358,7 @@ export default function MaterialsPage({
               </MenuToggle>
             }
           >
-            {canSeeCosts && borrowed.length > 0 && (
+            {canEditCosts && borrowed.length > 0 && (
               <button className="secondary" disabled={!ready} onClick={() => setReviewing(true)}>
                 <Icon name="audit" /> Borrowed costs ({borrowed.length})
               </button>
@@ -882,7 +884,7 @@ export default function MaterialsPage({
                     )}
                   </small>
                 </label>
-                {canSeeCosts && (
+                {canEditCosts && (
                   <MaterialCostField
                     label="Cost price"
                     unit={editing?.measurementUnit ?? 'unit'}

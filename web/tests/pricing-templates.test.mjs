@@ -6,7 +6,6 @@ import { prepareQuotation, applyQuotationEvent, quotationCheckout } from '../src
 import {
   FieldError,
   canonical,
-  canSeeTemplateCosts,
   clientSpecs,
   computedSpecs,
   templateSpecLines,
@@ -493,16 +492,15 @@ test('computed values reach clients only when chosen; audit ranks are a setting'
   );
   assert.ok(templateSpecLines({ templateSnapshot: shown }).includes('Paper required: 650 sheet'));
   assert.equal(validateTemplate(t).computed[1].clientVisible, false);
-  assert.deepEqual(validatePricingSettings({ enabled: true, templates: [] }).auditRanks, [2, 3]);
+  assert.deepEqual(validatePricingSettings({ enabled: true, templates: [] }).auditRanks, [3]);
   assert.deepEqual(
     validatePricingSettings({ enabled: true, auditRanks: [3, 1], templates: [] }).auditRanks,
     [1, 3],
   );
-  assert.throws(() => validatePricingSettings({ enabled: true, auditRanks: [4], templates: [] }), /ranks/);
-  assert.equal(canSeeTemplateCosts({ auditRanks: [3] }, 2), false);
-  assert.equal(canSeeTemplateCosts({ auditRanks: [3] }, 3), true);
-  assert.equal(canSeeTemplateCosts({ auditRanks: [] }, 4), true);
-  assert.equal(canSeeTemplateCosts(undefined, 2), true);
+  assert.throws(
+    () => validatePricingSettings({ enabled: true, auditRanks: [4], templates: [] }),
+    /permission: See costs/,
+  );
 });
 
 test('a template line using an item with a choice of materials confirms its material in production', async () => {

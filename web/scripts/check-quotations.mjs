@@ -178,6 +178,59 @@ try {
   assert.doesNotMatch(await page.locator('table').innerText(), /Quote only artwork/);
   await nav('Quotations');
   assert.match(await page.locator('table').innerText(), /Quote only buyer[\s\S]*₦40,000\.00/);
+  // The same from a held sale taken up again: Cancel keeps it held, saving the quotation ends it.
+  await nav('Counter');
+  await page.getByRole('button', { name: 'Add job', exact: true }).click();
+  await pick(order.locator('.cart-line').first(), 'Service', { index: 0 });
+  await order.getByLabel('Job description').fill('Held artwork');
+  await order.getByLabel('Quantity', { exact: true }).fill('5');
+  await order.getByRole('button', { name: 'Hold sale', exact: true }).click();
+  await order.waitFor({ state: 'detached' });
+  const heldSales = () =>
+    page.evaluate(() => Object.values({ ...localStorage }).filter((v) => v.includes('Held artwork')).length);
+  assert.equal(await heldSales(), 1);
+  const resume = async () => {
+    await page.getByRole('button', { name: /held/i }).first().click();
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await order.waitFor();
+  };
+  await resume();
+  await asQuote.click();
+  assert.equal(await review.getByLabel('Description').inputValue(), 'Held artwork');
+  await review.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await order.getByLabel('Quantity', { exact: true }).inputValue(), '5');
+  assert.equal(await heldSales(), 1, 'Going back keeps the held sale');
+  await asQuote.click();
+  await review.getByLabel('Customer', { exact: true }).fill('Held sale buyer');
+  await review.getByRole('button', { name: 'Save quotation', exact: true }).click();
+  await review.waitFor({ state: 'detached' });
+  assert.equal(await heldSales(), 0, 'It is a quotation now, not a held sale');
+  await nav('Quotations');
+  assert.match(await page.locator('table').innerText(), /Held sale buyer[\s\S]*₦50,000\.00/);
+  // Duplicate after a price rise: the copied line shows its own old price; a line added here has none,
+  // and while a line can't be priced the window never says prices are the same.
+  await nav('Services');
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+  d = page.getByRole('dialog', { name: 'Edit service', exact: true });
+  await d.getByLabel('Price (₦)', { exact: true }).fill('12000');
+  await d.getByRole('button', { name: 'Save service', exact: true }).click();
+  await d.waitFor({ state: 'detached' });
+  await nav('Quotations');
+  await page.getByLabel('Quotation status').selectOption('converted');
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  d = page.getByRole('dialog', { name: /^Duplicate quotation/ });
+  await d
+    .getByText(/1 price changed, marked below\. The total is now ₦36,000\.00 \(it was ₦30,000\.00\)/)
+    .waitFor();
+  assert.equal(await d.getByText(/was ₦10,000\.00 each/).count(), 1);
+  await d.getByRole('button', { name: 'Add another item', exact: true }).click();
+  await d.getByText(/could not be worked out yet/).waitFor();
+  assert.equal(await d.getByText(/same as before/).count(), 0);
+  await pick(d.locator('.cart-line').nth(1), 'Service', { label: 'Design — ₦12,000.00' });
+  await d.getByText(/1 price changed/).waitFor();
+  await d.getByRole('button', { name: 'Remove', exact: true }).first().click();
+  await d.getByText(/Prices are today's, the same as before\. The total is now ₦12,000\.00/).waitFor();
+  assert.equal(await d.getByText(/· was/).count(), 0, "The new line is not given the removed line's price");
   assert.deepEqual(errors, []);
   console.log('Quotations check passed');
 } finally {

@@ -55,13 +55,31 @@ export default function useBusinessBranding(
       .eq('shop_id', shopId)
       .maybeSingle();
     if (current.current !== expected) return;
-    if (error) {
-      setError(error.message);
+    let row = data as Saved | null;
+    let failed = error?.message ?? '';
+    // Someone who may not see costs can't read the row itself: the server gives them the settings
+    // without the templates they don't need.
+    if (!row && !failed) {
+      const visible = await supabase.rpc('get_business_settings', {
+        p_shop: shopId,
+        p_version: latest.current.version,
+      });
+      if (current.current !== expected) return;
+      // (A server without this function has nothing hidden: there are no settings yet.)
+      if (visible.error && visible.error.code !== 'PGRST202') failed = visible.error.message;
+      else row = (visible.data as Saved | null) ?? null;
+      if (row && !row.settings) {
+        setReady(true);
+        return;
+      }
+    }
+    if (failed) {
+      setError(failed);
       setReady(true);
       return;
     }
-    const value: Saved = data
-      ? { ...data, settings: validateBranding(data.settings) }
+    const value: Saved = row
+      ? { ...row, settings: validateBranding(row.settings) }
       : { settings: { ...defaultBranding(), businessName: name }, version: 0 };
     if (value.version < latest.current.version) {
       setReady(true);

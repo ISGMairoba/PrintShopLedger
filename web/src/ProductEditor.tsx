@@ -14,7 +14,7 @@ import { useBusinessOptions } from './BusinessOptionsContext';
 import { useWords } from './Words';
 import { editableProducts, productEditEvents } from './product-edit.mjs';
 import { addVariantEvents, variantBase, variantEditEvents, variantGroupOf } from './variants.mjs';
-import type { FieldEvent, Ledger, MaterialEvent, ServiceEvent } from './types';
+import type { FieldEvent, Ledger, MaterialEvent, Service, ServiceEvent } from './types';
 import ItemLookFields, { codeTaken, type ItemLook } from './ItemLookFields';
 import { cleanCode, cleanTags, displayEvent } from './item-fields.mjs';
 import {
@@ -30,7 +30,7 @@ import {
 } from './item-cost.mjs';
 import FormulaNameSection from './FormulaName';
 import MaterialCostField from './MaterialCostField';
-import { useTemplateAudit } from './TemplateFields';
+import { seeOnly, useMoneyRights } from './MoneyRights';
 import { formulaNameProblem, withFormulaName } from './formula-names.mjs';
 
 /**
@@ -43,6 +43,7 @@ export default function ProductEditor({
   busy,
   initialServiceId = '',
   templates = [],
+  editBlock = () => '',
   onSave,
   onClose,
 }: {
@@ -50,6 +51,8 @@ export default function ProductEditor({
   actor: { id: string; label: string };
   busy: boolean;
   initialServiceId?: string;
+  /** Why this person can't change an item here ('' when they can). */
+  editBlock?: (service: Service) => string;
   /** Every pricing template (each branch's too), to say which use an item's formula name. */
   templates?: { name: string; archived?: boolean }[];
   onSave: (events: (MaterialEvent | ServiceEvent | FieldEvent)[]) => Promise<void>;
@@ -58,7 +61,9 @@ export default function ProductEditor({
   const { w } = useWords();
   // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
   const hiddenAmounts = useAmountsHidden();
-  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
+  const rights = useMoneyRights();
+  const canSeeCosts = rights.seeCosts && !hiddenAmounts;
+  const canEditCosts = canSeeCosts && rights.editCosts;
   const formId = useId();
   const { materialUnits } = useBusinessOptions();
   const products = useMemo(() => editableProducts(ledger), [ledger]);
@@ -129,6 +134,7 @@ export default function ProductEditor({
   const { serviceId, name, price, renameStock, unit, minimum, packs, tiers, pricing } = f;
   const chosen = products.find((p) => p.service.id === serviceId) ?? null;
   const group = chosen ? variantGroupOf(ledger, chosen.service) : null;
+  const blocked = chosen ? editBlock(chosen.service) : '';
   // After variants change, reload the fields from the updated ledger (names change with them).
   const [reload, setReload] = useState('');
   useEffect(() => {
@@ -156,7 +162,7 @@ export default function ProductEditor({
     const was = chosen.service.costing;
     // Someone who can't see costs, a whole cost and a variant's cost: left exactly as they are.
     const cost =
-      !canSeeCosts || wholeCost || group
+      !canEditCosts || wholeCost || group
         ? was
         : costingFromFields(
             { amount: f.ownCost.trim(), per: f.ownPer },
@@ -169,7 +175,7 @@ export default function ProductEditor({
   const changes = () => ({
     name,
     price: money(price || '0'),
-    ...(chosen?.material && !group && canSeeCosts
+    ...(chosen?.material && !group && canEditCosts
       ? { costPrice: costPriceFromFields(f.costPrice, chosen.material.costPrice) }
       : {}),
     ...(costingFrom() !== undefined ? { costing: costingFrom() } : {}),
@@ -230,7 +236,7 @@ export default function ProductEditor({
   };
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!chosen || busy) return;
+    if (!chosen || busy || blocked) return;
     const submitter = (e.nativeEvent as SubmitEvent).submitter;
     const editAnother = submitter instanceof HTMLButtonElement && submitter.value === 'edit-another';
     try {
@@ -335,7 +341,7 @@ export default function ProductEditor({
           <DialogActions
             form={formId}
             busy={busy}
-            disabled={!!problem && !(problem === 'Nothing has changed.' && lookChanged())}
+            disabled={!!blocked || (!!problem && !(problem === 'Nothing has changed.' && lookChanged()))}
             onCancel={onClose}
             extra={
               <button
@@ -343,7 +349,9 @@ export default function ProductEditor({
                 form={formId}
                 className="secondary"
                 value="edit-another"
-                disabled={busy || (!!problem && !(problem === 'Nothing has changed.' && lookChanged()))}
+                disabled={
+                  busy || !!blocked || (!!problem && !(problem === 'Nothing has changed.' && lookChanged()))
+                }
               >
                 {w('Save and edit another')}
               </button>
@@ -359,9 +367,9 @@ export default function ProductEditor({
           {done}
         </p>
       )}
-      {error && (
+      {(blocked || error) && (
         <p className="notice" role="alert">
-          {error}
+          {blocked || error}
         </p>
       )}
       {!chosen ? (
@@ -421,6 +429,7 @@ export default function ProductEditor({
                 <button
                   type="button"
                   className="secondary"
+                  disabled={!rights.editPrices}
                   aria-expanded={!!newVariant}
                   onClick={() => setNewVariant(newVariant ? null : { name: '', stock: '', minimum: '' })}
                 >
@@ -506,6 +515,7 @@ export default function ProductEditor({
                     Price (₦)
                     <CurrencyInput
                       aria-label="Price"
+                      readOnly={!rights.editPrices}
                       value={price}
                       onValueChange={(value) => set({ price: value })}
                       required
@@ -531,6 +541,7 @@ export default function ProductEditor({
                   {group ? 'How it is priced (all variants)' : 'How it is priced'}
                   <select
                     aria-label="How it is priced"
+                    disabled={!rights.editPrices}
                     value={pricing}
                     onChange={(e) => set({ pricing: e.target.value as Fields['pricing'] })}
                   >
@@ -540,33 +551,36 @@ export default function ProductEditor({
                   </select>
                 </label>
               )}
-              {!chosen.service.private && !chosen.service.customPrice && pricing === 'ranges' && (
-                <PriceTiersField
-                  value={tiers}
-                  onChange={(next) => set({ tiers: next })}
-                  basePrice={(() => {
-                    try {
-                      return money(price || '0');
-                    } catch {
-                      return null;
-                    }
-                  })()}
-                />
-              )}
-              {!chosen.service.private && !chosen.material?.requireSize && pricing === 'packs' && (
-                <PackPricesField
-                  value={packs}
-                  onChange={(next) => set({ packs: next })}
-                  unitPrice={(() => {
-                    try {
-                      return money(price || '0');
-                    } catch {
-                      return null;
-                    }
-                  })()}
-                  unit={unit || 'piece'}
-                />
-              )}
+              {!rights.editPrices && <p className="muted">{seeOnly.prices}</p>}
+              <fieldset className="money-fields" disabled={!rights.editPrices}>
+                {!chosen.service.private && !chosen.service.customPrice && pricing === 'ranges' && (
+                  <PriceTiersField
+                    value={tiers}
+                    onChange={(next) => set({ tiers: next })}
+                    basePrice={(() => {
+                      try {
+                        return money(price || '0');
+                      } catch {
+                        return null;
+                      }
+                    })()}
+                  />
+                )}
+                {!chosen.service.private && !chosen.material?.requireSize && pricing === 'packs' && (
+                  <PackPricesField
+                    value={packs}
+                    onChange={(next) => set({ packs: next })}
+                    unitPrice={(() => {
+                      try {
+                        return money(price || '0');
+                      } catch {
+                        return null;
+                      }
+                    })()}
+                    unit={unit || 'piece'}
+                  />
+                )}
+              </fieldset>
               {m ? (
                 // The stock item's own settings stay open, as before; the new sections start closed.
                 <details className="item-section" open>
@@ -626,56 +640,59 @@ export default function ProductEditor({
                     <strong>Cost</strong>
                     <small>{costSummary}</small>
                   </summary>
-                  {m && (
-                    <MaterialCostField
-                      label={w('Cost price')}
-                      unit={m.measurementUnit}
-                      amount={f.costPrice.amount}
-                      per={f.costPrice.per}
-                      onChange={(costPrice) => set({ costPrice })}
-                      help={`What ${m.name} costs you${
-                        chosen.sharedWith.length > 0
-                          ? `; also the cost for ${chosen.sharedWith.length} other item(s)`
-                          : ''
-                      }.${
-                        stockSource?.source === 'borrowed' && !f.costPrice.amount.trim()
-                          ? ` It now borrows ${currency(Math.round(stockSource.kobo ?? 0))} from ${stockSource.item}; setting it here gives it its own cost price for good.`
-                          : ''
-                      }`}
-                    />
-                  )}
-                  {wholeCost ? (
-                    <p className="muted">{wholeCostHelp}</p>
-                  ) : (
-                    <>
-                      <label>
-                        {m ? 'Extra cost per item (₦, optional)' : 'Cost per item (₦, optional)'}
-                        <CurrencyInput
-                          aria-label="Item's own cost"
-                          value={f.ownCost}
-                          onValueChange={(value) => set({ ownCost: value })}
-                        />
-                        <small>
-                          {m
-                            ? 'On top of the stock item: packaging, labour, printing…'
-                            : 'What one costs you.'}
-                        </small>
-                      </label>
-                      {f.ownCost.trim() && (
+                  {!canEditCosts && <p className="muted">{seeOnly.costs}</p>}
+                  <fieldset className="money-fields" disabled={!canEditCosts}>
+                    {m && (
+                      <MaterialCostField
+                        label={w('Cost price')}
+                        unit={m.measurementUnit}
+                        amount={f.costPrice.amount}
+                        per={f.costPrice.per}
+                        onChange={(costPrice) => set({ costPrice })}
+                        help={`What ${m.name} costs you${
+                          chosen.sharedWith.length > 0
+                            ? `; also the cost for ${chosen.sharedWith.length} other item(s)`
+                            : ''
+                        }.${
+                          stockSource?.source === 'borrowed' && !f.costPrice.amount.trim()
+                            ? ` It now borrows ${currency(Math.round(stockSource.kobo ?? 0))} from ${stockSource.item}; setting it here gives it its own cost price for good.`
+                            : ''
+                        }`}
+                      />
+                    )}
+                    {wholeCost ? (
+                      <p className="muted">{wholeCostHelp}</p>
+                    ) : (
+                      <>
                         <label>
-                          For how many units
-                          <input
-                            aria-label="Additional cost for how many units"
-                            type="number"
-                            min="0.001"
-                            step="0.001"
-                            value={f.ownPer}
-                            onChange={(e) => set({ ownPer: e.target.value })}
+                          {m ? 'Extra cost per item (₦, optional)' : 'Cost per item (₦, optional)'}
+                          <CurrencyInput
+                            aria-label="Item's own cost"
+                            value={f.ownCost}
+                            onValueChange={(value) => set({ ownCost: value })}
                           />
+                          <small>
+                            {m
+                              ? 'On top of the stock item: packaging, labour, printing…'
+                              : 'What one costs you.'}
+                          </small>
                         </label>
-                      )}
-                    </>
-                  )}
+                        {f.ownCost.trim() && (
+                          <label>
+                            For how many units
+                            <input
+                              aria-label="Additional cost for how many units"
+                              type="number"
+                              min="0.001"
+                              step="0.001"
+                              value={f.ownPer}
+                              onChange={(e) => set({ ownPer: e.target.value })}
+                            />
+                          </label>
+                        )}
+                      </>
+                    )}
+                  </fieldset>
                 </details>
               )}
               <FormulaNameSection

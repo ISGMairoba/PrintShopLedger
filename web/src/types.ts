@@ -94,8 +94,11 @@ export type PricingTemplate = {
 export type PricingSettings = {
   enabled: boolean;
   maxTemplates?: number;
-  /** Ranks that may see costs and profit (Developers always can). */
+  /** The money permissions, by rank (money-rights.mjs): see costs, change costs, change prices, see profit. */
   auditRanks?: number[];
+  costEditRanks?: number[];
+  priceEditRanks?: number[];
+  profitRanks?: number[];
   /** Who may build a custom price (a one-time template for one job); Admins and above by default. */
   customRank?: number;
   templates: PricingTemplate[];
@@ -202,6 +205,8 @@ export interface Job {
     changedAt: string;
   }[];
   templateInputs?: Record<string, number | string>;
+  /** Who owned its item when it was sold: a branch, or 'main' for the business (branches.mjs itemOwnerAtSale). */
+  itemOwner?: string;
   /** Costs per unit when the job was sold (kobo), stamped by the business; see profit.mjs. */
   costRates?: { service: number | null; materials: Record<string, number | null>; at?: string };
   templateSnapshot?: TemplateSnapshot;
@@ -967,6 +972,9 @@ export interface Ledger {
   /** With branches: stock requests between locations this person works with. */
   stockRequests?: StockRequest[];
   /** The server's stock valuation per location (Actual cost method). */
+  /** What this copy was given without (private.visible_ledger), and the costs pricing templates needs. */
+  moneyHidden?: { costs: boolean; profit: boolean };
+  templateCosts?: { id: string; costing?: Service['costing']; costPrice?: number | null }[];
   stockValues?: {
     id: string;
     location: string;
@@ -1181,6 +1189,8 @@ export interface LocalState {
   cacheBranch?: string;
   syncConflicts?: Record<string, string>;
   /** Changes the server keeps refusing, held for review after a while (sync-refusals.mjs). */
+  /** When the server last accepted a change from this device (sync-refusals.mjs). */
+  syncAcceptedAt?: string;
   syncRefusals?: Record<string, { count: number; firstAt: string; message: string }>;
   ledger: Ledger;
   pending: LedgerEvent[];

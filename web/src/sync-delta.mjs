@@ -53,9 +53,9 @@ export function sameCheckpoint(before, current) {
   ].every((field) => before[field] === current[field]);
 }
 
-// These four lists are unfiltered by cursor in valuation_for and get_ledger_changes.
+// These lists are unfiltered by cursor in valuation_for, get_ledger_changes and visible_ledger.
 // An explicit empty list removes stale entries. An omitted list carries no update.
-const snapshots = new Set(['stockValues', 'lateCosts', 'locationStock', 'stockRequests']);
+const snapshots = new Set(['stockValues', 'lateCosts', 'locationStock', 'stockRequests', 'templateCosts']);
 
 /**
  * Merge changed records into a ledger: a record with a known id replaces it in place; a new one

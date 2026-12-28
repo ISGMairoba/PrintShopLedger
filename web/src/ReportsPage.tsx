@@ -2,7 +2,7 @@ import { customerInfo } from './customer-privacy.mjs';
 import { currency, documentCurrency } from './screen-money';
 import { partnerReport, partnerSections } from './partner-report.mjs';
 import { RETAIL_ONLY, activeLists, onPriceList, priceListFilterNote } from './price-lists.mjs';
-import { SHARED_ITEMS, byItemOwner, itemOwnerNote } from './branches.mjs';
+import { NOT_RECORDED, SHARED_ITEMS, byItemOwner, itemOwnerNote, itemOwnerPicks } from './branches.mjs';
 import { useMessages } from './MessagesContext';
 import {
   createContext,
@@ -59,8 +59,10 @@ export type ReportAccess = {
   payments: boolean;
   expenses: boolean;
   stock: boolean;
-  /** May see costs and profit (Business Settings → Pricing templates → who sees costs). */
+  /** May see costs (Business Settings → Pricing templates). */
   costs?: boolean;
+  /** May see what sales earned (the See profit permission). */
+  profit?: boolean;
   /** May see money accounts (the Accounts page). */
   accounts?: boolean;
 };
@@ -376,12 +378,13 @@ export default function ReportsPage({
   ).filter(
     (t) =>
       (t !== 'Team' || (!!team && access.jobs)) &&
-      (t !== 'Partners' || (!!props.partnerItems?.length && !!access.costs && access.jobs)) &&
+      (t !== 'Partners' ||
+        (!!props.partnerItems?.length && !!access.costs && !!access.profit && access.jobs)) &&
       (t !== 'Customer statement' || (access.customers && access.jobs && access.payments)) &&
       (t !== 'Payee statement' || access.expenses) &&
       (t !== 'Account statement' || !!access.accounts) &&
-      (t !== 'Profit' || (!!access.costs && access.jobs)) &&
-      (t !== 'Profit & loss' || (!!access.costs && access.jobs && access.expenses)),
+      (t !== 'Profit' || (!!access.profit && access.jobs)) &&
+      (t !== 'Profit & loss' || (!!access.profit && access.jobs && access.expenses)),
   );
   const [tab, setTab] = useState<Tab>(
     payeeId && tabs.includes('Payee statement') ? 'Payee statement' : tabs[0],
@@ -2387,17 +2390,20 @@ function ItemOwnerFilter({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const owners = [...new Set(ledger.services.map((s) => s.ownerBranch).filter((b): b is string => !!b))];
-  if (!owners.length) return null;
+  const picks = itemOwnerPicks(ledger);
+  if (!picks.length) return null;
   return (
     <label>
-      Items
+      Items (owner when sold)
       <select aria-label="Items" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Every item</option>
-        <option value={SHARED_ITEMS}>Shared items</option>
-        {owners.map((id) => (
+        {picks.map((id) => (
           <option key={id} value={id}>
-            {names[id] ?? id}'s own items
+            {id === SHARED_ITEMS
+              ? 'Shared items'
+              : id === NOT_RECORDED
+                ? 'Owner not recorded'
+                : `${names[id] ?? id}'s own items`}
           </option>
         ))}
       </select>

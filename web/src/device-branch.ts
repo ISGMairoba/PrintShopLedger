@@ -10,10 +10,11 @@ export const requestBranch = () => current;
 /**
  * chosen: the branch sells only the items chosen for it (items added here are sold here).
  * owns: items added here belong to the branch (everyone below General Manager).
+ * many: the business has branches, so sales record who owned the item.
  */
-export function setRequestBranch(id: string | null | undefined, chosen = false, owns = true) {
+export function setRequestBranch(id: string | null | undefined, chosen = false, owns = true, many = false) {
   current = id || MAIN;
-  setLocalBranch(current, chosen, owns);
+  setLocalBranch(current, chosen, owns, many);
 }
 export function storedBranch(scope: string): string | null {
   try {
@@ -31,5 +32,8 @@ export function storeBranch(scope: string, id: string) {
 export const branchFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
   if (!headers.has('x-psl-branch') && current !== MAIN) headers.set('x-psl-branch', current);
+  // This version reads a copy without costs (hidden-costs.mjs); an older one is asked to update.
+  const url = input instanceof Request ? input.url : String(input);
+  if (url.includes('/rest/v1/rpc/')) headers.set('x-psl-costs', '1');
   return fetch(input, { ...init, headers });
 };

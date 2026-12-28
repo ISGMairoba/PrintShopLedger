@@ -1,3 +1,5 @@
+import { HIDDEN_COST, costIsHidden } from './hidden-costs.mjs';
+import { moneyPermissions } from './money-rights.mjs';
 import { listTemplate, validListRates } from './price-lists.mjs';
 import { materialRate, ownBasis, templateCost } from './item-cost.mjs';
 import { validSteps } from './workflow-steps.mjs';
@@ -48,7 +50,7 @@ export {
 export const pricingDefaults = () => ({
   enabled: false,
   maxTemplates: 100,
-  auditRanks: [2, 3],
+  auditRanks: [3],
   templates: [],
 });
 /** The most active templates a business may choose to allow. */
@@ -448,21 +450,29 @@ export function validatePricingSettings(input = pricingDefaults()) {
     if (!out.archived) names.add(out.name.toLowerCase());
     return out;
   });
-  // Who may see costs and profit (internal audit). Developers always can.
-  const auditRanks = input.auditRanks ?? [2, 3];
-  if (
-    !Array.isArray(auditRanks) ||
-    auditRanks.some((r) => ![1, 2, 3].includes(r)) ||
-    new Set(auditRanks).size !== auditRanks.length
-  )
-    throw Error('Choose which ranks may see template costs.');
+  // The money permissions (money-rights.mjs): who sees costs (Managers and above unless set), and,
+  // when set, who changes costs and selling prices and who sees profit.
+  const rights = Object.fromEntries(
+    moneyPermissions
+      .filter(({ key }) => key === 'auditRanks' || input[key] !== undefined)
+      .map(({ key, label, ranks: able }) => {
+        const ranks = input[key] ?? [3];
+        if (
+          !Array.isArray(ranks) ||
+          ranks.some((r) => !able.includes(r)) ||
+          new Set(ranks).size !== ranks.length
+        )
+          throw Error(`Choose which ranks have this permission: ${label}.`);
+        return [key, [...ranks].sort()];
+      }),
+  );
   // Who may build a custom price at a sale or quotation (Admins and above unless set).
   const customRank = input.customRank ?? 2;
   if (![1, 2, 3, 4, 5].includes(customRank)) throw Error('Choose who may build a custom price.');
   return {
     enabled: input.enabled,
     maxTemplates,
-    auditRanks: [...auditRanks].sort(),
+    ...rights,
     ...(input.customRank !== undefined ? { customRank } : {}),
     templates,
   };
@@ -660,6 +670,7 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
   // An item without a formula name goes by the value that uses it (<variable>_rate).
   const reference = (service, name) => {
     const key = service.costing?.key ?? name;
+    if (costIsHidden(ledger, service)) throw Error(HIDDEN_COST);
     if (!used.has(key)) {
       // Its cost by its method (item-cost.mjs); the server does the same.
       const { rate, unknown } = templateCost(ledger, service, costRate);
@@ -739,6 +750,7 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
       selected.set(v.key, service);
       // An item with no known cost at all counts as 0, with no reference: the profit is incomplete
       // (snapshotUnknownCosts), and the template editor warns about it.
+      if (costIsHidden(ledger, service)) throw Error(HIDDEN_COST);
       const nothing = !hasCost(service.costing) && templateCost(ledger, service, costRate).unknown;
       values.set(v.key + '_rate', decimal(nothing ? '0' : reference(service, v.key + '_rate').rate));
     }
@@ -751,6 +763,7 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
       if (service) {
         // Nothing to go on at all: most likely its selling price was meant. An item on a material whose
         // cost is not known yet still prices (at 0, marked unknown), so sales go on.
+        if (costIsHidden(ledger, service)) throw Error(HIDDEN_COST);
         if (!hasCost(service.costing) && !service.materialId)
           throw Error(
             `${service.description} has no template cost. Use ${name}_price for its selling price.`,
@@ -1152,9 +1165,6 @@ export function computedSpecs(template, outputs = [], clientOnly = false) {
     })
     .filter(Boolean);
 }
-/** Whether this rank may see template costs and profit. Developers always can. */
-export const canSeeTemplateCosts = (pricing, rank) =>
-  rank >= 4 || (pricing?.auditRanks ?? [2, 3]).includes(rank);
 /** A snapshot's value for a name (for showing formulas with their numbers). */
 export function snapshotValue(snapshot, quantity, name) {
   if (name === 'quantity') return String(quantity);
