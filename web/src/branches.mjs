@@ -157,19 +157,23 @@ export function ownPrices(settings, id) {
   return b.prices ? b.prices === 'own' : settings?.branchPricing === 'perBranch';
 }
 
-/** Follow only explicit catalogue links. A settings link alone never changes the items sold. */
-export function catalogueSource(settings, id) {
+/**
+ * The branches a branch's catalogue comes through, itself first and the source last. Follow only
+ * explicit catalogue links: a settings link alone never changes the items sold.
+ * @returns {string[]}
+ */
+export function cataloguePath(settings, id) {
   const branches = branchesOf(settings);
-  let location = id || MAIN;
-  const visited = new Set();
+  const path = [id || MAIN];
   while (true) {
-    const node = branches.find((b) => b.id === location);
-    if (!node || node.sells !== 'inherit') return location;
-    if (!node.inheritFrom || visited.has(location)) throw Error('Invalid catalogue link.');
-    visited.add(location);
-    location = node.inheritFrom;
+    const node = branches.find((b) => b.id === path[path.length - 1]);
+    if (!node || node.sells !== 'inherit') return path;
+    if (!node.inheritFrom || path.includes(node.inheritFrom)) throw Error('Invalid catalogue link.');
+    path.push(node.inheritFrom);
   }
 }
+/** The branch whose list of items a branch sells. */
+export const catalogueSource = (settings, id) => /** @type {string} */ (cataloguePath(settings, id).at(-1));
 /** Only a branch with its own list automatically adds items created here to that list. */
 export const sellsChosen = (settings, id) => branchOf(settings, id)?.sells === 'chosen';
 
@@ -210,10 +214,10 @@ export function branchCustomersLedger(ledger, settings, id) {
 
 /** Whether an item is sold at a branch. */
 export function soldAt(settings, service, id) {
-  // A branch's own item is sold there and where the catalogue comes from it (branch services). It is
-  // sold there whatever the catalogue's list says (audit 26 Dec 2026, B1); the server does the same.
-  if (service?.ownerBranch)
-    return service.ownerBranch === (id || MAIN) || service.ownerBranch === catalogueSource(settings, id);
+  // A branch's own item is sold there and at every branch whose catalogue comes through it, however
+  // many steps (branch services). It is sold there whatever the catalogue's list says (audit 26 Dec
+  // 2026, B1); the server does the same.
+  if (service?.ownerBranch) return cataloguePath(settings, id).includes(service.ownerBranch);
   id = catalogueSource(settings, id);
   if (!sellsChosen(settings, id)) return true;
   return Array.isArray(service?.soldAt) && service.soldAt.includes(id);
