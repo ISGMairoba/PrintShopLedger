@@ -252,7 +252,8 @@ try {
       else user.archived = body.p_action === 'archive';
       user.version++;
       result = null;
-    } else throw new Error('Unexpected mocked request: ' + path);
+    } else if (path.endsWith('/get_business_settings')) result = null;
+    else throw new Error('Unexpected mocked request: ' + path);
     // Syncs ask for changes since a cursor; this test server always sends everything.
     if (path.endsWith('/get_ledger_changes')) result = { cursor: '1', full: true, ledger: result };
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(result) });

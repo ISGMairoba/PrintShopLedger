@@ -80,6 +80,8 @@ begin
 
   -- Off: everyone receives what they did, and an older version still works.
   if pg_temp.seen(pg_temp.ask('cashier', 'main', ways->>'whole', '{}')) not like '%8765%' then raise exception 'Hidden although it is off'; end if;
+  -- (These settings are cut short; settings_without_costs.sql checks how devices read them again.)
+  if exists (select from pg_trigger where tgname = 'settings_on_hidden_costs') then alter table private.hidden_costs disable trigger settings_on_hidden_costs; end if;
   insert into private.hidden_costs(shop_id) values (shop);
 
   -- On, for a new business's permissions: each person at each branch, by every download and section.

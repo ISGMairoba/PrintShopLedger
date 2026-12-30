@@ -127,6 +127,7 @@ try {
           ];
         }
       } else if (path.endsWith('/business_settings')) result = [];
+      else if (path.endsWith('/get_business_settings')) result = null;
       else if (path.endsWith('/report_problems')) result = null;
       else if (path.endsWith('/my_subscription')) result = { state: 'none' };
       else if (path.endsWith('/get_notices')) result = [];
