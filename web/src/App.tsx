@@ -1,3 +1,6 @@
+import { baseService } from './branches.mjs';
+import { ALL_RIGHTS, moneyChangesBlock, moneyRights } from './money-rights.mjs';
+import { MoneyRightsProvider } from './MoneyRights';
 import { refusedChanges } from './sync-refusals.mjs';
 import {
   clearSignedOutCopies,
@@ -141,14 +144,9 @@ import { ReadyMessageContext } from './ReadyMessage';
 import { MessagesContext } from './MessagesContext';
 import { initialsFor } from './item-fields.mjs';
 import { readyMessage } from './ready-message.mjs';
-import {
-  TemplateAuditContext,
-  TemplateCalculator,
-  TemplateDocumentContext,
-  type TemplateStart,
-} from './TemplateFields';
+import { TemplateCalculator, TemplateDocumentContext, type TemplateStart } from './TemplateFields';
 import { allTemplates } from './formula-names.mjs';
-import { canSeeTemplateCosts, customRankOf, savedFromCustom } from './pricing-templates.mjs';
+import { customRankOf, savedFromCustom } from './pricing-templates.mjs';
 import { CustomPriceProvider, type CustomPriceAccess } from './CustomPrice';
 import { pageName, renameTerms, stageName } from './terms.mjs';
 import {
@@ -548,10 +546,23 @@ export default function App() {
   const inheritedTemplates = !!owner && owner !== locationId;
   const saveTemplates = (templates: PricingTemplate[], version: number) =>
     branding.save(saveTemplateList(businessBranding.settings, locationId, templates), version);
+  const rights = demo
+    ? ALL_RIGHTS
+    : moneyRights(businessBranding.settings, {
+        rank: shop?.accessLevel ?? 0,
+        branch: locationId,
+        // Someone given a lower rank at a branch receives that branch only (private.branch_view).
+        everyBranch:
+          !!shop &&
+          shop.accessLevel === baseShop?.accessLevel &&
+          seesAllBranches(businessBranding.settings, shop.userId, shop.accessLevel),
+      });
+  // A template holds costs and the selling rule, so changing one needs both.
   const canManageTemplates =
-    demo || allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes('Pricing templates');
-  const canAuditTemplateCosts =
-    demo || canSeeTemplateCosts(branding.settings.pricing, shop?.accessLevel ?? 0);
+    demo ||
+    (rights.editCosts &&
+      rights.editPrices &&
+      allowedSettingsTabs(shop?.accessLevel ?? 0, branding.settings).includes('Pricing templates'));
   const allowed = (item: Page) => {
     if (
       activeBranch?.kind === 'store' &&
@@ -573,7 +584,7 @@ export default function App() {
       !(restriction === 'pages_off' && (subscription.pagesOff ?? []).includes(accessPage)) &&
       (accessPage !== 'Pricing Templates' || branding.settings.pricing.enabled) &&
       featureOn(branding.settings, accessPage) &&
-      (item !== 'Pricing Templates' || canManageTemplates || canAuditTemplateCosts) &&
+      (item !== 'Pricing Templates' || canManageTemplates || rights.seeCosts) &&
       (item !== 'Edit Products' || demo || (!!shop && shop.role !== 'cashier' && shop.accessLevel >= 2)) &&
       (demo || canAccessPage(accessPage, shop?.accessLevel ?? 0, pageAccess))
     );
@@ -1091,6 +1102,11 @@ export default function App() {
         : o,
     );
   }
+  /** Costs and prices this person may not change are refused before anything waits to be sent. */
+  function checkMoneyChanges(operations: { kind: string; data: unknown }[]) {
+    const why = demo ? '' : moneyChangesBlock(rights, ledger, operations);
+    if (why) throw Error(why);
+  }
   async function saveCatalogue(
     operation:
       | MaterialEvent
@@ -1109,6 +1125,7 @@ export default function App() {
       (!demo && (!session || !shop || shop.userId !== session.user.id || shop.accessLevel === 0))
     )
       throw new Error('Please wait until the staff workspace is ready.');
+    checkMoneyChanges([operation]);
     if (
       ['account.created', 'account.updated'].includes(operation.kind) &&
       !demo &&
@@ -1149,7 +1166,9 @@ export default function App() {
     },
   });
   /** Mark a service as made for a partner: its price stays fixed, its materials are taken in production. */
-  async function markPartnerService(service: Service, partnerOf: string) {
+  async function markPartnerService(item: Service, partnerOf: string) {
+    // The business's own price, not this branch's.
+    const service = baseService(item) as Service;
     await saveCatalogue({
       id: crypto.randomUUID(),
       kind: 'service.updated',
@@ -1184,6 +1203,7 @@ export default function App() {
       (!demo && (!session || !shop || shop.userId !== session.user.id || shop.accessLevel === 0))
     )
       throw new Error('Please wait until the staff workspace is ready.');
+    checkMoneyChanges(operations);
     checkItemChanges(operations);
     const target = scope;
     setBusy(true);
@@ -2930,7 +2950,7 @@ export default function App() {
               customers: state.ledger.customers,
             }}
           >
-            <TemplateAuditContext.Provider value={canAuditTemplateCosts}>
+            <MoneyRightsProvider rights={rights}>
               <TemplateDocumentContext.Provider
                 value={{
                   business: docBusiness,
@@ -3488,9 +3508,8 @@ export default function App() {
                                     demo || canAccessPage('Payments', shop?.accessLevel ?? 0, pageAccess),
                                   expenses:
                                     demo || canAccessPage('Expenses', shop?.accessLevel ?? 0, pageAccess),
-                                  costs:
-                                    demo ||
-                                    canSeeTemplateCosts(branding.settings.pricing, shop?.accessLevel ?? 0),
+                                  costs: rights.seeCosts,
+                                  profit: rights.seeProfit,
                                   stock:
                                     demo ||
                                     canAccessPage('Stock History', shop?.accessLevel ?? 0, pageAccess) ||
@@ -3533,9 +3552,8 @@ export default function App() {
                                     demo || canAccessPage('Expenses', shop?.accessLevel ?? 0, pageAccess),
                                   materials:
                                     demo || canAccessPage('Materials', shop?.accessLevel ?? 0, pageAccess),
-                                  costs:
-                                    demo ||
-                                    canSeeTemplateCosts(branding.settings.pricing, shop?.accessLevel ?? 0),
+                                  costs: rights.seeCosts,
+                                  profit: rights.seeProfit,
                                 }}
                               />
                             </Suspense>
@@ -3812,7 +3830,7 @@ export default function App() {
                               onSaveService={saveCatalogue}
                               onSaveCosts={saveCatalogueMany}
                               canManage={canManageTemplates}
-                              canEditCosts={canEditCatalogue}
+                              canEditCosts={canEditCatalogue && rights.editCosts}
                               editBlock={itemEditBlock}
                               templates={allTemplates(businessBranding.settings)}
                             />
@@ -3898,7 +3916,10 @@ export default function App() {
                               canHide={demo || (shop?.accessLevel ?? 0) >= 4}
                               ledger={
                                 ownerView
-                                  ? allBranchesLedger({ ...state.ledger, pricing: branding.settings.pricing })
+                                  ? allBranchesLedger({
+                                      ...state.ledger,
+                                      pricing: branding.settings.pricing,
+                                    })
                                   : ledger
                               }
                               branches={multiBranch ? openBranches : undefined}
@@ -4013,7 +4034,10 @@ export default function App() {
                               jobSettings={branding.settings.jobs}
                               canChooseWorkflow={demo || (shop?.accessLevel ?? 0) >= 2}
                               tileSettings={branding.settings.tiles}
-                              brand={{ primary: branding.settings.primary, accent: branding.settings.accent }}
+                              brand={{
+                                primary: branding.settings.primary,
+                                accent: branding.settings.accent,
+                              }}
                               defaultTerms={branding.settings.documents.invoiceTerms}
                               discountPolicy={discountPolicy(
                                 branding.settings.discounts,
@@ -4966,7 +4990,7 @@ export default function App() {
                   </div>
                 </PeriodDefaultsContext.Provider>
               </TemplateDocumentContext.Provider>
-            </TemplateAuditContext.Provider>
+            </MoneyRightsProvider>
           </MessagesContext.Provider>
         </ReadyMessageContext.Provider>
       </TermsProvider>

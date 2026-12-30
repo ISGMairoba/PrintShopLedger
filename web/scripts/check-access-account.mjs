@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { defaultBranding } from '../src/business-branding.mjs';
 import { allowedSettingsTabs, menuOrder, canAccessPage, pageAccessKey } from '../src/page-access.mjs';
 import { featureOn } from '../src/business-type.mjs';
-import { canSeeTemplateCosts } from '../src/pricing-templates.mjs';
+import { rightsOf } from '../src/money-rights.mjs';
 import { pageName } from '../src/terms.mjs';
 const server = spawn(
   process.execPath,
@@ -234,9 +234,7 @@ try {
             (p) =>
               canAccessPage(pageAccessKey(p), rank, customSettings.pageAccess) &&
               featureOn(customSettings, pageAccessKey(p)) &&
-              (p !== 'Pricing Templates' ||
-                canSeeTemplateCosts(customSettings.pricing, rank) ||
-                allowedSettingsTabs(rank, customSettings).includes('Pricing templates')) &&
+              (p !== 'Pricing Templates' || rightsOf(customSettings.pricing, rank).seeCosts) &&
               !(
                 (p === 'Material Waste' || p === 'Stock Count') &&
                 (canAccessPage('Materials', rank, customSettings.pageAccess) ||

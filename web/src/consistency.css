@@ -5856,3 +5856,23 @@ label:is(.check-label, .checkbox, .material-checkbox)
     padding-inline: 4px;
   }
 }
+
+/* Fields someone may see but not change: grouped to be switched off together, with no box of their own. */
+fieldset.money-fields {
+  display: contents;
+}
+.money-permissions table {
+  width: 100%;
+  min-width: 0;
+}
+.money-permissions :is(th, td) {
+  padding: 6px 4px;
+  text-align: center;
+  white-space: normal;
+}
+.money-permissions th:first-child {
+  text-align: left;
+}
+.money-permissions tbody th {
+  font-weight: 500;
+}

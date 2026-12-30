@@ -94,8 +94,11 @@ export type PricingTemplate = {
 export type PricingSettings = {
   enabled: boolean;
   maxTemplates?: number;
-  /** Ranks that may see costs and profit (Developers always can). */
+  /** The money permissions, by rank (money-rights.mjs): see costs, change costs, change prices, see profit. */
   auditRanks?: number[];
+  costEditRanks?: number[];
+  priceEditRanks?: number[];
+  profitRanks?: number[];
   /** Who may build a custom price (a one-time template for one job); Admins and above by default. */
   customRank?: number;
   templates: PricingTemplate[];

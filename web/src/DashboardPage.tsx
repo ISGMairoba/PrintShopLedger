@@ -28,8 +28,9 @@ type Access = {
   expenses: boolean;
   materials: boolean;
   customers: boolean;
-  /** May see costs and profit. */
+  /** The See costs and See profit permissions. */
   costs?: boolean;
+  profit?: boolean;
 };
 export default function DashboardPage({
   ledger,
@@ -87,12 +88,12 @@ export default function DashboardPage({
   );
   const profit = useMemo(
     () =>
-      ready && valid && access.costs && access.sales
+      ready && valid && access.profit && access.sales
         ? (profitReport(ledger, range.from, range.to) as {
             totals: { profit: number; margin: number | null; unknownJobs: number };
           })
         : null,
-    [ledger, range.from, range.to, valid, ready, access.costs, access.sales],
+    [ledger, range.from, range.to, valid, ready, access.profit, access.sales],
   );
   const stock = useMemo(
     () => (ready && access.materials && access.costs ? stockValue(ledger) : null),
@@ -358,9 +359,11 @@ export default function DashboardPage({
                 stock.shelfAtPrice,
                 `${stock.shelfItems} shelf item${stock.shelfItems === 1 ? '' : 's'}, at each one's lowest price (biggest pack or quantity range)`,
                 undefined,
-                stock.shelfUncosted
-                  ? `${stock.shelfUncosted} without a cost, so the possible profit isn't shown`
-                  : `Possible profit ${money(stock.shelfAtPrice - stock.shelfAtCost)} (cost ${money(stock.shelfAtCost)})`,
+                !access.profit
+                  ? `At cost ${money(stock.shelfAtCost)}`
+                  : stock.shelfUncosted
+                    ? `${stock.shelfUncosted} without a cost, so the possible profit isn't shown`
+                    : `Possible profit ${money(stock.shelfAtPrice - stock.shelfAtCost)} (cost ${money(stock.shelfAtCost)})`,
               )}
           </section>
           <div className="dashboard-grid">

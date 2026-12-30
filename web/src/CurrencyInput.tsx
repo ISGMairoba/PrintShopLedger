@@ -54,7 +54,7 @@ export default function CurrencyInput({
         onFocus={props.onFocus}
         onPaste={(event) => {
           props.onPaste?.(event);
-          if (event.defaultPrevented) return;
+          if (event.defaultPrevented || props.readOnly) return;
           event.preventDefault();
           const element = event.currentTarget;
           const next = pastedAmount(

@@ -59,8 +59,10 @@ export type ReportAccess = {
   payments: boolean;
   expenses: boolean;
   stock: boolean;
-  /** May see costs and profit (Business Settings → Pricing templates → who sees costs). */
+  /** May see costs (Business Settings → Pricing templates). */
   costs?: boolean;
+  /** May see what sales earned (the See profit permission). */
+  profit?: boolean;
   /** May see money accounts (the Accounts page). */
   accounts?: boolean;
 };
@@ -376,12 +378,13 @@ export default function ReportsPage({
   ).filter(
     (t) =>
       (t !== 'Team' || (!!team && access.jobs)) &&
-      (t !== 'Partners' || (!!props.partnerItems?.length && !!access.costs && access.jobs)) &&
+      (t !== 'Partners' ||
+        (!!props.partnerItems?.length && !!access.costs && !!access.profit && access.jobs)) &&
       (t !== 'Customer statement' || (access.customers && access.jobs && access.payments)) &&
       (t !== 'Payee statement' || access.expenses) &&
       (t !== 'Account statement' || !!access.accounts) &&
-      (t !== 'Profit' || (!!access.costs && access.jobs)) &&
-      (t !== 'Profit & loss' || (!!access.costs && access.jobs && access.expenses)),
+      (t !== 'Profit' || (!!access.profit && access.jobs)) &&
+      (t !== 'Profit & loss' || (!!access.profit && access.jobs && access.expenses)),
   );
   const [tab, setTab] = useState<Tab>(
     payeeId && tabs.includes('Payee statement') ? 'Payee statement' : tabs[0],

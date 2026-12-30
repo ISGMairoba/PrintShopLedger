@@ -15,7 +15,7 @@ import Modal from './Modal';
 import DialogActions from './DialogActions';
 import Icon from './Icon';
 import ToolbarActions from './ToolbarActions';
-import { useTemplateAudit } from './TemplateFields';
+import { useMoneyRights } from './MoneyRights';
 import CurrencyInput from './CurrencyInput';
 import type { Ledger, PricingTemplate, Service, ServiceEvent } from './types';
 import type { Branding } from './useBusinessBranding';
@@ -103,7 +103,7 @@ export default function PricingTemplatesPage({
   const [costKey, setCostKey] = useState('');
   const [costName, setCostName] = useState('');
   // Costs are shown to the ranks allowed to see template costs, and to template managers.
-  const canSeeCosts = useTemplateAudit() || canManage;
+  const canSeeCosts = useMoneyRights().seeCosts;
   const tabs = [
     ...(canManage ? [['templates', 'Templates']] : []),
     ...(canSeeCosts ? [['costs', 'Costs']] : []),

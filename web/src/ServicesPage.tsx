@@ -3,7 +3,7 @@ import ItemOwnerDialog, { type OwnerSave } from './ItemOwnerDialog';
 import type { Branding } from './useBusinessBranding';
 import FormulaNameSection from './FormulaName';
 import MaterialCostField from './MaterialCostField';
-import { useTemplateAudit } from './TemplateFields';
+import { seeOnly, useMoneyRights } from './MoneyRights';
 import { formulaNameProblem, withFormulaName } from './formula-names.mjs';
 import { ItemFilterFields, ItemTagButtons, ItemTagRow, useItemFilters } from './ItemFilters';
 import { categoryAndTags, passesItemFilters } from './item-filters.mjs';
@@ -185,7 +185,9 @@ export default function ServicesPage({
   const [materialCostTyped, setMaterialCostTyped] = useState({ amount: '', per: '1' });
   // Costs show only to the ranks who may see them (Business Settings → Pricing templates).
   const hiddenAmounts = useAmountsHidden();
-  const canSeeCosts = useTemplateAudit() && !hiddenAmounts;
+  const rights = useMoneyRights();
+  const canSeeCosts = rights.seeCosts && !hiddenAmounts;
+  const canEditCosts = canSeeCosts && rights.editCosts;
   // Icon, category, code and tags, saved with the item.
   const [look, setLook] = useState<ItemLook>(blankLook());
   const [tagText, setTagText] = useState('');
@@ -613,7 +615,7 @@ export default function ServicesPage({
       const typedCost = method === 'material' ? '' : costText.trim();
       if (method === 'own' && materialValue !== CHOICE && !formMaterial)
         throw Error(`Material + additional cost needs a ${w('material')}. Choose Fixed total cost.`);
-      if (canSeeCosts && method === 'total' && materialValue && !typedCost)
+      if (canEditCosts && method === 'total' && materialValue && !typedCost)
         throw Error('Enter the fixed total cost, or choose Material cost only.');
       const key = costKey.trim();
       const problem = formulaNameProblem(key, {
@@ -627,7 +629,7 @@ export default function ServicesPage({
       // The cost and the formula name are separate: either can be there without the other. The amount
       // and quantity are kept exactly as typed (audit C3). Someone who can't see costs leaves them as
       // they are.
-      const costing = canSeeCosts
+      const costing = canEditCosts
         ? withFormulaName(
             costingFromFields(
               { amount: typedCost, per: costPerText },
@@ -638,10 +640,11 @@ export default function ServicesPage({
             ),
             key,
           )
-        : withFormulaName(source?.costing, key);
+        : // (A copy starts without the cost: they can't give an item one.)
+          withFormulaName(editing?.costing, key);
       // The material's own cost price, when it changed here.
       const materialCostPrice =
-        canSeeCosts && (realMaterial || materialValue === CREATE)
+        canEditCosts && (realMaterial || materialValue === CREATE)
           ? costPriceFromFields(materialCostTyped, linkedMaterial?.costPrice)
           : (linkedMaterial?.costPrice ?? null);
       const costDraft: StockDraft | null =
@@ -777,7 +780,7 @@ export default function ServicesPage({
                 {onEditProduct && (
                   <button
                     className="secondary compact-action"
-                    disabled={!ready || busy}
+                    disabled={!ready || busy || !rights.editPrices}
                     aria-label={w('Edit product')}
                     title={w('Edit product')}
                     onClick={() => onEditProduct('')}
@@ -790,7 +793,7 @@ export default function ServicesPage({
           >
             <button
               className="secondary"
-              disabled={!ready || busy}
+              disabled={!ready || busy || !rights.editPrices}
               title="Creates the stock item and its shelf item together"
               onClick={() => {
                 setProduct(true);
@@ -802,7 +805,8 @@ export default function ServicesPage({
               <Icon name="add" /> Add product
             </button>
             <button
-              disabled={!ready || busy}
+              disabled={!ready || busy || !rights.editPrices}
+              title={rights.editPrices ? undefined : seeOnly.prices}
               onClick={() => {
                 openEditor('new');
                 setConfirmation(null);
@@ -974,7 +978,7 @@ export default function ServicesPage({
                                 <Icon name="edit" /> Edit
                               </button>
                             )}
-                            {!service.archived && (
+                            {!service.archived && rights.editPrices && (
                               <button
                                 className="text-button"
                                 disabled={busy}
@@ -992,6 +996,7 @@ export default function ServicesPage({
                             {!service.archived &&
                               !service.private &&
                               !service.customPrice &&
+                              rights.editPrices &&
                               activeLists().length > 0 && (
                                 <button
                                   className="text-button"
@@ -1015,19 +1020,23 @@ export default function ServicesPage({
                                   <Icon name="payments" /> Price lists
                                 </button>
                               )}
-                            {!service.archived && branchPrice && !service.private && !service.customPrice && (
-                              <button
-                                className="text-button"
-                                disabled={busy}
-                                onClick={() => {
-                                  setPriceHere(service);
-                                  setBranchPriceText((service.price / 100).toFixed(2));
-                                  setError('');
-                                }}
-                              >
-                                <Icon name="payments" /> Price here
-                              </button>
-                            )}
+                            {!service.archived &&
+                              branchPrice &&
+                              rights.editPrices &&
+                              !service.private &&
+                              !service.customPrice && (
+                                <button
+                                  className="text-button"
+                                  disabled={busy}
+                                  onClick={() => {
+                                    setPriceHere(service);
+                                    setBranchPriceText((service.price / 100).toFixed(2));
+                                    setError('');
+                                  }}
+                                >
+                                  <Icon name="payments" /> Price here
+                                </button>
+                              )}
                             {!service.archived &&
                               soldAt &&
                               soldAt.branches.length > 0 &&
@@ -1356,6 +1365,7 @@ export default function ServicesPage({
                         : 'Price (₦)'}
                     <CurrencyInput
                       name="price"
+                      readOnly={!rights.editPrices}
                       defaultValue={source ? (baseService(source).price / 100).toFixed(2) : ''}
                       onValueChange={setPriceText}
                       required
@@ -1367,15 +1377,18 @@ export default function ServicesPage({
                 <input
                   type="checkbox"
                   checked={privateItem}
+                  disabled={!rights.editPrices}
                   onChange={(e) => setPrivateItem(e.target.checked)}
                 />
                 Private: used in pricing templates only, never sold
               </label>
+              {!rights.editPrices && <p className="muted">{seeOnly.prices}</p>}
               {!privateItem && (
                 <label>
                   How it is priced
                   <select
                     aria-label="How it is priced"
+                    disabled={!rights.editPrices}
                     value={pricing}
                     onChange={(e) => setPricing(e.target.value as typeof pricing)}
                   >
@@ -1400,12 +1413,14 @@ export default function ServicesPage({
                   Sold off the shelf
                 </label>
               )}
-              {!privateItem && pricing === 'packs' && (
-                <PackPricesField value={packs} onChange={setPacks} unitPrice={kobo(priceText)} />
-              )}
-              {!privateItem && pricing === 'ranges' && (
-                <PriceTiersField value={tiers} onChange={setTiers} basePrice={kobo(priceText)} />
-              )}
+              <fieldset className="money-fields" disabled={!rights.editPrices}>
+                {!privateItem && pricing === 'packs' && (
+                  <PackPricesField value={packs} onChange={setPacks} unitPrice={kobo(priceText)} />
+                )}
+                {!privateItem && pricing === 'ranges' && (
+                  <PriceTiersField value={tiers} onChange={setTiers} basePrice={kobo(priceText)} />
+                )}
+              </fieldset>
               <p className="muted">
                 {w(
                   'Shelf items skip the job stages: they are marked Collected as soon as they are sold, with no deadline.',
@@ -1686,99 +1701,102 @@ export default function ServicesPage({
                     <small>{costSummary}</small>
                   </summary>
                   {costLine && <p className="cost-line">{costLine}</p>}
-                  {(realMaterial || materialValue === CHOICE || materialValue === CREATE) && (
-                    <fieldset className="cost-methods">
-                      <legend>How this item is costed</legend>
-                      {(['material', 'own', 'total'] as const).map((m) => (
-                        <label className="check-label" key={m}>
-                          <input
-                            type="radio"
-                            name="costMethod"
-                            checked={method === m}
-                            onChange={() => chooseMethod(m)}
-                          />
-                          <span>
-                            {costMethodLabels[m]}
-                            <small>{methodHelp[m]}</small>
-                          </span>
-                        </label>
-                      ))}
-                    </fieldset>
-                  )}
-                  {costChange && (
-                    <label className="check-label notice">
-                      <input
-                        type="checkbox"
-                        checked={costChangeOk}
-                        onChange={(e) => setCostChangeOk(e.target.checked)}
+                  {!canEditCosts && <p className="muted">{seeOnly.costs}</p>}
+                  <fieldset className="money-fields" disabled={!canEditCosts}>
+                    {(realMaterial || materialValue === CHOICE || materialValue === CREATE) && (
+                      <fieldset className="cost-methods">
+                        <legend>How this item is costed</legend>
+                        {(['material', 'own', 'total'] as const).map((m) => (
+                          <label className="check-label" key={m}>
+                            <input
+                              type="radio"
+                              name="costMethod"
+                              checked={method === m}
+                              onChange={() => chooseMethod(m)}
+                            />
+                            <span>
+                              {costMethodLabels[m]}
+                              <small>{methodHelp[m]}</small>
+                            </span>
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
+                    {costChange && (
+                      <label className="check-label notice">
+                        <input
+                          type="checkbox"
+                          checked={costChangeOk}
+                          onChange={(e) => setCostChangeOk(e.target.checked)}
+                        />
+                        {costChangeText}
+                      </label>
+                    )}
+                    {formMaterial && (
+                      <MaterialCostField
+                        label={`${w('Material')} cost price`}
+                        unit={materialUnit}
+                        amount={materialCostTyped.amount}
+                        per={materialCostTyped.per}
+                        onChange={setMaterialCostTyped}
+                        help={materialCostHelp(
+                          typedMaterialCost.source === 'borrowed'
+                            ? `It now borrows ${naira(typedMaterialCost.kobo ?? 0)} from ${typedMaterialCost.item}. `
+                            : '',
+                          sharedMaterialUsers.length,
+                        )}
                       />
-                      {costChangeText}
-                    </label>
-                  )}
-                  {formMaterial && (
-                    <MaterialCostField
-                      label={`${w('Material')} cost price`}
-                      unit={materialUnit}
-                      amount={materialCostTyped.amount}
-                      per={materialCostTyped.per}
-                      onChange={setMaterialCostTyped}
-                      help={materialCostHelp(
-                        typedMaterialCost.source === 'borrowed'
-                          ? `It now borrows ${naira(typedMaterialCost.kobo ?? 0)} from ${typedMaterialCost.item}. `
-                          : '',
-                        sharedMaterialUsers.length,
-                      )}
-                    />
-                  )}
-                  {method !== 'material' && (
-                    <div className="form-grid hint-grid">
-                      <label>
-                        {privateItem
-                          ? 'Cost (₦)'
-                          : method === 'own'
-                            ? 'Additional cost (₦, optional)'
-                            : 'Fixed total cost (₦, optional)'}
-                        <CurrencyInput
-                          name="costAmount"
-                          aria-label="Cost amount"
-                          value={costText}
-                          onValueChange={(v) => {
-                            typeCost(v, costPerText);
-                          }}
-                          required={privateItem && !formMaterial}
-                        />
-                        <small>
-                          {method === 'own'
-                            ? `What this item adds on top of the ${w('material')}: printing, labour, ink…`
-                            : 'What it costs you in all. It does not follow any price.'}
-                        </small>
-                      </label>
-                      <label>
-                        For how many units
-                        <input
-                          name="costPer"
-                          type="number"
-                          min="0.001"
-                          step="0.001"
-                          value={costPerText}
-                          onChange={(e) => typeCost(costText, e.target.value)}
-                        />
-                        <small>
-                          Units are the {w('material')}'s unit, or items. e.g. ₦5,000 for 500 sheets: enter
-                          500. Kept exactly as typed.
-                        </small>
-                      </label>
-                      <label>
-                        Bought as (optional)
-                        <input
-                          name="costUnit"
-                          maxLength={40}
-                          defaultValue={source?.costing?.unit ?? ''}
-                          placeholder="e.g. ream"
-                        />
-                      </label>
-                    </div>
-                  )}
+                    )}
+                    {method !== 'material' && (
+                      <div className="form-grid hint-grid">
+                        <label>
+                          {privateItem
+                            ? 'Cost (₦)'
+                            : method === 'own'
+                              ? 'Additional cost (₦, optional)'
+                              : 'Fixed total cost (₦, optional)'}
+                          <CurrencyInput
+                            name="costAmount"
+                            aria-label="Cost amount"
+                            value={costText}
+                            onValueChange={(v) => {
+                              typeCost(v, costPerText);
+                            }}
+                            required={privateItem && !formMaterial}
+                          />
+                          <small>
+                            {method === 'own'
+                              ? `What this item adds on top of the ${w('material')}: printing, labour, ink…`
+                              : 'What it costs you in all. It does not follow any price.'}
+                          </small>
+                        </label>
+                        <label>
+                          For how many units
+                          <input
+                            name="costPer"
+                            type="number"
+                            min="0.001"
+                            step="0.001"
+                            value={costPerText}
+                            onChange={(e) => typeCost(costText, e.target.value)}
+                          />
+                          <small>
+                            Units are the {w('material')}'s unit, or items. e.g. ₦5,000 for 500 sheets: enter
+                            500. Kept exactly as typed.
+                          </small>
+                        </label>
+                        <label>
+                          Bought as (optional)
+                          <input
+                            name="costUnit"
+                            maxLength={40}
+                            defaultValue={source?.costing?.unit ?? ''}
+                            placeholder="e.g. ream"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </fieldset>
                 </details>
               )}
               <FormulaNameSection
