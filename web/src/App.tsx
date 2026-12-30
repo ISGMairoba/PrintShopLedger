@@ -29,6 +29,7 @@ import {
   settingsForBranch,
   templateOwner,
   saveTemplateList,
+  serviceChangesBlock,
   serviceEditBlock,
   branchOf,
 } from './branches.mjs';
@@ -790,6 +791,16 @@ export default function App() {
         .map(({ id, name }) => ({ id, name })),
     [openBranches],
   );
+  /** Services and Products → History: an item's recorded changes. */
+  const loadItemHistory = async (serviceId: string) => {
+    if (!online) throw Error('Connect to see the history of an item.');
+    const { data, error } = await supabase!.rpc('get_item_history', {
+      p_shop: shop!.id,
+      p_service: serviceId,
+    });
+    if (error) throw Error(error.message);
+    return (data ?? []) as unknown[];
+  };
   const saveItemBranches = async (serviceId: string, branchIds: string[]) => {
     const { error } = await supabase!.rpc('set_item_branches', {
       p_shop: shop!.id,
@@ -1023,8 +1034,26 @@ export default function App() {
   async function holdJob(job: Job, hold: HoldChange) {
     await save(holdEvent(job, hold, catalogueActor) as LedgerEvent);
   }
+  /** Refuse a change to an item this person may not change here, before it joins the offline queue. */
+  const itemEditBlock = (item: Service) =>
+    multiBranch
+      ? serviceEditBlock(branding.settings, item, activeBranch?.id ?? MAIN, demo ? 5 : (shop?.rank ?? 0))
+      : '';
+  function checkItemChanges(events: { kind: string; data?: unknown }[]) {
+    const why = multiBranch
+      ? serviceChangesBlock(
+          branding.settings,
+          state.ledger.services,
+          events,
+          activeBranch?.id ?? MAIN,
+          demo ? 5 : (shop?.rank ?? 0),
+        )
+      : '';
+    if (why) throw Error(why);
+  }
   async function save(operation: LedgerEvent) {
     if (!scope) throw new Error('Sign in to a staff workspace first.');
+    checkItemChanges([operation]);
     const target = scope;
     const next = await saveEvent(target, operation, !demo);
     if (activeScope.current !== target) return;
@@ -1153,6 +1182,7 @@ export default function App() {
       (!demo && (!session || !shop || shop.userId !== session.user.id || shop.accessLevel === 0))
     )
       throw new Error('Please wait until the staff workspace is ready.');
+    checkItemChanges(operations);
     const target = scope;
     setBusy(true);
     setMessage('');
@@ -3705,6 +3735,12 @@ export default function App() {
                                 ready={ready}
                                 busy={busy || hasConflict}
                                 onEdit={(id) => setProductEdit(id)}
+                                editBlock={itemEditBlock}
+                                history={
+                                  !demo && (shop?.accessLevel ?? 0) >= 2
+                                    ? { names: branchNames, load: loadItemHistory }
+                                    : undefined
+                                }
                                 actor={catalogueActor}
                                 onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
                                 onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
@@ -3754,6 +3790,7 @@ export default function App() {
                               onSaveCosts={saveCatalogueMany}
                               canManage={canManageTemplates}
                               canEditCosts={canEditCatalogue}
+                              editBlock={itemEditBlock}
                               templates={allTemplates(businessBranding.settings)}
                             />
                           ) : page === 'Business Settings' ? (
@@ -4200,6 +4237,11 @@ export default function App() {
                           ) : page === 'Services' ? (
                             <ServicesPage
                               filterScope={`${scope}:${locationId}`}
+                              history={
+                                !demo && (shop?.accessLevel ?? 0) >= 2
+                                  ? { names: branchNames, load: loadItemHistory }
+                                  : undefined
+                              }
                               templates={allTemplates(businessBranding.settings)}
                               branchPrice={
                                 !demo &&
@@ -4262,13 +4304,7 @@ export default function App() {
                               owners={
                                 multiBranch
                                   ? {
-                                      block: (item) =>
-                                        serviceEditBlock(
-                                          branding.settings,
-                                          item,
-                                          activeBranch?.id ?? MAIN,
-                                          shop?.rank ?? 0,
-                                        ),
+                                      block: itemEditBlock,
                                       ownerName: (item) => {
                                         const owner = branchOf(branding.settings, item.ownerBranch);
                                         return `${owner?.name ?? 'A branch'}'s item`;
@@ -4276,15 +4312,17 @@ export default function App() {
                                       give:
                                         !demo && (shop?.rank ?? 0) >= 4
                                           ? {
-                                              branches: openBranches.filter(
-                                                (b) => b.kind !== 'store' && b.id !== MAIN,
-                                              ),
-                                              set: async (serviceId, branch, reason) => {
+                                              settings: branding.settings,
+                                              set: async ({ service, branch, reason, soldAt: at }) => {
+                                                if (!online)
+                                                  throw Error('Connect to change who owns an item.');
                                                 const { error } = await supabase!.rpc('set_service_owner', {
                                                   p_shop: shop!.id,
-                                                  p_service: serviceId,
+                                                  p_service: service.id,
                                                   p_branch: branch,
                                                   p_reason: reason,
+                                                  p_sold_at: at,
+                                                  p_version: service.version,
                                                 });
                                                 if (error) throw Error(error.message);
                                                 setMessage(ownerMessages[branch ? 'branch' : 'shared']);
@@ -4506,6 +4544,7 @@ export default function App() {
                           key={productEdit}
                           ledger={ledger}
                           initialServiceId={productEdit}
+                          editBlock={itemEditBlock}
                           templates={allTemplates(businessBranding.settings)}
                           actor={salesActor}
                           busy={busy || hasConflict}

@@ -58,7 +58,7 @@ begin
     perform private.assert_sold_here(shop, item);
     raise exception 'Zoo Road''s item sold at main';
   exception when sqlstate 'PT409' then
-    if sqlerrm <> 'Zoo banner XL is sold only at Zoo Road' then raise; end if;
+    if sqlerrm <> 'Zoo banner XL belongs to Zoo Road and is not sold at this branch' then raise; end if;
   end;
 
   -- The General Manager changes either from anywhere, sees the owner, and can make it shared.

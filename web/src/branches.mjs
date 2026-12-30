@@ -157,19 +157,23 @@ export function ownPrices(settings, id) {
   return b.prices ? b.prices === 'own' : settings?.branchPricing === 'perBranch';
 }
 
-/** Follow only explicit catalogue links. A settings link alone never changes the items sold. */
-export function catalogueSource(settings, id) {
+/**
+ * The branches a branch's catalogue comes through, itself first and the source last. Follow only
+ * explicit catalogue links: a settings link alone never changes the items sold.
+ * @returns {string[]}
+ */
+export function cataloguePath(settings, id) {
   const branches = branchesOf(settings);
-  let location = id || MAIN;
-  const visited = new Set();
+  const path = [id || MAIN];
   while (true) {
-    const node = branches.find((b) => b.id === location);
-    if (!node || node.sells !== 'inherit') return location;
-    if (!node.inheritFrom || visited.has(location)) throw Error('Invalid catalogue link.');
-    visited.add(location);
-    location = node.inheritFrom;
+    const node = branches.find((b) => b.id === path[path.length - 1]);
+    if (!node || node.sells !== 'inherit') return path;
+    if (!node.inheritFrom || path.includes(node.inheritFrom)) throw Error('Invalid catalogue link.');
+    path.push(node.inheritFrom);
   }
 }
+/** The branch whose list of items a branch sells. */
+export const catalogueSource = (settings, id) => /** @type {string} */ (cataloguePath(settings, id).at(-1));
 /** Only a branch with its own list automatically adds items created here to that list. */
 export const sellsChosen = (settings, id) => branchOf(settings, id)?.sells === 'chosen';
 
@@ -210,13 +214,63 @@ export function branchCustomersLedger(ledger, settings, id) {
 
 /** Whether an item is sold at a branch. */
 export function soldAt(settings, service, id) {
-  // A branch's own item is sold there and where the catalogue comes from it (branch services). It is
-  // sold there whatever the catalogue's list says (audit 26 Dec 2026, B1); the server does the same.
+  // A branch's own item is sold there and at every branch whose catalogue comes through it, however
+  // many steps (branch services). It is sold there whatever the catalogue's list says (audit 26 Dec
+  // 2026, B1); the server does the same.
+  // The branches it was kept at when it was given away (soldAt) sell it too, with those below them.
   if (service?.ownerBranch)
-    return service.ownerBranch === (id || MAIN) || service.ownerBranch === catalogueSource(settings, id);
+    return cataloguePath(settings, id).some((b) => b === service.ownerBranch || service.soldAt?.includes(b));
   id = catalogueSource(settings, id);
   if (!sellsChosen(settings, id)) return true;
   return Array.isArray(service?.soldAt) && service.soldAt.includes(id);
+}
+
+/** The open branches that sell an item (not stores), in the order of Business Settings → Branches. */
+export const sellingBranches = (settings, service) =>
+  branchesOf(settings)
+    .filter((b) => b.kind !== 'store' && !b.archived && soldAt(settings, service, b.id))
+    .map((b) => b.id);
+
+/**
+ * What changing an item's owner does, before it is saved (Services → Owner; set_service_owner does the
+ * same). Without picks, every branch that sells the item now keeps selling it.
+ * * picks: the branches to save as selling it; those covered by the owner or by a branch above them are
+ *   left out;
+ * * before / after / starts / stops: the open branches that sell it;
+ * * choices: every branch with on, and fixed when it can't be ticked here: 'owner' (the owner always
+ *   sells it), 'all' (sells every shared item), or 'follows' with the branch it follows (from).
+ * @param {any} settings
+ * @param {any} service
+ * @param {string | null} to
+ * @param {string[]} [picks]
+ */
+export function ownerChange(settings, service, to, picks) {
+  const open = branchesOf(settings).filter((b) => b.kind !== 'store' && !b.archived);
+  const before = sellingBranches(settings, service);
+  const above = (id) => cataloguePath(settings, id).slice(1);
+  picks = (picks ?? before.filter((b) => !above(b).some((x) => before.includes(x) || x === to))).filter(
+    (b) => b !== to,
+  );
+  const next = { ...service, ownerBranch: to, soldAt: picks };
+  const after = sellingBranches(settings, next);
+  const choices = open.map((b) => {
+    const on = after.includes(b.id);
+    if (b.id === to) return { id: b.id, name: b.name, on, fixed: 'owner', from: '' };
+    if (!to && b.sells !== 'chosen') {
+      const from = b.sells === 'inherit' ? catalogueSource(settings, b.id) : '';
+      return { id: b.id, name: b.name, on, fixed: from ? 'follows' : 'all', from };
+    }
+    const from = to ? (above(b.id).find((x) => x === to || picks.includes(x)) ?? '') : '';
+    return { id: b.id, name: b.name, on, fixed: from ? 'follows' : '', from };
+  });
+  return {
+    picks,
+    before,
+    after,
+    starts: after.filter((b) => !before.includes(b)),
+    stops: before.filter((b) => !after.includes(b)),
+    choices,
+  };
 }
 
 /**
@@ -479,6 +533,24 @@ export function serviceEditBlock(settings, service, here, rank = 0) {
   if (owner === (here || MAIN)) return '';
   const whose = service.ownerBranch ? (branchOf(settings, owner)?.name ?? 'another branch') : 'the business';
   return `${service.description} belongs to ${whose}. Set this branch's price, or duplicate it to make your own.`;
+}
+/**
+ * Why a set of changes can't be saved here (empty when it can): every change to an existing item must
+ * come from someone allowed to change it. Checked before anything joins the offline queue, whatever
+ * screen it came from; the server checks again (assert_service_editor).
+ */
+export function serviceChangesBlock(settings, services, events, here, rank = 0) {
+  for (const e of events ?? []) {
+    if (!e?.kind?.startsWith('service.') || e.kind === 'service.created') continue;
+    const why = serviceEditBlock(
+      settings,
+      (services ?? []).find((s) => s.id === e.data?.id),
+      here,
+      rank,
+    );
+    if (why) return why;
+  }
+  return '';
 }
 /** Whether a record belongs to the branch (this device's by default). */
 export const inBranch = (record, id = localBranch) => (record?.branchId ?? MAIN) === id;

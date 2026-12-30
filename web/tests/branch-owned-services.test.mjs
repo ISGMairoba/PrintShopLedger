@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chosenItemsLedger,
+  serviceChangesBlock,
   serviceEditBlock,
   setLocalBranch,
   soldAt,
@@ -70,4 +71,29 @@ test('reports can show shared items or one branch’s own items only', async () 
   );
   assert.equal(byItemOwner(ledger, ''), ledger);
   assert.equal(itemOwnerNote('b-zoo0001', { 'b-zoo0001': 'Zoo Road' }), "Zoo Road's own items only.");
+});
+
+test('no kind of change to an item another branch or the business owns can be saved', () => {
+  const items = [shared, zoo];
+  const at = (here, rank, ...events) =>
+    serviceChangesBlock(
+      settings,
+      items,
+      events.map(([kind, id]) => ({ kind, data: { id } })),
+      here,
+      rank,
+    );
+  for (const kind of ['service.updated', 'service.archived', 'service.restored', 'service.display_set']) {
+    for (const rank of [1, 2, 3]) {
+      assert.match(at('b-zoo0001', rank, [kind, 's1']), /belongs to the business/, `${kind} rank ${rank}`);
+      assert.match(at('main', rank, [kind, 's2']), /belongs to Zoo Road/);
+      assert.equal(at('main', rank, [kind, 's1']), '');
+      assert.equal(at('b-zoo0001', rank, [kind, 's2']), '');
+    }
+    for (const rank of [4, 5]) assert.equal(at('b-zoo0001', rank, [kind, 's1']), '');
+  }
+  // One refused change stops the whole set, so half an edit is never queued.
+  assert.match(at('b-zoo0001', 2, ['service.updated', 's2'], ['service.updated', 's1']), /the business/);
+  // New items, stock and everything else are not limited by who owns items.
+  assert.equal(at('b-zoo0001', 2, ['service.created', 's9'], ['material.stock_added', 's1']), '');
 });
