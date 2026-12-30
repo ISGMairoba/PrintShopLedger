@@ -40,9 +40,8 @@ revoke all on function private.stamp_item_owner() from public, anon, authenticat
 -- an owner change made before they were recorded leaves the version one higher.
 create or replace function private.mark_past_item_owners() returns integer
 language plpgsql security definer set search_path to '' as $f$
-declare n integer; was text := current_setting('session_replication_role');
+declare n integer;
 begin
-  perform set_config('session_replication_role', 'replica', true);
   with proven as (
     select s.shop_id, s.id from public.services s
      where s.version = 1
@@ -56,7 +55,6 @@ begin
     and j.created_at >= '2026-12-25 20:00+01'
     and b.shop_id = j.shop_id and jsonb_array_length(case when jsonb_typeof(b.settings->'branches') = 'array' then b.settings->'branches' else '[]' end) > 1;
   get diagnostics n = row_count;
-  perform set_config('session_replication_role', was, true);
   return n;
 end $f$;
 revoke all on function private.mark_past_item_owners() from public, anon, authenticated;
