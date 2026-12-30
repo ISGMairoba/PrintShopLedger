@@ -43,8 +43,11 @@ export default function EditProductsPage({
   canRecordPurchase = false,
   onSaveExpense,
   filterScope = '',
+  editBlock = () => '',
   history,
 }: {
+  /** Why this person can't change an item here ('' when they can): it belongs to another branch or the business. */
+  editBlock?: (service: Service) => string;
   /** An item's recorded changes, read from the server (online only). */
   history?: { names: Record<string, string>; load: (serviceId: string) => Promise<unknown[]> };
   /** Whose filters to remember: user, business and branch. */
@@ -175,6 +178,7 @@ export default function EditProductsPage({
               </thead>
               <tbody>
                 {shown.map(({ service, material, sharedWith }) => {
+                  const blocked = editBlock(service);
                   const low =
                     material &&
                     material.available <= (material.minimumHere ?? material.minimumStock ?? 0) &&
@@ -198,6 +202,7 @@ export default function EditProductsPage({
                           {sharedWith.length ? ` · shared with ${sharedWith.length}` : ''}
                           {service.private ? ' · Private' : ''}
                         </small>
+                        {blocked && <small>{blocked}</small>}
                       </td>
                       <td className="numeric">
                         {material ? (
@@ -212,7 +217,12 @@ export default function EditProductsPage({
                       <td className="numeric">{service.private ? '—' : currency(service.price)}</td>
                       <td>
                         <div className="material-actions">
-                          <button className="text-button" disabled={busy} onClick={() => onEdit(service.id)}>
+                          <button
+                            className="text-button"
+                            disabled={busy || !!blocked}
+                            title={blocked || undefined}
+                            onClick={() => onEdit(service.id)}
+                          >
                             <Icon name="edit" /> Edit
                           </button>
                           {onSaveMany && actor && service.shelfItem && material && (
@@ -227,19 +237,26 @@ export default function EditProductsPage({
                             </button>
                           )}
                           {onSaveMany && actor && (
-                            <button className="text-button" disabled={busy} onClick={() => setLook(service)}>
+                            <button
+                              className="text-button"
+                              disabled={busy || !!blocked}
+                              title={blocked || undefined}
+                              onClick={() => setLook(service)}
+                            >
                               <Icon name="edit" /> Icon, code & tags
                             </button>
                           )}
                           {onSaveMany && actor && activeLists().length > 0 && (
                             <button
                               className="text-button"
-                              disabled={busy}
+                              disabled={busy || !!blocked}
                               data-opens-dialog
                               title={
+                                blocked ||
                                 Object.keys(service.listPrices ?? {})
                                   .map(listName)
-                                  .join(', ') || 'Retail only'
+                                  .join(', ') ||
+                                'Retail only'
                               }
                               onClick={() => setListsFor(service)}
                             >

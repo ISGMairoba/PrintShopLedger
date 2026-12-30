@@ -534,6 +534,24 @@ export function serviceEditBlock(settings, service, here, rank = 0) {
   const whose = service.ownerBranch ? (branchOf(settings, owner)?.name ?? 'another branch') : 'the business';
   return `${service.description} belongs to ${whose}. Set this branch's price, or duplicate it to make your own.`;
 }
+/**
+ * Why a set of changes can't be saved here (empty when it can): every change to an existing item must
+ * come from someone allowed to change it. Checked before anything joins the offline queue, whatever
+ * screen it came from; the server checks again (assert_service_editor).
+ */
+export function serviceChangesBlock(settings, services, events, here, rank = 0) {
+  for (const e of events ?? []) {
+    if (!e?.kind?.startsWith('service.') || e.kind === 'service.created') continue;
+    const why = serviceEditBlock(
+      settings,
+      (services ?? []).find((s) => s.id === e.data?.id),
+      here,
+      rank,
+    );
+    if (why) return why;
+  }
+  return '';
+}
 /** Whether a record belongs to the branch (this device's by default). */
 export const inBranch = (record, id = localBranch) => (record?.branchId ?? MAIN) === id;
 /**
