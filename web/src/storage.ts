@@ -195,3 +195,33 @@ export const saveEvents = (scope: string, events: LedgerEvent[], cloud: boolean)
       pending: cloud ? [...state.pending, ...events] : [],
     };
   });
+
+/** Every key in the offline database (whose copies this device holds). */
+export const databaseKeys = () => run('readonly', (store) => store.keys(''));
+
+/**
+ * Delete one person's whole copy, half-finished downloads included, if `mayClear` agrees. The check
+ * and the deletion are one step, so nothing saved in between can be lost.
+ */
+export async function clearCopy(
+  scope: string,
+  mayClear: (records: { outbox?: unknown; meta?: unknown; old?: unknown; pieces: number }) => boolean,
+): Promise<boolean> {
+  const done = await run('readwrite', async (store) => {
+    const keys = await store.keys(`${scope}|`);
+    const outbox = `${scope}|outbox`,
+      meta = `${scope}|meta`;
+    const safe = mayClear({
+      outbox: await store.get(outbox),
+      meta: await store.get(meta),
+      old: await store.get(scope),
+      pieces: keys.filter((key) => key !== outbox && key !== meta).length,
+    });
+    if (!safe) return false;
+    for (const key of [...keys, scope, ...(await store.keys(`download-v1:["${scope}"`))])
+      await store.delete(key);
+    return true;
+  });
+  if (done) cache.delete(scope);
+  return done;
+}
