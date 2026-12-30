@@ -196,7 +196,8 @@ grant execute on function private.visible_ledger(uuid, jsonb) to authenticated;
 do $mig$
 declare src text; out text; f record;
 begin
-  src := pg_get_functiondef('public.get_ledger(uuid)'::regprocedure);
+  -- Older installations can have CRLF in the stored function body.
+  src := replace(pg_get_functiondef('public.get_ledger(uuid)'::regprocedure), chr(13) || chr(10), chr(10));
   out := replace(src, $a$  perform set_config('psl.ledger', prev, true);
   return result;
 end$a$, $b$  perform set_config('psl.ledger', prev, true);
