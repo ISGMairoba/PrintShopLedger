@@ -101,7 +101,9 @@ export async function sendPending({ read, mutate, check, send, upload, now = () 
       continue;
     }
     const kind = refusalKind(error);
-    if (kind === 'access' || kind === 'offline') throw paused(error.message);
+    // access: they may still be a member with fewer rights, so the caller refreshes their copy first.
+    if (kind === 'access') throw Object.assign(paused(error.message), { access: true });
+    if (kind === 'offline') throw paused(error.message);
     if (kind === 'review') {
       await hold(event, error.message);
       continue;

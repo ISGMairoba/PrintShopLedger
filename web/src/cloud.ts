@@ -232,6 +232,9 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       );
     }
   }
+  // Work refused because this person's access changed keeps waiting (it goes if access comes back), but
+  // their copy must still be brought down to what they may see now. The refusal is reported after.
+  let accessChanged: Error | null = null;
   const { sent, waiting } = await sendPending({
     read: () => readState(scope),
     mutate: (change) => mutateState(scope, change),
@@ -250,11 +253,16 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
         .abortSignal(AbortSignal.timeout(30000));
       return error;
     },
+  }).catch((error) => {
+    if (!error?.access) throw error;
+    accessChanged = error;
+    return { sent: 0, waiting: [] as { id: string }[] };
   });
   await check();
   // Download only what changed since the last sync when this device's copy is exactly the
   // business copy; otherwise (first sync, unsent or held work) everything.
   const before = await readState(scope);
+  if (accessChanged && Date.now() - Date.parse(before.fullSyncAt ?? '') < 10 * 60000) throw accessChanged;
   // Only refused changes are left, and nothing was sent: they need the whole copy each time, so take it
   // every 10 minutes rather than on every check.
   if (
@@ -300,7 +308,7 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
   const now = new Date().toISOString();
   const result = data as { cursor: string; full: boolean; ledger: Partial<Ledger> };
   validateDownload(result, full, before.syncCursor);
-  return mutateState(scope, (current) => {
+  const next = await mutateState(scope, (current) => {
     if (!sameCheckpoint(before, current) || history !== keepChoice(scope))
       throw Error('The saved workspace changed during download. Retry sync.');
     if (current.pending.length && current.cacheBranch && current.cacheBranch !== branch)
@@ -337,6 +345,8 @@ async function synchronize(scope: string, shopId: string, db: SupabaseClient = s
       lastSynced: now,
     };
   });
+  if (accessChanged) throw accessChanged;
+  return next;
 }
 /** Stock between locations (Materials → Stock requests): each a server function, synced after. */
 async function stockCall(name: string, args: Record<string, unknown>) {
