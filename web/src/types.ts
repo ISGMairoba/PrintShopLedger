@@ -972,6 +972,9 @@ export interface Ledger {
   /** With branches: stock requests between locations this person works with. */
   stockRequests?: StockRequest[];
   /** The server's stock valuation per location (Actual cost method). */
+  /** What this copy was given without (private.visible_ledger), and the costs pricing templates needs. */
+  moneyHidden?: { costs: boolean; profit: boolean };
+  templateCosts?: { id: string; costing?: Service['costing']; costPrice?: number | null }[];
   stockValues?: {
     id: string;
     location: string;

@@ -1,3 +1,4 @@
+import { markHiddenCosts } from './hidden-costs.mjs';
 import { validRestockCost } from './actual-cost.mjs';
 import { normalizeCustomer } from './customers.mjs';
 import { materialSnapshot } from './material-display.mjs';
@@ -36,7 +37,7 @@ export function normalizeLedger(ledger) {
 
 // History selection uses sale job IDs only. Keep the slim rows until output.
 export function normalizeSlimLedger(ledger) {
-  return {
+  return markHiddenCosts({
     ...ledger,
     payees: ledger.payees ?? [],
     moneyAccounts: ledger.moneyAccounts ?? [],
@@ -59,7 +60,7 @@ export function normalizeSlimLedger(ledger) {
     // Deleted quotations stay on the server for the record but are not shown anywhere.
     quotations: (ledger.quotations ?? []).filter((q) => q.status !== 'deleted'),
     reminders: ledger.reminders ?? [],
-  };
+  });
 }
 export function validateMaterial(data) {
   // Cost price per unit (kobo; Estimated cost method), optional.
