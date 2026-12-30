@@ -202,6 +202,8 @@ export interface Job {
     changedAt: string;
   }[];
   templateInputs?: Record<string, number | string>;
+  /** Who owned its item when it was sold: a branch, or 'main' for the business (branches.mjs itemOwnerAtSale). */
+  itemOwner?: string;
   /** Costs per unit when the job was sold (kobo), stamped by the business; see profit.mjs. */
   costRates?: { service: number | null; materials: Record<string, number | null>; at?: string };
   templateSnapshot?: TemplateSnapshot;
@@ -1181,6 +1183,8 @@ export interface LocalState {
   cacheBranch?: string;
   syncConflicts?: Record<string, string>;
   /** Changes the server keeps refusing, held for review after a while (sync-refusals.mjs). */
+  /** When the server last accepted a change from this device (sync-refusals.mjs). */
+  syncAcceptedAt?: string;
   syncRefusals?: Record<string, { count: number; firstAt: string; message: string }>;
   ledger: Ledger;
   pending: LedgerEvent[];

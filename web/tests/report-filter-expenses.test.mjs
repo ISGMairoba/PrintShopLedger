@@ -13,10 +13,18 @@ const ledger = () => ({
     { id: 'zoo', description: 'Zoo item', materialId: null, ownerBranch: 'b-zoo0001' },
   ],
   jobs: [
-    { id: 'j1', serviceId: 'shared', amount: 1000000, quantity: 1, productionStatus: 'Added' },
+    {
+      id: 'j1',
+      serviceId: 'shared',
+      itemOwner: 'main',
+      amount: 1000000,
+      quantity: 1,
+      productionStatus: 'Added',
+    },
     {
       id: 'j2',
       serviceId: 'zoo',
+      itemOwner: 'b-zoo0001',
       amount: 1000000,
       quantity: 1,
       productionStatus: 'Added',

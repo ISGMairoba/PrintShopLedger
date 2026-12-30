@@ -1,3 +1,4 @@
+import { refusedChanges } from './sync-refusals.mjs';
 import {
   clearSignedOutCopies,
   noteBusinessSignedOut,
@@ -510,6 +511,7 @@ export default function App() {
     branding.ready ? activeBranch?.id : branchChoice,
     branding.ready && sellsChosen(branding.settings, activeBranch?.id ?? MAIN),
     (shop?.rank ?? 0) < 4,
+    hasBranches(branding.settings),
   );
   const multiBranch = hasBranches(branding.settings);
   // The subscription set in the developer console: banners, pages turned off, read-only or locked.
@@ -733,7 +735,7 @@ export default function App() {
       const next = await downloadBranch(target, shop.id, id, setBranchRecords);
       if (activeScope.current !== target) return;
       storeBranch(target, id);
-      setRequestBranch(id, sellsChosen(businessBranding.settings, id), (shop?.rank ?? 0) < 4);
+      setRequestBranch(id, sellsChosen(businessBranding.settings, id), (shop?.rank ?? 0) < 4, true);
       setBranchChoice(id);
       setState(next);
       setMasterBranch('all');
@@ -1493,6 +1495,8 @@ export default function App() {
     jobConflict
   );
   const heldWork = blockedWork(state);
+  // Changes the server has refused so far (not yet held for review): they wait and are tried again.
+  const refusedWork = refusedChanges(state);
   const hasConflict = legacyConflict || heldWork.eventIds.size > 0;
   // Payment corrections are Sale Adjustments: Admin or higher, online, with that page allowed.
   const canCorrectPayments =
@@ -1546,6 +1550,13 @@ export default function App() {
       const next = await syncLedger(target, shopId);
       slowSyncs.current = 0;
       failedSyncs.current = 0;
+      // The rest synced, so nothing failed: the console still hears why these are waiting.
+      for (const message of new Set(refusedChanges(next).map((r) => r.message)))
+        recordProblem('sync', message, {
+          stack: '',
+          appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev',
+          pending: next.pending.length,
+        });
       if (activeScope.current === target) {
         setState(next);
         channel.current?.postMessage('changed');
@@ -3239,6 +3250,18 @@ export default function App() {
                           <button className="secondary" onClick={() => setPage('Conflict Inbox')}>
                             <Icon name="inbox" /> Open conflict inbox
                           </button>
+                        </div>
+                      )}
+                      {refusedWork.length > 0 && (
+                        <div className="notice notice-warning" role="status">
+                          <strong>
+                            {refusedWork.length === 1
+                              ? '1 change has not been accepted yet'
+                              : `${refusedWork.length} changes have not been accepted yet`}
+                            : {refusedWork[0].message}
+                          </strong>{' '}
+                          It is saved on this device and tried again at every sync. Everything that does not
+                          depend on it still syncs. If it keeps being refused, it goes to review.
                         </div>
                       )}
                       {hasConflict && supervisor && (

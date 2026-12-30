@@ -90,8 +90,14 @@ export function eventResources(event, ledger) {
 export function overlaps(a, b) {
   return a.has('*') || b.has('*') || [...a].some((key) => b.has(key));
 }
-export function blockedWork(state) {
-  const roots = new Set(Object.keys(state.syncConflicts ?? {})),
+/**
+ * The changes that can't go now, and the records they touch: held ones (syncConflicts), any others
+ * given (waiting: refused just now), and whatever depends on them.
+ * @param {any} state
+ * @param {Iterable<string>} [waiting] event ids
+ */
+export function blockedWork(state, waiting = []) {
+  const roots = new Set([...Object.keys(state.syncConflicts ?? {}), ...waiting]),
     resources = new Set(),
     eventIds = new Set();
   for (const event of state.pending) {
@@ -121,7 +127,8 @@ export function assertIndependent(state, event) {
 // Only disputed resources use the local projection; independent records use current cloud data.
 export function projectPending(cloud, state) {
   let ledger = normalizeLedger(cloud);
-  const blocked = blockedWork(state);
+  // A change the server refuses may not fit its copy either: shown from this device's copy, like a hold.
+  const blocked = blockedWork(state, Object.keys(state.syncRefusals ?? {}));
   for (const event of state.pending) if (!blocked.eventIds.has(event.id)) ledger = applyEvent(ledger, event);
   const has = (kind, id) => blocked.resources.has(kind + ':' + id) || blocked.resources.has('*');
   const overlay = (name, kind) => {
