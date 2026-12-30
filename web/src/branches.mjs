@@ -512,14 +512,17 @@ export function baseService(service) {
 let localBranch = MAIN;
 let localChosen = false;
 let localOwns = true;
+let localMany = false;
 /**
  * The device's branch; chosen = it sells only the items chosen for it (new items are sold there);
- * owns = items made here belong to the branch (everyone below General Manager; the server does the same).
+ * owns = items made here belong to the branch (everyone below General Manager; the server does the same);
+ * many = the business has branches, so sales record who owned the item.
  */
-export function setLocalBranch(id, chosen = false, owns = true) {
+export function setLocalBranch(id, chosen = false, owns = true, many = false) {
   localBranch = id || MAIN;
   localChosen = !!chosen;
   localOwns = !!owns;
+  localMany = !!many;
 }
 export const localBranchId = () => localBranch;
 
@@ -667,9 +670,25 @@ export function branchLedger(ledger, id = localBranch) {
   }
   return out;
 }
+/**
+ * Mark each new sale (or one corrected to another item) with who owns its item now, for reports. The
+ * server marks it again from its own record of owners at the time of the sale.
+ */
+function tagItemOwners(before, after) {
+  if (!localMany || !Array.isArray(after?.jobs) || before?.jobs === after.jobs) return after;
+  const known = new Map((before?.jobs ?? []).map((j) => [j.id, j]));
+  const changed = (j) => j.serviceId && known.get(j.id)?.serviceId !== j.serviceId;
+  if (!after.jobs.some(changed)) return after;
+  const owner = new Map((after.services ?? []).map((s) => [s.id, s.ownerBranch || MAIN]));
+  return {
+    ...after,
+    jobs: after.jobs.map((j) => (changed(j) ? { ...j, itemOwner: owner.get(j.serviceId) ?? MAIN } : j)),
+  };
+}
 /** Tag records an operation just added with this device's branch (the main branch needs no tag). */
 export function tagNewRecords(before, after, id = localBranch) {
   if (before === after) return after;
+  after = tagItemOwners(before, after);
   if (
     id === MAIN &&
     before.teamPayouts === after.teamPayouts &&
@@ -761,8 +780,36 @@ export function saveTemplateList(settings, id, templates) {
 
 // ---- Reports by whose items (plans/branch-services.md) ----
 export const SHARED_ITEMS = '__shared';
+export const NOT_RECORDED = '__unknown';
+// Items can belong to a branch since this moment (migration 20261225080000). Every item sold before it
+// was the business's.
+const OWNERS_SINCE = Date.parse('2026-12-25T19:00:00Z');
 /**
- * Only the jobs for shared items (SHARED_ITEMS) or one branch's own items ('' = every job).
+ * Who owned a job's item when it was sold: a branch, 'main' for the business (a shared item, or no item
+ * at all), or '' when it was not recorded and can't be proved. It never depends on who owns it now.
+ * @param {any} job
+ * @returns {string}
+ */
+export function itemOwnerAtSale(job) {
+  if (job.itemOwner) return job.itemOwner;
+  return !job.serviceId || Date.parse(job.createdAt) < OWNERS_SINCE ? MAIN : '';
+}
+const ownerGroup = (job) => {
+  const owner = itemOwnerAtSale(job);
+  return owner === MAIN ? SHARED_ITEMS : owner || NOT_RECORDED;
+};
+/** The groups to choose from: none while every sale and item is shared. */
+export function itemOwnerPicks(ledger) {
+  const l = /** @type {any} */ (ledger);
+  const sold = new Set((l.jobs ?? []).map(ownerGroup));
+  const branches = new Set((l.services ?? []).map((s) => s.ownerBranch).filter(Boolean));
+  for (const g of sold) if (g !== SHARED_ITEMS && g !== NOT_RECORDED) branches.add(g);
+  if (!branches.size) return [];
+  return [SHARED_ITEMS, ...branches, ...(sold.has(NOT_RECORDED) ? [NOT_RECORDED] : [])];
+}
+/**
+ * Only the jobs for shared items (SHARED_ITEMS), one branch's own items, or those whose owner was not
+ * recorded ('' = every job), by who owned the item when it was sold.
  * @template T
  * @param {T} ledger
  * @param {string} pick
@@ -771,12 +818,14 @@ export const SHARED_ITEMS = '__shared';
 export function byItemOwner(ledger, pick) {
   if (!pick) return ledger;
   const l = /** @type {any} */ (ledger);
-  const owner = new Map((l.services ?? []).map((s) => [s.id, s.ownerBranch ?? '']));
-  const want = pick === SHARED_ITEMS ? '' : pick;
-  const jobs = (l.jobs ?? []).filter((j) => (owner.get(j.serviceId) ?? '') === want);
+  const jobs = (l.jobs ?? []).filter((j) => ownerGroup(j) === pick);
   // allJobs: shared expenses are split across every order before filtering (profit.mjs).
   return /** @type {T} */ ({ ...l, allJobs: l.allJobs ?? l.jobs, jobs });
 }
 /** The words for a report filtered by whose items. */
 export const itemOwnerNote = (pick, names = {}) =>
-  pick === SHARED_ITEMS ? 'Shared items only.' : `${names[pick] ?? 'One branch'}'s own items only.`;
+  pick === SHARED_ITEMS
+    ? 'Only items the business shared when they were sold.'
+    : pick === NOT_RECORDED
+      ? "Only sales whose item's owner was not recorded."
+      : `Only items that were ${names[pick] ?? 'one branch'}'s own when they were sold.`;

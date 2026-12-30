@@ -2,7 +2,7 @@ import { customerInfo } from './customer-privacy.mjs';
 import { currency, documentCurrency } from './screen-money';
 import { partnerReport, partnerSections } from './partner-report.mjs';
 import { RETAIL_ONLY, activeLists, onPriceList, priceListFilterNote } from './price-lists.mjs';
-import { SHARED_ITEMS, byItemOwner, itemOwnerNote } from './branches.mjs';
+import { NOT_RECORDED, SHARED_ITEMS, byItemOwner, itemOwnerNote, itemOwnerPicks } from './branches.mjs';
 import { useMessages } from './MessagesContext';
 import {
   createContext,
@@ -2387,17 +2387,20 @@ function ItemOwnerFilter({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const owners = [...new Set(ledger.services.map((s) => s.ownerBranch).filter((b): b is string => !!b))];
-  if (!owners.length) return null;
+  const picks = itemOwnerPicks(ledger);
+  if (!picks.length) return null;
   return (
     <label>
-      Items
+      Items (owner when sold)
       <select aria-label="Items" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Every item</option>
-        <option value={SHARED_ITEMS}>Shared items</option>
-        {owners.map((id) => (
+        {picks.map((id) => (
           <option key={id} value={id}>
-            {names[id] ?? id}'s own items
+            {id === SHARED_ITEMS
+              ? 'Shared items'
+              : id === NOT_RECORDED
+                ? 'Owner not recorded'
+                : `${names[id] ?? id}'s own items`}
           </option>
         ))}
       </select>

@@ -140,6 +140,7 @@ try {
               service: 'Print',
               description: 'Kano job',
               amount: 1000,
+              serviceId: 'bbbbbbbb-0000-4000-8000-000000000001',
               createdAt: now,
               productionStatus: 'Added',
               version: 1,
@@ -150,6 +151,8 @@ try {
               service: 'Print',
               description: 'Zoo job',
               amount: 2000,
+              serviceId: 'bbbbbbbb-0000-4000-8000-000000000001',
+              itemOwner: 'b-zoo0000001',
               createdAt: now,
               productionStatus: 'Added',
               version: 1,
@@ -247,6 +250,26 @@ try {
     await page.screenshot({ path: `/tmp/item-history-${width}.png` });
     await page.keyboard.press('Escape');
   }
+  // Reports group past sales by who owned the item when it was sold, not by who owns it now.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.keyboard.press('Escape');
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Reports' }).click();
+  await page.getByText('Profit', { exact: true }).click();
+  const items = page.getByLabel('Items', { exact: true });
+  await items.waitFor();
+  assert.deepEqual(await items.locator('option').allInnerTexts(), [
+    'Every item',
+    'Shared items',
+    "Zoo Road's own items",
+    'Owner not recorded',
+  ]);
+  await items.selectOption({ label: "Zoo Road's own items" });
+  await page
+    .getByText(/20\.00/)
+    .first()
+    .waitFor();
+  assert.equal(await page.getByText(/₦10\.00|₦30\.00/).count(), 0);
+  await page.screenshot({ path: '/tmp/item-owner-report.png' });
   assert.deepEqual(errors, []);
   console.log('Item owner passed');
 } catch (error) {

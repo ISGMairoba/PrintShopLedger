@@ -503,6 +503,7 @@ export default function App() {
     branding.ready ? activeBranch?.id : branchChoice,
     branding.ready && sellsChosen(branding.settings, activeBranch?.id ?? MAIN),
     (shop?.rank ?? 0) < 4,
+    hasBranches(branding.settings),
   );
   const multiBranch = hasBranches(branding.settings);
   // The subscription set in the developer console: banners, pages turned off, read-only or locked.
@@ -726,7 +727,7 @@ export default function App() {
       const next = await downloadBranch(target, shop.id, id, setBranchRecords);
       if (activeScope.current !== target) return;
       storeBranch(target, id);
-      setRequestBranch(id, sellsChosen(businessBranding.settings, id), (shop?.rank ?? 0) < 4);
+      setRequestBranch(id, sellsChosen(businessBranding.settings, id), (shop?.rank ?? 0) < 4, true);
       setBranchChoice(id);
       setState(next);
       setMasterBranch('all');
