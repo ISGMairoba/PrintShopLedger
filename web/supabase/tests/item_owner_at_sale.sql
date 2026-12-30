@@ -46,8 +46,8 @@ begin
   update public.jobs set metadata = metadata || jsonb_build_object('serviceId', card), created_at = '2026-12-26 10:00+01' where id = offline;
   -- card: changed owner with nothing recorded (as before this was kept).
   delete from public.service_owner_changes where shop_id = shop;
-  set local session_replication_role = origin;
   perform private.mark_past_item_owners();
+  set local session_replication_role = origin;
   if (select metadata->>'itemOwner' from public.jobs where id = early) is distinct from 'main' then raise exception 'A provable sale was not marked'; end if;
   if (select metadata ? 'itemOwner' from public.jobs where id = offline) then raise exception 'An owner was guessed'; end if;
 end $test$;
