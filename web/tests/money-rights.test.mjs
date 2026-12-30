@@ -76,7 +76,7 @@ test('changes someone may not make are refused before they are queued', () => {
   const item = {
     id: 's',
     price: 500,
-    packPrices: [{ size: 10, price: 4000 }],
+    packPrices: [{ quantity: 10, price: 4000 }],
     priceTiers: [],
     costing: { key: 'card', amount: 100, per: 1 },
     listPrices: {},
@@ -84,7 +84,7 @@ test('changes someone may not make are refused before they are queued', () => {
   const ledger = { services: [item], materials: [{ id: 'm', costPrice: 20 }] };
   const block = (rights, kind, data) => moneyChangesBlock({ ...rights }, ledger, [{ kind, data }]);
   const none = { seeCosts: false, editCosts: false, editPrices: false, seeProfit: false };
-  const same = { id: 's', price: 500, packPrices: [{ price: 4000, size: 10 }], priceTiers: [] };
+  const same = { id: 's', price: 500, packPrices: [{ price: 4000, quantity: 10 }], priceTiers: [] };
   assert.equal(block(none, 'service.updated', { ...same, costing: item.costing }), '');
   assert.equal(block(none, 'service.updated', { ...same, costing: { key: 'card' } }), '', 'A hidden cost');
   assert.match(block(none, 'service.updated', { ...same, price: 501 }), /selling prices/);
