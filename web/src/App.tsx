@@ -1,6 +1,14 @@
 import { baseService } from './branches.mjs';
 import { ALL_RIGHTS, moneyChangesBlock, moneyRights } from './money-rights.mjs';
 import { MoneyRightsProvider } from './MoneyRights';
+import { refusedChanges } from './sync-refusals.mjs';
+import {
+  clearSignedOutCopies,
+  noteBusinessSignedOut,
+  noteSignedIn,
+  noteSignedOut,
+  copyInUse,
+} from './device-cleanup-run';
 import { customersHidden, setCustomersHidden, customerInfo } from './customer-privacy.mjs';
 import ShareChooser from './ShareChooser';
 import SearchSelect from './SearchSelect';
@@ -25,6 +33,7 @@ import {
   settingsForBranch,
   templateOwner,
   saveTemplateList,
+  serviceChangesBlock,
   serviceEditBlock,
   branchOf,
 } from './branches.mjs';
@@ -500,6 +509,7 @@ export default function App() {
     branding.ready ? activeBranch?.id : branchChoice,
     branding.ready && sellsChosen(branding.settings, activeBranch?.id ?? MAIN),
     (shop?.rank ?? 0) < 4,
+    hasBranches(branding.settings),
   );
   const multiBranch = hasBranches(branding.settings);
   // The subscription set in the developer console: banners, pages turned off, read-only or locked.
@@ -736,7 +746,7 @@ export default function App() {
       const next = await downloadBranch(target, shop.id, id, setBranchRecords);
       if (activeScope.current !== target) return;
       storeBranch(target, id);
-      setRequestBranch(id, sellsChosen(businessBranding.settings, id), (shop?.rank ?? 0) < 4);
+      setRequestBranch(id, sellsChosen(businessBranding.settings, id), (shop?.rank ?? 0) < 4, true);
       setBranchChoice(id);
       setState(next);
       setMasterBranch('all');
@@ -794,6 +804,16 @@ export default function App() {
         .map(({ id, name }) => ({ id, name })),
     [openBranches],
   );
+  /** Services and Products → History: an item's recorded changes. */
+  const loadItemHistory = async (serviceId: string) => {
+    if (!online) throw Error('Connect to see the history of an item.');
+    const { data, error } = await supabase!.rpc('get_item_history', {
+      p_shop: shop!.id,
+      p_service: serviceId,
+    });
+    if (error) throw Error(error.message);
+    return (data ?? []) as unknown[];
+  };
   const saveItemBranches = async (serviceId: string, branchIds: string[]) => {
     const { error } = await supabase!.rpc('set_item_branches', {
       p_shop: shop!.id,
@@ -1027,8 +1047,26 @@ export default function App() {
   async function holdJob(job: Job, hold: HoldChange) {
     await save(holdEvent(job, hold, catalogueActor) as LedgerEvent);
   }
+  /** Refuse a change to an item this person may not change here, before it joins the offline queue. */
+  const itemEditBlock = (item: Service) =>
+    multiBranch
+      ? serviceEditBlock(branding.settings, item, activeBranch?.id ?? MAIN, demo ? 5 : (shop?.rank ?? 0))
+      : '';
+  function checkItemChanges(events: { kind: string; data?: unknown }[]) {
+    const why = multiBranch
+      ? serviceChangesBlock(
+          branding.settings,
+          state.ledger.services,
+          events,
+          activeBranch?.id ?? MAIN,
+          demo ? 5 : (shop?.rank ?? 0),
+        )
+      : '';
+    if (why) throw Error(why);
+  }
   async function save(operation: LedgerEvent) {
     if (!scope) throw new Error('Sign in to a staff workspace first.');
+    checkItemChanges([operation]);
     const target = scope;
     const next = await saveEvent(target, operation, !demo);
     if (activeScope.current !== target) return;
@@ -1166,6 +1204,7 @@ export default function App() {
     )
       throw new Error('Please wait until the staff workspace is ready.');
     checkMoneyChanges(operations);
+    checkItemChanges(operations);
     const target = scope;
     setBusy(true);
     setMessage('');
@@ -1439,6 +1478,7 @@ export default function App() {
       if (activeScope.current !== target)
         throw Error('Handover saved. Sign in as the receiving user to continue.');
       await supabase!.auth.signOut({ scope: 'local' });
+      noteSignedOut(target);
       freshPassword.current = true;
       const { error: sessionError } = await supabase!.auth.setSession({
         access_token: data.access_token,
@@ -1475,6 +1515,8 @@ export default function App() {
     jobConflict
   );
   const heldWork = blockedWork(state);
+  // Changes the server has refused so far (not yet held for review): they wait and are tried again.
+  const refusedWork = refusedChanges(state);
   const hasConflict = legacyConflict || heldWork.eventIds.size > 0;
   // Payment corrections are Sale Adjustments: Admin or higher, online, with that page allowed.
   const canCorrectPayments =
@@ -1528,6 +1570,13 @@ export default function App() {
       const next = await syncLedger(target, shopId);
       slowSyncs.current = 0;
       failedSyncs.current = 0;
+      // The rest synced, so nothing failed: the console still hears why these are waiting.
+      for (const message of new Set(refusedChanges(next).map((r) => r.message)))
+        recordProblem('sync', message, {
+          stack: '',
+          appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev',
+          pending: next.pending.length,
+        });
       if (activeScope.current === target) {
         setState(next);
         channel.current?.postMessage('changed');
@@ -2260,9 +2309,11 @@ export default function App() {
   const settingsKnownEarly = branding.ready || branding.version > 0;
   // PIN lock (My Account → PIN): the screen locks without signing out, and the PIN unlocks it on
   // this device, online or not. People without a PIN are signed out as before.
-  const signOutStaff = (text: string) =>
+  // left: they signed out (not only locked), so their copy may be cleared (device-cleanup.mjs).
+  const signOutStaff = (text: string, left = false) =>
     supabase!.auth.signOut({ scope: 'local' }).then(({ error }: { error: unknown }) => {
       if (error) return;
+      if (left && scope) noteSignedOut(scope);
       setSwitchUser(false);
       setSession(null);
       setMessage(text, 'info');
@@ -2348,12 +2399,55 @@ export default function App() {
     lockChoices.rememberDays,
     lockChoices.rememberMax,
   ]);
+  // Whose copies this device may no longer keep (device-cleanup.mjs). A window using a copy says so, so
+  // that no other window clears it from under an unsaved form.
+  const [cleanupTick, setCleanupTick] = useState(0);
+  const [keptCopies, setKeptCopies] = useState<{ scope: string; why: string[] }[]>([]);
+  useEffect(() => {
+    if (demo || !scope) return;
+    noteSignedIn(scope);
+    return copyInUse(scope);
+  }, [demo, scope]);
+  const signedInAs = session?.user.id ?? '';
+  useEffect(() => {
+    if (demo) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const run = async () => {
+      let open = false;
+      try {
+        const { kept } = await clearSignedOutCopies(signedInAs);
+        if (!live) return;
+        open = kept.some((k) => k.why.includes('open'));
+        setKeptCopies(kept);
+      } catch {
+        // Nothing is cleared when the device's storage can't be read.
+      }
+      // Again soon when another window still had one open; else hourly, for copies kept for a time.
+      if (live) timer = setTimeout(run, open ? 30000 : 3600000);
+    };
+    timer = setTimeout(run, 1500);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [demo, signedInAs, scope, cleanupTick]);
+  // Access to the business was taken away: their copy is no longer theirs to keep.
+  useEffect(() => {
+    if (demo || !online || !session || !baseShop || workspaceLookup.status !== 'ready') return;
+    if (workspaceLookup.key !== workspaceIdentity || baseShop.accessLevel > 0) return;
+    noteSignedOut(`${session.user.id}:${baseShop.id}`);
+    void clearSignedOutCopies('');
+  }, [demo, online, session, baseShop, workspaceLookup, workspaceIdentity]);
   // Signing the business out of this device forgets everyone it remembered for that business.
   const lastShop = useRef('');
   useEffect(() => {
     if (shop?.id && businessSession) lastShop.current = shop.id;
     else if (!businessSession && lastShop.current) {
-      void forgetEveryone(lastShop.current);
+      const left = lastShop.current;
+      void forgetEveryone(left)
+        .then(() => noteBusinessSignedOut(left))
+        .then(() => setCleanupTick((n) => n + 1));
       lastShop.current = '';
     }
   }, [shop?.id, businessSession]);
@@ -2729,7 +2823,7 @@ export default function App() {
           // off forgets everyone, so anyone still listed may be offered.)
           if (!demo && supabase && (await isRemembered())) return stepAway();
           await pinLock.clear();
-          signOutStaff('Signed out. The next person can sign in.');
+          signOutStaff('Signed out. The next person can sign in.', true);
         }}
         loadPeople={!demo && supabase ? loadOthers : undefined}
         onSwitchTo={async (userId, pin) => {
@@ -2771,7 +2865,7 @@ export default function App() {
       <AuthShell>
         <h1>No active branch</h1>
         <p>Ask your manager to assign you to an open branch.</p>
-        <button type="button" onClick={() => void signOutStaff('Signed out.')}>
+        <button type="button" onClick={() => void signOutStaff('Signed out.', true)}>
           Sign out
         </button>
       </AuthShell>
@@ -2966,6 +3060,7 @@ export default function App() {
                                   const { error } = await supabase!.auth.signOut({ scope: 'local' });
                                   if (error) setMessage(error.message, 'error');
                                   else {
+                                    if (scope) noteSignedOut(scope);
                                     setSession(null);
                                     setMessage('User signed out. Business remains signed in.');
                                   }
@@ -3090,7 +3185,9 @@ export default function App() {
                           title={pinLock.shortPin ? 'Choose a longer PIN' : 'Set your PIN'}
                           busy={busy}
                           closeLabel="Sign out"
-                          onClose={() => void signOutStaff('Signed out. Set a PIN next time you sign in.')}
+                          onClose={() =>
+                            void signOutStaff('Signed out. Set a PIN next time you sign in.', true)
+                          }
                         >
                           <p>
                             {pinLock.shortPin
@@ -3173,6 +3270,18 @@ export default function App() {
                           <button className="secondary" onClick={() => setPage('Conflict Inbox')}>
                             <Icon name="inbox" /> Open conflict inbox
                           </button>
+                        </div>
+                      )}
+                      {refusedWork.length > 0 && (
+                        <div className="notice notice-warning" role="status">
+                          <strong>
+                            {refusedWork.length === 1
+                              ? '1 change has not been accepted yet'
+                              : `${refusedWork.length} changes have not been accepted yet`}
+                            : {refusedWork[0].message}
+                          </strong>{' '}
+                          It is saved on this device and tried again at every sync. Everything that does not
+                          depend on it still syncs. If it keeps being refused, it goes to review.
                         </div>
                       )}
                       {hasConflict && supervisor && (
@@ -3639,6 +3748,8 @@ export default function App() {
                                 />
                               )}
                               <DeviceStorageCard
+                                person={demo ? '' : (session?.user.id ?? '')}
+                                keptCopies={keptCopies}
                                 lastVerifiedAt={state.lastVerifiedAt ?? state.fullSyncAt}
                                 pending={state.pending.length}
                                 lastSynced={state.lastSynced}
@@ -3665,6 +3776,12 @@ export default function App() {
                                 ready={ready}
                                 busy={busy || hasConflict}
                                 onEdit={(id) => setProductEdit(id)}
+                                editBlock={itemEditBlock}
+                                history={
+                                  !demo && (shop?.accessLevel ?? 0) >= 2
+                                    ? { names: branchNames, load: loadItemHistory }
+                                    : undefined
+                                }
                                 actor={catalogueActor}
                                 onSaveMany={canEditCatalogue ? saveCatalogueMany : undefined}
                                 onSaveStock={demo || shop?.role !== 'cashier' ? saveCatalogue : undefined}
@@ -3714,6 +3831,7 @@ export default function App() {
                               onSaveCosts={saveCatalogueMany}
                               canManage={canManageTemplates}
                               canEditCosts={canEditCatalogue && rights.editCosts}
+                              editBlock={itemEditBlock}
                               templates={allTemplates(businessBranding.settings)}
                             />
                           ) : page === 'Business Settings' ? (
@@ -4166,6 +4284,11 @@ export default function App() {
                           ) : page === 'Services' ? (
                             <ServicesPage
                               filterScope={`${scope}:${locationId}`}
+                              history={
+                                !demo && (shop?.accessLevel ?? 0) >= 2
+                                  ? { names: branchNames, load: loadItemHistory }
+                                  : undefined
+                              }
                               templates={allTemplates(businessBranding.settings)}
                               branchPrice={
                                 !demo &&
@@ -4228,13 +4351,7 @@ export default function App() {
                               owners={
                                 multiBranch
                                   ? {
-                                      block: (item) =>
-                                        serviceEditBlock(
-                                          branding.settings,
-                                          item,
-                                          activeBranch?.id ?? MAIN,
-                                          shop?.rank ?? 0,
-                                        ),
+                                      block: itemEditBlock,
                                       ownerName: (item) => {
                                         const owner = branchOf(branding.settings, item.ownerBranch);
                                         return `${owner?.name ?? 'A branch'}'s item`;
@@ -4242,15 +4359,17 @@ export default function App() {
                                       give:
                                         !demo && (shop?.rank ?? 0) >= 4
                                           ? {
-                                              branches: openBranches.filter(
-                                                (b) => b.kind !== 'store' && b.id !== MAIN,
-                                              ),
-                                              set: async (serviceId, branch, reason) => {
+                                              settings: branding.settings,
+                                              set: async ({ service, branch, reason, soldAt: at }) => {
+                                                if (!online)
+                                                  throw Error('Connect to change who owns an item.');
                                                 const { error } = await supabase!.rpc('set_service_owner', {
                                                   p_shop: shop!.id,
-                                                  p_service: serviceId,
+                                                  p_service: service.id,
                                                   p_branch: branch,
                                                   p_reason: reason,
+                                                  p_sold_at: at,
+                                                  p_version: service.version,
                                                 });
                                                 if (error) throw Error(error.message);
                                                 setMessage(ownerMessages[branch ? 'branch' : 'shared']);
@@ -4472,6 +4591,7 @@ export default function App() {
                           key={productEdit}
                           ledger={ledger}
                           initialServiceId={productEdit}
+                          editBlock={itemEditBlock}
                           templates={allTemplates(businessBranding.settings)}
                           actor={salesActor}
                           busy={busy || hasConflict}

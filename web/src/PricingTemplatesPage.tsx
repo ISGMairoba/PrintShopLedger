@@ -47,6 +47,7 @@ export default function PricingTemplatesPage({
   onSaveCosts,
   canManage,
   canEditCosts,
+  editBlock = () => '',
   templates = settings.pricing.templates,
   inherited,
   catalogueLabel,
@@ -68,6 +69,8 @@ export default function PricingTemplatesPage({
   templates?: { name: string; archived?: boolean }[];
   /** May add private costs (catalogue editing). */
   canEditCosts: boolean;
+  /** Why this person can't change an item here ('' when they can). */
+  editBlock?: (service: Service) => string;
   inherited?: boolean;
   catalogueLabel?: string;
 }) {
@@ -688,7 +691,8 @@ export default function PricingTemplatesPage({
                                 <button
                                   type="button"
                                   className="text-button"
-                                  disabled={!ready || busy}
+                                  disabled={!ready || busy || !!editBlock(s)}
+                                  title={editBlock(s) || undefined}
                                   onClick={() => {
                                     setEditingCost(s);
                                     setCostKey(s.costing?.key ?? '');

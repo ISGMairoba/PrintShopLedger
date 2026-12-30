@@ -50,6 +50,18 @@ try {
     };
     let member = null; // the first sign-in is a business account: not on the team
     const calls = [];
+    const recoveries = [];
+    const removed = [
+      {
+        id: 'removed-1',
+        name: 'Former Studio',
+        reason: 'Closed',
+        madeBy: 'Owner',
+        madeAt: now,
+        rows: 24,
+        bytes: 1500,
+      },
+    ];
     let settingsVersion = 5,
       settings = { ...defaultBranding(), businessName: 'Mairoba Studios' };
     const saved = [];
@@ -63,7 +75,27 @@ try {
       else if (path === '/auth/v1/user') result = user;
       else if (path === '/auth/v1/logout') result = {};
       else if (path.endsWith('/console_whoami')) result = member;
-      else if (path.endsWith('/console_businesses'))
+      else if (path.endsWith('/console_payment_ledger')) {
+        const body = route.request().postDataJSON();
+        const rows = [
+          {
+            id: 'p1',
+            shopId: shop,
+            business: 'Mairoba Studios',
+            receiptNo: 12,
+            amount: 250000,
+            paidOn: now.slice(0, 10),
+            method: 'Transfer',
+            reference: 'BANK-12',
+            planName: 'Standard',
+            extendedTo: null,
+            note: '',
+            recordedAt: now,
+            recordedBy: 'Owner',
+          },
+        ];
+        result = { rows: rows.slice(0, body.p_limit), count: 1, validCount: 1, collected: 250000 };
+      } else if (path.endsWith('/console_businesses'))
         result = [
           {
             id: shop,
@@ -154,8 +186,13 @@ try {
           })),
         };
       else if (path.endsWith('/console_removal')) result = null;
-      else if (path.endsWith('/console_removed_businesses')) result = [];
-      else if (path.endsWith('/console_business_backups'))
+      else if (path.endsWith('/console_removed_businesses')) result = removed;
+      else if (path.endsWith('/console_recover_business')) {
+        const body = route.request().postDataJSON();
+        recoveries.push([body.p_backup, body.p_name, body.p_reason]);
+        removed.pop();
+        result = { shop, rows: 24 };
+      } else if (path.endsWith('/console_business_backups'))
         result = [
           {
             id: 'b1',
@@ -175,6 +212,35 @@ try {
         const body = route.request().postDataJSON();
         saved.push(['reset', body.p_name, body.p_reason]);
         result = { backup: 'b2', rows: 120 };
+      } else if (path.endsWith('/console_activity_page')) {
+        const body = route.request().postDataJSON();
+        const rows = [
+          {
+            id: 'a1',
+            shopId: shop,
+            business: 'Mairoba Studios',
+            actorName: 'Owner',
+            action: 'business.viewed',
+            reason: null,
+            details: {},
+            at: now,
+          },
+          {
+            id: 'a2',
+            shopId: shop,
+            business: 'Mairoba Studios',
+            actorName: 'Owner',
+            action: 'device.fresh-copy',
+            reason: null,
+            details: { device: 'Chrome on Android', id: 'd1' },
+            at: now,
+          },
+        ].filter(
+          (a) =>
+            (!body.p_device || a.details.id === body.p_device) &&
+            (!body.p_query || JSON.stringify(a).toLowerCase().includes(body.p_query.toLowerCase())),
+        );
+        result = { rows, count: rows.length, actors: ['Owner'], kinds: ['business', 'device'] };
       } else if (path.endsWith('/console_activity'))
         result = [
           {
@@ -221,10 +287,11 @@ try {
         saved.push(['staff', body.p_action, body.p_data.id, body.p_data.role ?? null]);
         reasons.push(body.p_data.reason ?? null);
         result = null;
-      } else if (path.endsWith('/console_devices'))
-        result = [
+      } else if (path.endsWith('/console_devices') || path.endsWith('/console_devices_page')) {
+        const rows = [
           {
             id: 'd1',
+            openProblems: 1,
             name: 'Chrome on Android',
             userLabel: 'Ada',
             appVersion: 'abc1234 2026-10-27',
@@ -239,6 +306,7 @@ try {
           },
           {
             id: 'd2',
+            openProblems: 0,
             name: 'Safari on iPhone',
             userLabel: 'Tunde',
             appVersion: 'abc1234 2026-10-27',
@@ -255,7 +323,18 @@ try {
             syncError: 'Incomplete branch download.',
           },
         ];
-      else if (path.endsWith('/console_device_action')) {
+        if (path.endsWith('/console_devices_page')) {
+          const body = route.request().postDataJSON();
+          const filtered = rows
+            .filter(
+              (d) =>
+                (body.p_state !== 'failing' || d.syncFailures) &&
+                (!body.p_query || JSON.stringify(d).toLowerCase().includes(body.p_query.toLowerCase())),
+            )
+            .map((d) => ({ ...d, shopId: shop, business: 'Mairoba Studios' }));
+          result = { rows: filtered, count: filtered.length };
+        } else result = rows;
+      } else if (path.endsWith('/console_device_action')) {
         const body = route.request().postDataJSON();
         saved.push(['device', body.p_action, body.p_device]);
         result = null;
@@ -346,8 +425,8 @@ try {
       else if (path.endsWith('/console_save_receipt_issuer')) {
         saved.push(['issuer', route.request().postDataJSON().p_issuer.phone]);
         result = null;
-      } else if (path.endsWith('/console_problems'))
-        result = [
+      } else if (path.endsWith('/console_problems') || path.endsWith('/console_problems_page')) {
+        const rows = [
           {
             id: 'pr1',
             shopId: shop,
@@ -366,7 +445,17 @@ try {
             resolvedBy: null,
           },
         ];
-      else if (path.endsWith('/console_problem_action')) {
+        if (path.endsWith('/console_problems_page')) {
+          const body = route.request().postDataJSON();
+          const filtered = rows.filter(
+            (p) =>
+              (!body.p_device || p.deviceId === body.p_device) &&
+              (!body.p_kind || p.kind === body.p_kind) &&
+              (!body.p_query || JSON.stringify(p).toLowerCase().includes(body.p_query.toLowerCase())),
+          );
+          result = { rows: filtered, count: filtered.length };
+        } else result = rows;
+      } else if (path.endsWith('/console_problem_action')) {
         const body = route.request().postDataJSON();
         saved.push(['problem', body.p_action, body.p_id]);
         result = null;
@@ -420,14 +509,51 @@ try {
     // A business account is refused.
     await signIn();
     await page.getByRole('alert').filter({ hasText: 'not on the console team' }).waitFor();
+    member = { userId: id, role: 'support', name: 'Support', email: 'team@example.invalid' };
+    await signIn();
+    await page.getByRole('button', { name: 'Businesses', exact: true }).click();
+    const backups = page.getByRole('table', { name: 'Removed businesses' });
+    await backups.waitFor();
+    assert.match(await backups.innerText(), /Former Studio/);
+    assert.equal(await page.getByRole('button', { name: 'Bring back' }).count(), 0);
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await page.getByLabel('Console email', { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).search, '');
     member = { userId: id, role: 'owner', name: 'Owner', email: 'team@example.invalid' };
     await signIn();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    await page.getByRole('button', { name: /Subscription collections.*₦2,500.00/ }).click();
+    await page.getByRole('table', { name: 'Subscription payments' }).waitFor();
+    assert.match(await page.getByRole('table', { name: 'Subscription payments' }).innerText(), /PSL-000012/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const searchPayments = page.getByPlaceholder('Business, reference or receipt');
+    await searchPayments.fill('BANK-12');
+    await page.getByText('Apply filters to update these totals.').waitFor();
+    await searchPayments.fill('');
+    await page.getByText('Apply filters to update these totals.').waitFor({ state: 'detached' });
+    await page.getByRole('tab', { name: 'Subscriptions', exact: true }).click();
+    await page.getByLabel('Subscription status').selectOption('active');
+    assert.match(await page.getByRole('table', { name: 'Subscriptions' }).innerText(), /Mairoba Studios/);
+    await page
+      .getByRole('navigation', { name: 'Console' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
+      .click();
+    await page.getByRole('button', { name: /Open problems.*Businesses affected/ }).click();
+    await page.getByLabel('Show', { exact: true }).selectOption('');
     const list = page.getByRole('table', { name: 'Businesses', exact: true });
     await list.waitFor();
     assert.match(
       await list.innerText(),
       /Mairoba Studios[\s\S]*shop@example\.invalid[\s\S]*480[\s\S]*₦1,250,000\.00/,
     );
+    await page.getByRole('button', { name: 'Bring back', exact: true }).click();
+    const recovery = page.getByRole('dialog', { name: 'Bring back Former Studio?' });
+    await recovery.getByLabel('Reason (kept in the Activity log)').fill('Requested by owner');
+    await recovery.getByLabel('Type Former Studio to confirm').fill('Former Studio');
+    await recovery.getByRole('button', { name: 'Bring back', exact: true }).click();
+    await page.getByText(/Former Studio is back.*suspended/).waitFor();
+    assert.deepEqual(recoveries, [['removed-1', 'Former Studio', 'Requested by owner']]);
+    await page.getByRole('button', { name: 'Bring back' }).waitFor({ state: 'detached' });
     await page.getByLabel('Search businesses').fill('pack');
     assert.equal(await list.locator('tbody tr').count(), 1);
     await page.getByLabel('Search businesses').fill('');
@@ -441,6 +567,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: `/tmp/console-${mobile ? 'mobile' : 'desktop'}.png`, fullPage: true });
     // A business's overview.
+    await page.getByLabel('Search businesses').fill('Mairoba');
     await list.getByRole('button', { name: 'Mairoba Studios', exact: true }).click();
     await page.getByRole('heading', { name: 'Mairoba Studios', exact: true }).waitFor();
     // A full backup downloads as one file.
@@ -552,6 +679,7 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     // Devices: who uses each device, its sync and History check; sign one out.
     await page.getByRole('tab', { name: 'Devices', exact: true }).click();
+    await page.waitForURL(/section=devices/);
     const deviceTable = page.getByRole('table', { name: 'Devices' });
     await deviceTable.waitFor();
     await page.screenshot({
@@ -601,17 +729,21 @@ try {
       path: `/tmp/console-subscription-form-${mobile ? 'mobile' : 'desktop'}.png`,
       fullPage: true,
     });
+    assert.equal(await page.getByRole('button', { name: 'Record payment', exact: true }).isDisabled(), true);
     await page.getByLabel('Reason (for the activity log)', { exact: true }).fill('Agreed by phone');
     await page.getByRole('button', { name: 'Save subscription', exact: true }).click();
     await page.getByText('Subscription saved.', { exact: false }).waitFor();
     const sub = saved.at(-1);
     assert.equal(sub[0], 'console_save_subscription');
     assert.equal(sub[1].planId, 'standard');
+    assert.equal(sub[1].expectedExpiry, '2099-11-30T22:59:59Z');
     assert.equal(sub[1].expiryMode, 'pages_off');
     assert.deepEqual(sub[1].pagesOff, ['Reports', 'Point of Service']);
     assert.equal(sub[1].expiresAt, '2099-11-30T23:59:59+01:00');
     assert.equal(sub[1].maxDevices, null);
     assert.equal(sub[1].reason, 'Agreed by phone');
+    await page.waitForFunction(() => !document.querySelector('input[name="extendTo"]')?.matches(':disabled'));
+    assert.equal(await page.locator('input[name="extendTo"]').getAttribute('min'), '2099-12-01');
     assert.equal(await page.getByLabel('Amount (₦)', { exact: true }).inputValue(), '50000');
     assert.equal(await page.getByLabel('Extend the subscription to the end of').inputValue(), '2099-12-30');
     await page.getByLabel('Method', { exact: true }).fill('Cash');
@@ -630,6 +762,7 @@ try {
     assert.equal(paid[0], 'console_record_payment');
     assert.equal(paid[1].amount, 5000000);
     assert.equal(paid[1].method, 'Cash');
+    assert.equal(paid[1].expectedStatus, 'active');
     assert.equal(paid[1].extendedTo, '2099-12-30T23:59:59+01:00');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({
@@ -665,9 +798,44 @@ try {
     // Back, the activity log and the team.
     await page.goBack();
     await list.waitFor();
+    assert.equal(await page.getByLabel('Search businesses').inputValue(), 'Mairoba');
     assert.match(await list.innerText(), /Active[\s\S]*Standard/);
     assert.match(await list.innerText(), /1 open problem/);
     assert.match(await list.innerText(), /1,830/);
+    // The platform device directory can filter before paging and link into the existing device manager.
+    await page
+      .getByRole('navigation', { name: 'Console' })
+      .getByRole('button', { name: 'Devices', exact: true })
+      .click();
+    const directory = page.getByRole('table', { name: 'All devices' });
+    await directory.waitFor();
+    await page.getByLabel('Device status').selectOption('failing');
+    await directory.getByRole('button', { name: 'Safari on iPhone', exact: true }).waitFor();
+    assert.equal(await directory.locator('tbody tr').count(), 1);
+    await page.getByLabel('Device status').selectOption('');
+    await directory.getByRole('button', { name: 'Chrome on Android', exact: true }).waitFor();
+    await directory
+      .locator('tbody tr')
+      .filter({ hasText: 'Chrome on Android' })
+      .getByRole('button', { name: 'History' })
+      .click();
+    await page
+      .getByRole('table', { name: 'Console activity' })
+      .getByText('Asked a device for a fresh copy')
+      .waitFor();
+    assert.match(page.url(), /device=d1/);
+    await page.goBack();
+    await directory.waitFor();
+    await directory.getByRole('button', { name: '1 open problem', exact: true }).click();
+    await page.getByRole('table', { name: 'Problems' }).waitFor();
+    assert.match(page.url(), /device=d1/);
+    await page
+      .getByRole('table', { name: 'Problems' })
+      .getByRole('button', { name: 'Chrome on Android', exact: true })
+      .click();
+    await page.getByRole('tab', { name: 'Devices', selected: true }).waitFor();
+    await page.locator('#device-d1.console-device-focus').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     // Problems reported by devices.
     await page.getByRole('button', { name: 'Problems', exact: true }).click();
     const problemTable = page.getByRole('table', { name: 'Problems' });
