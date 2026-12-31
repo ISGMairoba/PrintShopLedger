@@ -792,3 +792,38 @@ test('template override warnings report actual snapshot expenses and loss', () =
   });
   assert.equal(templateDiscountImpact({ ...job, amount: job.templateSnapshot.price.amount }), null);
 });
+
+test('choice prices follow the selected item, including packs, quantity tiers and None', () => {
+  const { ledger } = fixture();
+  const paper = ledger.services.find((s) => s.id === id(5));
+  Object.assign(paper, { private: false, price: 10000, packPrices: [{ quantity: 10, price: 80000 }] });
+  Object.assign(
+    ledger.services.find((s) => s.id === id(6)),
+    {
+      private: false,
+      price: 12000,
+      priceTiers: [{ from: 100, price: 9000 }],
+    },
+  );
+  const draft = bookTemplate();
+  const choice = draft.variables.find((v) => v.key === 'inner_paper');
+  choice.max = 3;
+  choice.options.push({ value: 3, label: 'None' });
+  draft.computed = [];
+  const run = (formula, pick = 1) => {
+    draft.expenses = [{ key: 'cards', label: 'Cards', formula }];
+    const template = validateTemplate(draft);
+    return priceTemplate(ledger, template, { inner_paper: pick }, 100).expenses[0].amount;
+  };
+  assert.equal(run('PRICE(inner_paper, 25)'), '2100');
+  assert.equal(run('UNITPRICE(inner_paper, 25)'), '84');
+  assert.equal(run('UNITPRICE(paper_70, 25)'), '84');
+  assert.equal(run('inner_paper_price + inner_paper_rate'), '110');
+  assert.equal(run('PRICE(inner_paper, 25)', 2), '3000');
+  assert.equal(run('25 * UNITPRICE(inner_paper, quantity)', 2), '2250');
+  assert.equal(run('UNITPRICE(inner_paper, 0)'), '0');
+  assert.equal(run('PRICE(inner_paper, 25) + UNITPRICE(inner_paper, 25) + inner_paper_price', 3), '0');
+  assert.throws(() => run('UNITPRICE(inner_paper, -1)'), /negative/);
+  paper.private = true;
+  assert.throws(() => run('PRICE(inner_paper, 25)'), /private/);
+});
