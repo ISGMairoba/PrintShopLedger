@@ -17,7 +17,9 @@ export const MAX_TEMPLATE_FILE_BYTES = 2 * 1024 * 1024;
 
 const localNames = (t) =>
   new Set([
-    ...t.variables.flatMap((v) => (v.kind === 'material' ? [v.key, v.key + '_rate'] : [v.key])),
+    ...t.variables.flatMap((v) =>
+      v.kind === 'material' ? [v.key, v.key + '_rate', v.key + '_price'] : [v.key],
+    ),
     ...t.computed.map((v) => v.key),
     ...t.expenses.map((v) => v.key),
   ]);
