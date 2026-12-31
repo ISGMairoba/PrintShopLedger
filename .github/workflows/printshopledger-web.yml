@@ -180,3 +180,4 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/sql-tests.mjs
+      - run: node scripts/sync-scenarios.mjs
