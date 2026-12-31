@@ -733,9 +733,11 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
     return used.get(name);
   };
   const selected = new Map();
+  const choicePrices = new Map();
   for (const v of template.variables)
     if (v.kind === 'material') {
       const option = v.options.find((o) => o.value === inputs[v.key]);
+      choicePrices.set(v.key + '_price', option.serviceId);
       // "None": no cost and no stock (the server does the same).
       if (option.serviceId == null) {
         values.set(v.key + '_rate', decimal('0'));
@@ -771,7 +773,16 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
         values.set(name, decimal(reference(service, name).rate));
         continue;
       }
-      const priced = name.endsWith('_price') ? costed.get(name.slice(0, -6)) : null;
+      const key = name.slice(0, -6);
+      const fixed = name.endsWith('_price') ? costed.get(key) : null;
+      const choice = choicePrices.has(name);
+      if (choice && fixed && fixed.id !== choicePrices.get(name))
+        throw Error(`Rename the choice "${key}". An item uses the same formula name.`);
+      if (choice && !choicePrices.get(name)) {
+        values.set(name, ZERO);
+        continue;
+      }
+      const priced = choice ? selected.get(key) : fixed;
       if (!priced)
         throw Error(`Unknown value "${name}". Check the template or the formula name on its item.`);
       values.set(name, decimal(priceReference(priced, name).rate));
@@ -791,7 +802,10 @@ export function priceTemplate(ledger, template, supplied, quantity, stockIds = {
     }
     throw Error(`Unknown value "${name}".`);
   };
-  resolve.priceOf = (name) => (used.get(name)?.kind === 'price' ? used.get(name) : undefined);
+  resolve.priceOf = (name) => {
+    if (choicePrices.has(name) && !choicePrices.get(name)) return { amount: 0 };
+    return used.get(name)?.kind === 'price' ? used.get(name) : undefined;
+  };
   const outputs = template.computed.map((c) => {
     const x = resolve(c.key);
     if (x.n < 0n) throw Error(c.label + ' cannot be negative.');
@@ -957,7 +971,15 @@ export function snapshotUnknownCosts(snapshot, quantity) {
   try {
     const values = new Map([['quantity', decimal(quantity)]]);
     for (const [k, n] of Object.entries(snapshot.inputs ?? {})) values.set(k, decimal(n));
-    for (const v of t.variables) if (v.kind === 'material') values.set(v.key + '_rate', ZERO);
+    const emptyPrices = new Set();
+    for (const v of t.variables) {
+      if (v.kind !== 'material') continue;
+      values.set(v.key + '_rate', ZERO);
+      if (!chosen.has(v.key + '_rate')) {
+        emptyPrices.add(v.key + '_price');
+        values.set(v.key + '_price', ZERO);
+      }
+    }
     for (const r of snapshot.references ?? []) {
       values.set(r.key, decimal(r.rate));
       for (const [name, id] of chosen)
@@ -971,7 +993,10 @@ export function snapshotUnknownCosts(snapshot, quantity) {
       values.set(name, x);
       return x;
     };
-    resolve.priceOf = (name) => snapshot.references?.find((r) => r.key === name && r.kind === 'price');
+    resolve.priceOf = (name) =>
+      emptyPrices.has(name)
+        ? { amount: 0 }
+        : snapshot.references?.find((r) => r.key === name && r.kind === 'price');
     const uncertain = new Set(doubtful.flatMap((d) => d.values));
     const seen = new Map();
     const trace = (node) => {
@@ -992,7 +1017,7 @@ export function snapshotUnknownCosts(snapshot, quantity) {
         const branch = evaluate(args[0], resolve).n === 0n ? 2 : 1;
         return new Set([...condition, ...trace(args[branch])]);
       }
-      if (op === 'PRICE') return trace(args[1]);
+      if (op === 'PRICE' || op === 'UNITPRICE') return trace(args[1]);
       const parts = args.map(trace);
       if (op === '*' && parts.some((part, index) => !part.size && evaluate(args[index], resolve).n === 0n))
         return new Set();
@@ -1174,10 +1199,14 @@ export function snapshotValue(snapshot, quantity, name) {
     snapshot.expenses.find((e) => e.key === name)?.amount ??
     snapshot.references.find((r) => r.key === name)?.rate;
   if (found !== undefined) return found;
+  if (name.endsWith('_price')) {
+    const v = snapshot.template.variables.find((x) => x.key === name.slice(0, -6) && x.kind === 'material');
+    if (v?.options?.some((o) => o.value === snapshot.inputs[v.key] && !o.serviceId)) return '0';
+  }
   if (name.endsWith('_rate')) {
     const v = snapshot.template.variables.find((x) => x.key === name.slice(0, -5) && x.kind === 'material');
     const option = v?.options?.find((o) => o.value === snapshot.inputs[v.key]);
-    const ref = snapshot.references.find((r) => r.serviceId === option?.serviceId);
+    const ref = snapshot.references.find((r) => r.serviceId === option?.serviceId && r.kind !== 'price');
     if (ref) return ref.rate;
     if (option) return '0';
   }

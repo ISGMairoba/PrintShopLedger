@@ -127,12 +127,17 @@ function FormulaEditor({
       .map((s) => [`${s.costing!.key}_price`, `${s.description} · selling price · ${s.costing!.key}_price`]),
     ...draft.variables
       .filter((v) => v.kind === 'material')
-      .map((v) => [v.key + '_rate', `${v.label} · selected item's cost (${v.key}_rate)`]),
+      .flatMap((v) => [
+        [v.key + '_rate', `${v.label} · selected item's cost (${v.key}_rate)`],
+        [v.key + '_price', `${v.label} · selected item's selling price (${v.key}_price)`],
+      ]),
   ];
   // PRICE(item, count) starts with an item that has packs or ranges, else any item that is sold.
   const sold = costs.filter((s) => !s.private && !s.customPrice && s.price > 0);
   const packedItem =
-    (sold.find((s) => s.packPrices?.length || s.priceTiers?.length) ?? sold[0])?.costing?.key ?? 'item';
+    draft.variables.find((v) => v.kind === 'material')?.key ??
+    (sold.find((s) => s.packPrices?.length || s.priceTiers?.length) ?? sold[0])?.costing?.key ??
+    'item';
   const rateSource = rates.find(([key]) => key === c.rate.trim())?.[0] ?? '';
   let syntax = '';
   try {
@@ -166,8 +171,8 @@ function FormulaEditor({
         ? `${token}(${selected || '0'}, 0)`
         : token === 'IF'
           ? `IF(${selected || 'quantity > 0'}, 0, 0)`
-          : token === 'PRICE'
-            ? `PRICE(${packedItem}, ${selected || 'quantity'})`
+          : token === 'PRICE' || token === 'UNITPRICE'
+            ? `${token}(${packedItem}, ${selected || 'quantity'})`
             : token;
     const next = value.slice(0, start) + text + value.slice(end);
     direct(next);
@@ -323,7 +328,8 @@ function FormulaEditor({
               ['MAX', 'MAX · Largest value'],
               ['ABS', 'ABS · Without sign'],
               ['IF', 'IF · condition, then, otherwise'],
-              ['PRICE', 'PRICE · Selling price of a count (packs, ranges)'],
+              ['PRICE', 'PRICE · Total selling price for a count'],
+              ['UNITPRICE', 'UNITPRICE · Average price per item at a count'],
             ]
               .filter(([f]) => f in formulaFunctions)
               .map(([f, text]) => (
@@ -580,7 +586,7 @@ export default function TemplateEditor({
     change({ expenses: d.expenses.map((v, j) => (j === i ? { ...v, ...patch } : v)) });
   function rename(from: string, to: string) {
     if (!from || from === to) return;
-    const word = new RegExp(`\\b${from}(_rate)?\\b`, 'g');
+    const word = new RegExp(`\\b${from}(_rate|_price)?\\b`, 'g');
     const swap = (text: string) => text.replace(word, (_m, rate) => to + (rate ?? ''));
     setD((x) => ({
       ...x,
@@ -607,7 +613,7 @@ export default function TemplateEditor({
   // Whether a formula already uses this name (then a label change keeps the name, so the formula
   // still works; the name itself can be changed with its own field, which updates the formulas).
   const inUse = (key: string) => {
-    const word = new RegExp(`\\b${key}(_rate)?\\b`);
+    const word = new RegExp(`\\b${key}(_rate|_price)?\\b`);
     return (
       d.computed.some(
         (c) => word.test(c.formula) || (c.stock && 'variable' in c.stock && c.stock.variable === key),
@@ -980,7 +986,10 @@ export default function TemplateEditor({
                         {w('service')}, product or private cost can be a choice. In formulas,{' '}
                         <code>{v.key}_rate</code> is the chosen item's cost per {materialUnit || 'unit'} (₦0
                         for an item without a cost, or for &quot;none&quot;). All choices must use the same
-                        unit. To take the chosen item out of stock, link a computed variable to this choice.
+                        unit. <code>{v.key}_price</code> gives the single selling price. Use{' '}
+                        <code>PRICE({v.key}, quantity)</code> for the total or{' '}
+                        <code>UNITPRICE({v.key}, quantity)</code> for the average per item, including packs
+                        and quantity discounts. To deduct stock, link a computed variable to this choice.
                       </p>
                       <ChoiceItems
                         variable={v}

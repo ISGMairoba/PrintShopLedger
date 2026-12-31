@@ -13,6 +13,7 @@ export const formulaFunctions = {
   IF: [3, 3],
   // PRICE(item, count): the selling price of that many of an item, with its packs or quantity ranges.
   PRICE: [2, 2],
+  UNITPRICE: [2, 2],
 };
 const comparisons = ['==', '!=', '>', '<', '>=', '<='];
 const priority = { '==': 1, '!=': 1, '>': 1, '<': 1, '>=': 1, '<=': 1, '+': 2, '-': 2, '*': 3, '/': 3 };
@@ -65,7 +66,7 @@ export function parseFormula(source) {
         const [lo, hi] = formulaFunctions[name];
         if (args.length < lo || args.length > hi)
           throw Error(`${name} takes ${lo === hi ? lo : `${lo} to ${hi}`} value${hi === 1 ? '' : 's'}.`);
-        if (name === 'PRICE') {
+        if (name === 'PRICE' || name === 'UNITPRICE') {
           // The item is named by its formula name (or its _price name); it is kept as <name>_price.
           const item = args[0];
           if (item.op !== 'name')
@@ -104,7 +105,8 @@ export function formulaNames(tree, out = []) {
 }
 /** Item prices a formula counts with PRICE(item, count): their <name>_price names. */
 export function pricedNames(tree, out = []) {
-  if (tree.op === 'PRICE' && !out.includes(tree.args[0].args[0])) out.push(tree.args[0].args[0]);
+  if ((tree.op === 'PRICE' || tree.op === 'UNITPRICE') && !out.includes(tree.args[0].args[0]))
+    out.push(tree.args[0].args[0]);
   if (tree.op !== 'name' && tree.op !== 'number') for (const a of tree.args) pricedNames(a, out);
   return out;
 }
@@ -220,10 +222,12 @@ export function evaluate(tree, resolve, depth = 0) {
   const ev = (n) => evaluate(n, resolve, depth + 1);
   let r;
   if (op === 'IF') return ev(args[isZero(ev(args[0])) ? 2 : 1]);
-  if (op === 'PRICE') {
+  if (op === 'PRICE' || op === 'UNITPRICE') {
     const item = resolve.priceOf?.(args[0].args[0]);
     if (!item) throw Error(`Unknown value "${args[0].args[0]}".`);
-    return inRange(round12(itemTotal(item, ev(args[1]))));
+    const count = ev(args[1]);
+    const total = itemTotal(item, count);
+    return inRange(round12(op === 'UNITPRICE' && !isZero(count) ? div(total, count) : total));
   }
   const v = args.map(ev);
   switch (op) {
