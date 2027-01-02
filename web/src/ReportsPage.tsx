@@ -265,7 +265,7 @@ function JobTable({ jobs, label }: { jobs: StatementJob[]; label: string }) {
     <div className="table-wrap">
       <ResponsiveTable
         columns={[
-          { index: 1, label: w('Job') },
+          { index: 2, label: w('Service'), details: [1] },
           { index: 4, label: 'Amount', details: [5] },
           { index: 6, label: 'Outstanding' },
         ]}

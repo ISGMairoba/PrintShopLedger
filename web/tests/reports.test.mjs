@@ -620,3 +620,54 @@ test('Discounts are reported by staff and job, with reasons, and match the Dashb
   const hidden = discountBreakdown(l, '2026-10-01', '2026-10-31', false);
   assert.ok(hidden.jobs.every((j) => j.customer.startsWith('Customer ')));
 });
+
+test('statement summaries keep the quantity, size and real notes without repeating the item', () => {
+  const l = sample();
+  Object.assign(l.jobs[0], { description: '  PRINTING ', quantity: 1000 });
+  Object.assign(l.jobs[2], { quantity: 2, width: 4, height: 3, measurementUnit: 'ft' });
+  const s = customerStatement(l, 'ada', '2026-10-01', '2026-10-31');
+  assert.equal(s.earlierOwing[0].description, 'Qty: 1,000');
+  assert.equal(s.jobs[0].description, 'Qty: 2 · Size: 4 × 3 ft · Shop banner');
+  assert.equal(s.laterOwing[0].description, 'Business cards');
+  assert.equal(l.jobs[2].description, 'Shop banner');
+});
+
+test('statement, PDF rows, search and CSV use only customer-facing attributes saved at sale', () => {
+  const l = sample();
+  const job = l.jobs[2];
+  Object.assign(job, {
+    service: 'Jotter',
+    description: 'Jotter',
+    quantity: 100,
+    templateSnapshot: {
+      template: {
+        variables: [
+          { key: 'quantity', label: 'Quantity', unit: 'pcs' },
+          { key: 'size', label: 'Size', options: [{ value: 2, label: 'A5' }] },
+          { key: 'sheets', label: 'Sheets' },
+          { key: 'finish', label: 'Laminated', kind: 'yesno' },
+          { key: 'internal', label: 'Waste', clientVisible: false },
+          { key: 'missing', label: 'Missing' },
+        ],
+        computed: [
+          { key: 'pages', label: 'Pages', unit: '', clientVisible: true },
+          { key: 'margin', label: 'Margin', clientVisible: false },
+        ],
+      },
+      inputs: { size: 2, sheets: 40, finish: 1, internal: 10 },
+      outputs: [
+        { key: 'pages', value: '80' },
+        { key: 'margin', value: '35' },
+      ],
+      variantPicks: { margin: 'secret' },
+      stock: [{ serviceId: 'secret', name: 'Private stock' }],
+    },
+  });
+  const s = customerStatement(l, 'ada', '2026-10-01', '2026-10-31');
+  const summary = 'Qty: 100 pcs · Size: A5 · Sheets: 40 · Laminated: Yes · Pages: 80';
+  assert.equal(s.jobs[0].description, summary);
+  assert.equal(filterStatement(s, { query: 'A5' }).jobs.length, 1);
+  const sections = statementSections(s);
+  assert.equal(sections.find((x) => x.title === 'Jobs in this period').rows[0][3], summary);
+  assert.ok(sectionsToCsv([], sections).includes(summary));
+});
