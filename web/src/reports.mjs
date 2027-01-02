@@ -1,3 +1,4 @@
+import { templateSpecLines } from './pricing-templates.mjs';
 import { moneyMoveTotals } from './money-moves.mjs';
 import { lenderSummary } from './lenders.mjs';
 import { customerBalanceFast, jobBalanceFast } from './balances.mjs';
@@ -22,6 +23,40 @@ const shortId = (id) =>
     .toUpperCase();
 const byDate = (a, b) =>
   a.date.localeCompare(b.date) || String(a.sortKey ?? '').localeCompare(String(b.sortKey ?? ''));
+
+// Use the sale snapshot so a later catalogue or template edit cannot rewrite a customer's statement.
+function statementDescription(job) {
+  const parts = [];
+  const snapshot = job.templateSnapshot;
+  const template = snapshot?.template;
+  const variables = template?.variables ?? [];
+  const quantity = variables.find((v) => v.key === 'quantity');
+  if (job.quantity != null && job.quantity !== '' && Number.isFinite(Number(job.quantity))) {
+    const count = Number(job.quantity).toLocaleString('en-NG', { maximumFractionDigits: 6 });
+    parts.push(`Qty: ${count}${quantity?.unit ? ' ' + quantity.unit : ''}`);
+  }
+  if (job.width > 0 && job.height > 0) {
+    parts.push(`Size: ${job.width} × ${job.height}${job.measurementUnit ? ' ' + job.measurementUnit : ''}`);
+  }
+  if (template) {
+    // Older or reduced snapshots can lack inputs. Never fill gaps with current defaults.
+    const computed = (template.computed ?? []).filter((c) => c.clientVisible === true);
+    const visible = variables.filter((v) => snapshot.inputs?.[v.key] != null);
+    const specs = templateSpecLines({
+      templateSnapshot: {
+        ...snapshot,
+        template: { variables: visible, computed },
+        stock: snapshot.stock ?? [],
+        outputs: snapshot.outputs ?? [],
+      },
+    });
+    parts.push(...specs.map((line) => line.trim()));
+  }
+  const note = job.description?.trim();
+  const normal = (s) => (s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (note && ![job.service, ...parts].some((part) => normal(part) === normal(note))) parts.push(note);
+  return parts.join(' · ') || 'Quantity not recorded';
+}
 
 /**
  * Customer statement for one customer.
@@ -48,7 +83,7 @@ export function customerStatement(
       date: businessDay(job.createdAt),
       sortKey: job.createdAt,
       service: job.service,
-      description: job.description,
+      description: statementDescription(job),
       amount: job.amount,
       paid: b.paid,
       outstanding: b.outstanding,
