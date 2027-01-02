@@ -115,6 +115,12 @@ try {
   assert.equal(saved.ledger.materials[0].available, 100);
   assert.equal(saved.ledger.expenses[0].amount, 2500000);
   assert.equal(saved.ledger.expenses[0].payments[0].amount, 500000);
+  const statusFilter = (await openFilters(page)).getByLabel('Expense status');
+  await statusFilter.selectOption('Unpaid');
+  await page.getByRole('button', { name: 'Record payment', exact: true }).waitFor();
+  await statusFilter.selectOption('nonePaid');
+  await page.getByRole('heading', { name: 'No matching expenses' }).waitFor();
+  await statusFilter.selectOption('active');
   assert.equal(saved.ledger.jobs.length, 0);
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   d = page.getByRole('dialog', { name: 'Edit expense' });

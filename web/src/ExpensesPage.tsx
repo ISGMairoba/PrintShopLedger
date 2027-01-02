@@ -18,6 +18,7 @@ import {
   expenseCode,
   expensePaid,
   expenseStatus,
+  matchesExpenseStatus,
   expenseSummary,
   expenseWhen,
   makeExpenseEvent,
@@ -167,7 +168,7 @@ export default function ExpensesPage({
         (!staff || item.createdBy === staff) &&
         (!from || item.incurredOn >= from) &&
         (!to || item.incurredOn <= to) &&
-        (status === 'all' || (status === 'active' && !item.voided) || status === state)
+        matchesExpenseStatus(state, status)
       );
     }),
     {
@@ -239,7 +240,7 @@ export default function ExpensesPage({
         <article>
           <span>Unpaid expenses</span>
           <strong>{currency(summary.unpaid)}</strong>
-          <small>Remaining balance on expenses in the date range</small>
+          <small>Balances on unpaid and partly paid expenses in the date range</small>
         </article>
         <article>
           <span>Sales less expenses</span>
@@ -265,7 +266,7 @@ export default function ExpensesPage({
       <p className="footnote">
         {from || to ? `${from ? day(from) : 'Beginning'} – ${to ? day(to) : 'Present'}` : 'All dates'} · Sales
         less expenses counts purchases when incurred, including unused stock. It is an estimate of the
-        period’s result. Category, staff and search filters apply to the list.
+        period’s result. Status, category, staff and search filters apply to the list.
       </p>
       <section className="panel expense-panel">
         <div className="toolbar history-toolbar expense-toolbar">
@@ -302,11 +303,13 @@ export default function ExpensesPage({
             <label>
               Status
               <select aria-label="Expense status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                {['active', 'all', 'Unpaid', 'Partly paid', 'Paid', 'Voided'].map((value) => (
-                  <option key={value} value={value}>
-                    {value === 'active' ? 'Active expenses' : value === 'all' ? 'All expenses' : value}
-                  </option>
-                ))}
+                <option value="active">Active expenses</option>
+                <option value="all">All expenses</option>
+                <option value="Unpaid">Unpaid (any balance)</option>
+                <option value="nonePaid">Nothing paid</option>
+                <option value="Partly paid">Partly paid</option>
+                <option value="Paid">Paid</option>
+                <option value="Voided">Voided</option>
               </select>
             </label>
             <label>

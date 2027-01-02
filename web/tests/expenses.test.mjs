@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { emptyLedger, applyEvent } from '../src/domain.mjs';
-import { makeExpenseEvent, expensePaid, expenseStatus, expenseSummary } from '../src/expenses.mjs';
+import {
+  makeExpenseEvent,
+  expensePaid,
+  expenseStatus,
+  expenseSummary,
+  matchesExpenseStatus,
+} from '../src/expenses.mjs';
 import { resolveExpenseState } from '../src/expense-conflicts.mjs';
 const actor = { id: 'staff', label: 'Staff' };
 const stock = (l, id, available = 0) =>
@@ -181,4 +187,29 @@ test('retry equality survives database JSON key ordering without accepting chang
   const downloaded = { ...l, expenseHistory: l.expenseHistory.map(reorder) };
   assert.deepEqual(applyEvent(downloaded, e), downloaded);
   assert.throws(() => applyEvent(downloaded, { ...e, data: { ...e.data, amount: 1 } }), /Operation ID/);
+});
+
+test('Unpaid includes the unpaid portion of partial payments and matches the summary', () => {
+  const ledger = emptyLedger();
+  const expense = (amount, paid, voided = false) => ({
+    incurredOn: '2026-12-21',
+    amount,
+    voided,
+    payments: paid ? [{ amount: paid, paidOn: '2026-12-21' }] : [],
+  });
+  const partial = expense(1800000, 700000);
+  const unpaid = expense(50000, 0);
+  ledger.expenses = [partial, expense(30000, 30000), expense(20000, 0, true)];
+  const list = (filter) => ledger.expenses.filter((e) => matchesExpenseStatus(expenseStatus(e), filter));
+  assert.equal(expenseSummary(ledger).unpaid, 1100000);
+  assert.deepEqual(list('Unpaid'), [partial]);
+  assert.deepEqual(list('nonePaid'), []);
+  ledger.expenses.push(unpaid);
+  assert.deepEqual(list('Unpaid'), [partial, unpaid]);
+  assert.deepEqual(list('Partly paid'), [partial]);
+  assert.deepEqual(list('nonePaid'), [unpaid]);
+  assert.equal(
+    list('Unpaid').reduce((n, e) => n + e.amount - expensePaid(e), 0),
+    expenseSummary(ledger).unpaid,
+  );
 });

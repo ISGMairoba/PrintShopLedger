@@ -25,6 +25,14 @@ export const expenseStatus = (expense) =>
       : expensePaid(expense)
         ? 'Partly paid'
         : 'Unpaid';
+// The Unpaid filter lists every expense contributing to the unpaid summary.
+export function matchesExpenseStatus(state, filter) {
+  if (filter === 'all') return true;
+  if (filter === 'active') return state !== 'Voided';
+  if (filter === 'Unpaid') return state === 'Unpaid' || state === 'Partly paid';
+  if (filter === 'nonePaid') return state === 'Unpaid';
+  return filter === state;
+}
 export const expenseDay = (value) =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Africa/Lagos',
